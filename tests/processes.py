@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"src"))
@@ -38,6 +39,40 @@ class Processes(unittest.TestCase):
         self.assertEqual((origin/"mods/example.jar").read_bytes(), b"source")
         with self.assertRaisesRegex(Problem, "empty_directory_required"):
             self.cli("client","init","-C",self.game,"--from",origin)
+
+    def test_host_checks_declared_ids_before_installing_anything(self):
+        build = self.game.parent/"build"
+        build.mkdir()
+        mods = self.game/"mods"
+        mods.mkdir()
+        (self.game/".mcenv.json").write_text('{"minecraftVersion":"1.20.1","dependencies":{"forge":"47.4.20"}}')
+
+        def jar(path, key, version, dependency=""):
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("META-INF/mods.toml", f'[[mods]]\nmodId="{key}"\nversion="{version}"\n'+dependency)
+
+        jar(build/"mcbench.jar","mcbench","0.1.0")
+        jar(build/"mcbench-crt.jar","mcbench_crt","0.1.0",
+            '[[dependencies.mcbench_crt]]\nmodId="crafttweaker"\nmandatory=true\nversionRange="[14,15)"')
+        jar(mods/"crafttweaker.jar","not_the_mod","14.1")
+        jar(mods/"real.jar.disabled","crafttweaker","14.1")
+        args = ["host","-C",self.game,"--install","--extension","crt"]
+        with patch("env.setup_client.BUILD",build):
+            with self.assertRaisesRegex(Problem,"extension_dependencies_missing") as err:
+                self.cli(*args)
+            self.assertEqual(err.exception.detail["missing"], ["crafttweaker"])
+            self.assertFalse((mods/"mcbench.jar").exists())
+            jar(mods/"renamed.jar","crafttweaker","13.0")
+            with self.assertRaisesRegex(Problem,"version_constraint"):
+                self.cli(*args)
+            self.assertFalse((mods/"mcbench.jar").exists())
+            jar(mods/"renamed.jar","crafttweaker","14.0.59")
+            self.assertEqual(len(self.cli(*args)["added"]), 2)
+            self.assertEqual(self.cli(*args)["added"], [])
+            (mods/"mcbench.jar").write_bytes(b"changed")
+            with self.assertRaisesRegex(Problem,"host_file_conflict"):
+                self.cli(*args)
+            self.assertEqual((mods/"mcbench.jar").read_bytes(),b"changed")
 
     def test_supervisor(self):
         program = """import sys

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT/"src"))
-from env import client, jvm
+from env import client, jvm, setup_client
 
 
 def run():
@@ -26,8 +26,12 @@ def run():
     origin, home, layers = client.profile_chain(source)
     version = layers[-1][0]
     with tempfile.TemporaryDirectory(prefix="forge-data-") as scratch:
-        game = Path(scratch)
-        opt = argparse.Namespace(directory=scratch, root=str(home), version=version, details=False, java=args.java,
+        game = Path(scratch).resolve()
+        if game == origin or origin in game.parents:
+            raise AssertionError("Expected an isolated test directory")
+        setup_client.initialize(game, argparse.Namespace(source=args.pack, root=None, version=None,
+                                                         mc=None, copy=[]))
+        opt = argparse.Namespace(directory=str(game), root=str(home), version=version, details=False, java=args.java,
             join_local=None, join=None, server_run_id=None, world=None, game_arg=[], resolution=None, run=False,
             jvm=[], memory="2G", min_memory=None)
         result, argv, natives = client.build(opt, (game, home, layers))
@@ -51,10 +55,8 @@ def run():
         if game not in natives.parents or Path(result["directory"])!=game:
             raise AssertionError("Expected a temporary data directory")
         natives.mkdir(parents=True,exist_ok=True)
-        (game/"mods").mkdir()
         (game/"config").mkdir()
         (game/"config/fml.toml").write_text("earlyWindowControl = false\nversionCheck = false\n")
-        shutil.copyfile(ROOT/"build/mcbench.jar",game/"mods/mcbench.jar")
         if args.scripts:
             for pattern in (r"architectury-9\..*-forge",r"kubejs-forge-2001\.6\.5-.*",
                             r"rhino-forge-2001\.2\..*",r"CraftTweaker-forge-1\.20\.1-14\..*"):
@@ -63,8 +65,8 @@ def run():
                 if len(jars)!=1:
                     raise RuntimeError("Expected one trusted JAR for "+pattern)
                 shutil.copyfile(jars[0],game/"mods"/jars[0].name)
-            for name in ["mcbench-kubejs.jar","mcbench-crt.jar"]:
-                shutil.copyfile(ROOT/"build"/name,game/"mods"/name)
+        extensions = ["kubejs","crt"] if args.scripts else []
+        setup_client.host(game, argparse.Namespace(install=True, extension=extensions))
         idx = argv.index("--launchTarget")
         if argv[idx+1]!="forgeclient":
             raise RuntimeError("Expected a standard Forge client profile")

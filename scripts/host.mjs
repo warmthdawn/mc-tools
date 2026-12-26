@@ -79,7 +79,9 @@ function buildExtension(mod,pack,classes,cp,temp){
     '[[mods]]','modId="'+id+'"','version="0.1.0"','displayName="MC Bench '+mod+'"','displayTest="IGNORE_ALL_VERSION"']
   const side=['crt','kubejs'].includes(mod)?'BOTH':'CLIENT'
   const modId=mod==='crt'?'crafttweaker':mod
-  for(const [key,v] of [['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],[modId,range]]){
+  const requires=[['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],[modId,range]]
+  if(mod==='kubejs')requires.push(['rhino','[2001.2.2-build.1,2001.3)'],['architectury','[9.1.12,)'])
+  for(const [key,v] of requires){
     toml.push('[[dependencies.'+id+']]','modId="'+key+'"','mandatory=true','versionRange="'+v+'"',
       'ordering="AFTER"','side="'+side+'"')
   }

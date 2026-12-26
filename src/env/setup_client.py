@@ -10,6 +10,7 @@ import tempfile
 
 from common import Problem, canonical, file_hash, instance, lock, require
 from env import client, setup_server
+from get import declarations, workspace
 
 CONTENT = ("mods", "config", "defaultconfigs", "kubejs", "scripts", "resourcepacks", "shaderpacks")
 BUILD = Path(__file__).resolve().parents[2] / "build"
@@ -121,6 +122,27 @@ def initialize(root, opts):
     return {"directory":str(root), "copied":sorted(set(opts.copy)), **profile}
 
 
+def check_extensions(root, target, paths):
+    if len(paths) == 1:
+        return []
+    if target["side"] == "server":
+        client_only = [p.name for p, _ in paths if p.stem in ("mcbench-jei", "mcbench-emi", "mcbench-create")]
+        require(not client_only, "client_extension_on_server", files=client_only)
+    # Reuse the same declaration and range handling as mcget. Only validate edges
+    # involving the selected Host modules. Unrelated pack issues do not block them.
+    current = workspace.Workspace(root, target)
+    rows = []
+    for source, dest in paths:
+        desc = declarations.read(source, target)
+        require(source.stem.replace("-", "_") in desc["ids"], "invalid_host_build", file=source.name)
+        rows.append({"desc": desc, "path": "mods/"+dest.name, "sha512": file_hash(source)})
+    notices = current.verify(rows, final=True)
+    missing = sorted({r["requires"] for r in notices if r["code"]=="unresolved_mod_id"})
+    require(not missing, "extension_dependencies_missing", missing=missing,
+            hint="Install enabled matching mods in this copy before installing extensions.")
+    return notices
+
+
 def host(root, opts):
     require(root.is_dir() and not (root/"mods").is_symlink(), "invalid_instance")
     names = ["mcbench"] + ["mcbench-"+key for key in dict.fromkeys(opts.extension)]
@@ -139,6 +161,7 @@ def host(root, opts):
                     "host_file_conflict", file=str(dest))
         require(not [x for x in existing if re.match(r"^mcbench(?:-jei|-emi|-create|-kubejs|-crt)?-\d", x)],
                 "check_existing_host", installed=existing)
+        notices = check_extensions(root, target, paths)
         (root/"mods").mkdir(exist_ok=True)
         added = []
         with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -155,7 +178,7 @@ def host(root, opts):
                     if dest.samefile(Path(tmp)/dest.name):
                         dest.unlink()
                 raise
-    return {"directory":str(root), "added":[str(d) for d in added]}
+    return {"directory":str(root), "added":[str(d) for d in added], "notices":notices}
 
 
 def configure(root, opts):
