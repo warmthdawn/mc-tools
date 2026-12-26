@@ -1,7 +1,7 @@
 """Read-only views of local mod declarations. No catalog calls or class loading."""
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from pathlib import Path
 
 from common import Problem, declarations, instance, modfile, require
@@ -130,13 +130,15 @@ def dependencies(files, target, args, result):
             states = [declarations.matches(r["version"], spec) for r in entries]
             if not entries:
                 status = "missing" if kind == "required" else "absent"
-            elif None in states or len(set(states)) != 1:
+            elif rule.get("rangeKind") == "unrecognized" or None in states or len(set(states)) != 1:
                 status = "unknown"
             elif kind in ("incompatible", "conflicts"):
                 status = "conflict" if states[0] else "ok"
             else:
                 status = "ok" if states[0] else "mismatch"
             row = {"from": src, "to": key, "kind": kind, "range": spec, "status": status}
+            if "rawRange" in rule:
+                row.update(rawRange=rule["rawRange"], rangeKind=rule["rangeKind"])
             if entries:
                 row["found"] = entries
             if args.details or args.why or args.issues:
@@ -232,6 +234,12 @@ def run(args):
     else:
         rows = listing(files, args)
     rows = list(rows)
+    if args.issues:
+        counts = Counter(r["status"] for r in rows)
+        findings = sum(counts[k] for k in ("duplicate", "missing", "mismatch", "conflict"))
+        result["dependencyCheck"] = {"status": "findings" if findings else "unverified"
+                                    if counts["unknown"] or issues or not target["loader"] else "clear",
+                                    "counts": dict(counts), "metadataIssues": len(issues)}
     stop = args.offset + args.limit
     return {**result, "rows": rows[args.offset:stop], "total": len(rows),
             "nextOffset": stop if stop < len(rows) else None, "issues": issues,

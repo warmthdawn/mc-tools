@@ -73,6 +73,17 @@ class Mods(unittest.TestCase):
         self.assertEqual(found["issues"][0]["line"], 1)
         self.assertEqual(found["issues"][0]["code"], "nonstandard_json")
 
+    def test_ranges_are_not_silently_rewritten(self):
+        neo = self.root/"neo"
+        (neo/"mods").mkdir(parents=True)
+        with zipfile.ZipFile(neo/"mods/example.jar", "w") as jar:
+            jar.writestr("META-INF/neoforge.mods.toml",
+                         '[[mods]]\nmodId="example"\nversion="1"\n'
+                         '[[dependencies.example]]\nmodId="minecraft"\nversionRange=">=1.20 <=1.21"')
+        report = self.cli("mods", "-C", neo, "--issues", "--loader", "neoforge", "--mc", "1.21")
+        self.assertEqual(report["rows"][0]["rawRange"], ">=1.20 <=1.21")
+        self.assertEqual(report["dependencyCheck"]["status"], "unverified")
+
     def test_graph(self):
         self.jar("a.jar", "a", depends={"b": "*", "absent": "*"}, recommends={"c": "*"})
         self.jar("b.jar", "b", depends={"a": ">=2"})
@@ -84,6 +95,7 @@ class Mods(unittest.TestCase):
         (self.mods/"corrupt.jar").write_bytes(b"not a zip")
         result = self.cli("mods", "--issues", "--limit", 1)
         self.assertEqual(result["nextOffset"], 1)
+        self.assertEqual(result["dependencyCheck"]["status"], "findings")
         self.assertEqual(result["coverage"], "partial")
         self.assertEqual(result["rows"][0]["status"], "duplicate")
         with self.assertRaisesRegex(Problem, "unknown_mod_id"):

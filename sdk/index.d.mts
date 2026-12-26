@@ -41,7 +41,7 @@ type ModView = Directory & Target & {details?:boolean,limit?:number,offset?:numb
 type ModPage<T> = Data & {resolved?:{id:string,aliasOf:string,file:string},target:Target,archives:number,disabled:number,rows:T[],total:number,
   nextOffset:number|null,issues:Data[],coverage:'direct'|'partial'}
 type ModSource = {aliasOf?:string,file?:string,version:string|null,bundled?:boolean}
-type ModEdge = {from:string,to:string,kind:string,range:string|string[],status:string,
+type ModEdge = {from:string,to:string,kind:string,range:string|string[],rawRange?:string,rangeKind?:string,status:string,
   found?:ModSource[],file?:string,depth?:number,terminal?:string}
 type LocalMod = {file:string,ids:Record<string,string|null>,disabled?:boolean,side?:string,
   aliases?:string[],bundled?:Record<string,string|null>,names?:Record<string,string|null>,format?:string}
@@ -49,7 +49,8 @@ export const mcenv: {
   inspect(options?:Directory & Target & {from?:string}):Async<Data & {target:Target,directory:string}>
   mods(options:{jar:string}):Async<Data & {sha512:string,file:string,declarations:Data[],links:Data[],issues:Data[]}>
   mods(options:ModView & {diff:string,topLevel?:boolean,id?:SetOf<string>,text?:string}):Async<ModPage<{id:string,before:ModSource[],after:ModSource[]}>>
-  mods(options:ModView & {optional?:boolean,issues:true,id?:SetOf<string>,text?:string}):Async<ModPage<ModEdge|{id:string,status:'duplicate',found:ModSource[]}>>
+  mods(options:ModView & {optional?:boolean,issues:true,id?:SetOf<string>,text?:string}):Async<ModPage<ModEdge|{id:string,status:'duplicate',found:ModSource[]}> & {
+    dependencyCheck:{status:'findings'|'unverified'|'clear',counts:Record<string,number>,metadataIssues:number}}>
   mods(options:ModView & {optional?:boolean,tree?:boolean} & ({deps:string}|{why:string})):Async<ModPage<ModEdge>>
   mods(options?:ModView & {all?:boolean,id?:SetOf<string>,text?:string}):Async<ModPage<LocalMod>>
   diagnose(options?:Directory & {runId?:string,local?:boolean,source?:string,full?:boolean}):Async<{

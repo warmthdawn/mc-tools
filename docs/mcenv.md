@@ -18,6 +18,8 @@ mcenv mods --diff "$OTHER" --id sodium --id indium
 
 --deps 查该模组依赖谁，--why 查谁声明依赖它。kind 区分必需、冲突及可选关系。--tree 按深度遍历，环路只展开一次。--issues 汇总直接声明的重复 ID、缺失、版本不符、冲突与无法判定的范围。--diff 从当前目录到目标目录比较参与依赖解析的 ID、版本及文件名，未比较字节。--diff 配合 --top-level 只比较直接安装的 ID。两者均按所选端排除禁用文件。--details 展开名称、别名、第一层内嵌 ID。内嵌项只参与提供者匹配，Quilt 专属声明仅读 ID。coverage 和 issues 说明元数据缺口。--diff 和 --issues 可以用 --id 或 --text 缩小范围。别名来源标为 aliasOf，--deps 会显式解析到唯一提供方。只读清点允许字符串中未转义的换行和制表，并返回 nonstandard_json 和定位，安装检查仍严格解析。加载器还会做额外选择和兼容处理，实际加载情况需向目标 Host 查询。
 
+在 --issues 结果里，ok 表示查询成功。读 dependencyCheck.status 判断整份筛选结果。有冲突、缺失、重复或范围不符时为 findings，仅有无法判定项时为 unverified，未发现问题时为 clear。counts 涵盖全部页。rows 是依赖发现，issues 是文件读取问题。Forge 系列声明经过范围归一化时保留 rawRange。rangeKind 为 recommendation 表示未按严格等号比较，unrecognized 表示无法确认加载器如何解释，状态为 unknown。
+
 ## 在独立目录准备测试环境
 
 ```sh

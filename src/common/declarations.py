@@ -204,18 +204,21 @@ def forge(z, path, side, *, details=False):
                 side,
             ):
                 continue
+            raw_range = d.get("versionRange") or "*"
+            spec = raw_range
+            info = {}
+            # Preserve the author's notation even where the installer checks no Maven interval.
+            if spec[0] not in "[(" and spec != "*":
+                spec = "*"
+                if details:
+                    info = {"rawRange": raw_range, "rangeKind": "unrecognized"
+                            if re.search(r"[<>~=^| ]", raw_range) else "recommendation"}
+            edge = {"from": key, "id": d["modId"], "spec": spec, **info}
             if relation not in ("required", "incompatible"):
                 if details:
-                    optional.append({"from": key, "id": d["modId"], "kind": relation,
-                                     "spec": d.get("versionRange") or "*"})
+                    optional.append({**edge, "kind": relation})
                 continue
-            spec = d.get("versionRange") or "*"
-            # A bare Maven recommendation does not enforce exact equality.
-            if spec[0] not in "[(":
-                spec = "*"
-            rules.append(
-                {"from": key, "id": d["modId"], "spec": spec, "breaks": relation == "incompatible"}
-            )
+            rules.append({**edge, "breaks": relation == "incompatible"})
     extra = {}
     if details:
         extra = {"names": {m["modId"]: m.get("displayName") for m in doc.get("mods", [])},
