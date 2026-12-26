@@ -150,7 +150,8 @@ export async function checkCandidates(options,call){
         }
       }
     }else skipped.push({check:'type',reason:'unsupported_type'})
-    result.status=failed()?'failed':!checks.length?'unsupported':skipped.length?'partial':'passed'
+    const unconfirmed=diagnostics.some(d=>d.severity==='warning'&&d.stage==='resolve')
+    result.status=failed()?'failed':!checks.length?'unsupported':skipped.length||unconfirmed?'partial':'passed'
     results.push(result)
   }
   const status=overall(results.map(f=>f.status))

@@ -69,6 +69,8 @@ test('script suggestions are reusable scoped lookups and do not resolve a miss',
     return {rows:[],suggestions:['id']}
   })
   assert.equal(result.warnings,1)
+  assert.equal(result.ok,false)
+  assert.equal(result.status,'partial')
   const [issue]=result.files[0].diagnostics
   assert.deepEqual(issue.suggestions,[{id:'id',lookup:{...lookup,args:{...args,id:'id'}}}])
   assert.equal(issue.column,17)
@@ -88,6 +90,7 @@ test('member arities preserve fixed overloads and variable lower bounds',async()
     ?{stage:'compile',references:[{lookup,arity:0,line:1,column:1}]}
     :{rows:[{kind:'method',parameters:[{}]},{kind:'method',parameters:[{},{},{varargs:true}]}]})
   const [d]=result.files[0].diagnostics
+  assert.equal(result.status,'partial')
   assert.equal(d.code,'member_arity')
   assert.deepEqual(d.arities,[1])
   assert.equal(d.variadicFrom,2)
