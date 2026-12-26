@@ -97,6 +97,21 @@ class Content(unittest.TestCase):
                 self.assertFalse(result["applied"])
                 self.assertFalse((self.game/"mods/demo.jar").exists())
 
+    def test_unscoped_forge_dependencies_keep_the_archive_and_block_autoinstall(self):
+        self.fixture("META-INF/mods.toml",
+                     '[[mods]]\nmodId="demo"\nversion="1"\n[[dependencies]]\n'
+                     'modId="minecraft"\nmandatory=true\nversionRange="[1.20.1,)"',
+                     {"minecraft":"1.20.1","forge":"47.4.10"})
+        result = self.invoke("add","-C",self.game,"--from",self.pack,"--offline")
+        self.assertEqual(result["status"],"review")
+        notice, = result["notices"]
+        self.assertEqual(notice["code"],"incomplete_dependencies")
+        self.assertEqual(notice["declared"][0]["versionRange"],"[1.20.1,)")
+        file, = self.invoke("show",result["plan"])["files"]
+        self.assertEqual(file["ids"],{"demo":"1"})
+        self.assertEqual(file["rules"],[])
+        self.assertFalse((self.game/"mods/demo.jar").exists())
+
     def test_publish(self):
         plan = self.plan()
         self.assertEqual(plan["add"], 1)

@@ -210,7 +210,7 @@ def fabric(obj, *, details=False):
     }
 
 
-def forge(z, path, side, *, details=False):
+def forge(z, path, side, issues, *, details=False):
     doc = tomllib.loads(read_file(z, path).decode("utf-8-sig"))
     version = None
     if "META-INF/MANIFEST.MF" in z.namelist():
@@ -219,11 +219,19 @@ def forge(z, path, side, *, details=False):
         if value:
             version = value[1]
     ids, rules, optional = {}, [], []
+    dependencies = doc.get("dependencies", {})
+    if not isinstance(dependencies, dict):
+        # [[dependencies]] has no declaring ID. Keep evidence without inventing an owner.
+        entries = dependencies if isinstance(dependencies, list) else []
+        issues.append({"code":"incomplete_dependencies", "entry":path, "reason":"unscoped_dependencies",
+                       "declared":[{k:r[k] for k in ("modId","versionRange","mandatory","type","side") if k in r}
+                                   for r in entries[:32] if isinstance(r,dict)], "total":len(entries)})
+        dependencies = {}
     for mod in doc.get("mods", []):
         key = mod["modId"]
         num = mod.get("version")
         ids[key] = version if num == "$" + "{file.jarVersion}" else num
-        for d in doc.get("dependencies", {}).get(key, []):
+        for d in dependencies.get(key, []):
             relation = d.get("type", "required" if d.get("mandatory", True) else "optional")
             if d.get("side", "BOTH").lower() not in (
                 "both",
@@ -282,7 +290,7 @@ def read(path, target, *, resource=False, details=False):
             family = "forge"
             descriptor = next((name for name in descriptors if name in names), None)
             if descriptor:
-                result = forge(z, descriptor, target["side"], details=details and not depth)
+                result = forge(z, descriptor, target["side"], issues, details=details and not depth)
             if JARJAR in names:
                 if not descriptor:
                     result["format"] = JARJAR

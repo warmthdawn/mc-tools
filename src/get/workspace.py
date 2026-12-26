@@ -117,6 +117,7 @@ class Workspace:
             hashes.add(sha)
             require(declarations.active(path, desc, self.target), "wrong_side", file=path, side=desc.get("side"))
             active[path] = {**desc, "active": True}
+            notices.extend({**issue, "file": path} for issue in desc.get("issues", []))
             if desc["format"] in ("unknown", "quilt-id-only"):
                 notices.append({"code": "limited_metadata", "file": path})
         loader = self.target["loader"]

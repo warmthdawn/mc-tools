@@ -115,6 +115,7 @@ def report(identifier, doc):
             "manifest_range_disagreement",
             "unresolved_mod_id",
             "unverified_range",
+            "incomplete_dependencies",
             "loader_version_unknown",
             "unreadable_metadata",
             "limited_metadata",
