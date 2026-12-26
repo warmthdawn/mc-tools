@@ -55,6 +55,7 @@ final class GameSession implements Wire.Session {
         all.addAll(Events.OPS);
         all.addAll(Controls.OPS);
         all.addAll(Scripts.operations());
+        for(var key:Candidates.SERVER)if(!all.contains(key))all.add(key);
         all.add("control.resources");
         all.addAll(Scene.OPS);
         return all;
@@ -303,6 +304,7 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(Candidates.SERVER.contains(op))return service(p->Candidates.check(server,op,a));
             if(Scripts.matches(op)){
                 if(Scripts.client(op,a))return client(()->Scripts.dispatch(op,a));
                 return service(p->Scripts.dispatch(op,a));

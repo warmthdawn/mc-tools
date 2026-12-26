@@ -1,0 +1,58 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {checkCandidates,devClient} from '../src/dev/check.mjs'
+
+test('diagnostics identify JSON pointers, line and column, including duplicate keys',async()=>{
+  const result=await checkCandidates({files:{'data/a/recipes/b.json':'{\n  "type": "b",\n  "type": "a"}',
+    'bad.json':'{"x":}', 'assets/b/lang/zh_cn.json':'{"a/b":4}'}})
+  assert.equal(result.status,'failed')
+  const [a,b,c]=result.files.map(r=>r.diagnostics[0])
+  assert.equal(a.line,3)
+  assert.equal(a.pointer,'/type')
+  assert.equal(b.column,6)
+  assert.equal(c.pointer,'/a~1b')
+})
+test('candidate overlay resolves the new texture locally and other parents through the client',async()=>{
+  const calls=[]
+  const files={'assets/m/models/item/dust.json':'{"parent":"item/generated","textures":{"layer0":"m:item/dust"}}',
+    'assets/m/textures/item/dust.png':Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}
+  const r=await checkCandidates({files},async(op,a)=>{
+    calls.push([op,a.id])
+    return op==='client.resource'?{found:true,selected:'base'}:{stage:'decode',diagnostics:[]}
+  })
+  assert.equal(r.status,'passed',JSON.stringify(r))
+  assert.deepEqual(calls,[['dev.model',undefined],['client.resource','minecraft:models/item/generated.json']])
+  assert.equal(r.files[0].checks.at(-1).refs[1].source,'candidate')
+  assert.deepEqual(r.files[1].dimensions,[1,1])
+})
+test('unsupported engines and offline compilation are distinct from successful validation',async()=>{
+  const opts={path:'kubejs/client_scripts/a.js',content:'1'}
+  assert.equal((await checkCandidates(opts)).status,'unsupported')
+  const dev=devClient(async(op,args)=>{
+    assert.equal(op,'dev.kubejs')
+    assert.equal(args.stage,'client')
+    throw Object.assign(Error(),{code:'script_adapter_unavailable'})
+  })
+  assert.equal((await dev.check(opts)).status,'unsupported')
+  await assert.rejects(checkCandidates({files:{'../out.json':'{}'}}),{code:'invalid_path'})
+})
+test('direct calls are matched against the same runtime schema as query, with advisory diagnostics',async()=>{
+  const lookup={source:'kubejs',topic:'recipe',args:{id:'create:mixing'}}
+  const dev=devClient(async(op,args)=>{
+    if(op==='dev.kubejs')return {stage:'compile',diagnostics:[],references:[{lookup,arity:3,line:2,column:4}]}
+    assert.equal(op,'kubejs.recipe')
+    assert.deepEqual(args,lookup.args)
+    return {rows:[{overloads:[{arity:2}]}]}
+  })
+  const r=await dev.check({path:'one.js',content:'example'})
+  assert.equal(r.warnings,1)
+  const d=r.files[0].diagnostics[0]
+  assert.equal(d.line,2)
+  assert.deepEqual(d.lookup,lookup)
+  assert.deepEqual(d.arities,[2])
+})
+test('local syntax checks cannot silently substitute for Host-only data checks',async()=>{
+  const result=await checkCandidates({files:{'data/demo/tags/items/example.json':'{"values":[]}'}})
+  assert.equal(result.status,'partial')
+  assert.equal(result.files[0].skipped[0].reason,'no_host')
+})

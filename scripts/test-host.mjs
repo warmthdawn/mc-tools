@@ -9,6 +9,7 @@ import { minecraftHome,build,root,execute,jdk } from '../src/java/runtime.mjs'
 import { libraries,compileJava } from './host.mjs'
 import { parse } from '../src/common/cli.mjs'
 import { openTransport } from '../src/bench/transport.mjs'
+import { devClient } from '../src/dev/check.mjs'
 import { queryClient } from '../src/bench/query.mjs'
 
 const {values:o}=parse(process.argv.slice(2),['mc-home','forge'],['data-only'])
@@ -39,6 +40,13 @@ try{
       assert.equal(recipe.result.id,'minecraft:iron_ingot')
       assert.equal(recipe.ingredients[0].choices[0].id,'minecraft:stone')
       assert.equal(call('server','item','--id','demo:missing').rows.length,0)
+      const dev=devClient(transport.call)
+      const checks=await dev.check({files:{
+        'data/demo/recipes/new.json':'{"type":"minecraft:smelting","ingredient":{"item":"minecraft:stone"},"result":"minecraft:iron_ingot"}',
+        'data/demo/functions/new.mcfunction':'example\nunknown',
+        'data/demo/tags/items/new.json':'{"values":["minecraft:iron_ingot"]}'}})
+      assert.deepEqual(checks.files.map(x=>x.status),['passed','failed','passed'])
+      assert.equal(checks.files[1].diagnostics[0].line,2)
       console.log('OK: real 1.20.1 registries, tags, RecipeManager, CLI and SDK')
     }finally{transport.close()}
   }

@@ -21,7 +21,12 @@ public final class KubeAdapter implements Scripts.Adapter {
         var problems=new ArrayList<JsonObject>();
         try{Context.enter().compileString(text,file,1,null);}
         catch(RhinoException e){problems.add(problem("rhino_compile",e.details(),e.lineNumber(),e.columnNumber()));}
-        return checked("kubejs.rhino","compile",problems,"no_execution","no_dynamic_resolution");
+        var report=checked("kubejs.rhino","compile",problems,"no_execution","no_dynamic_resolution");
+        if(problems.isEmpty()){
+            try{report.add("references",References.read(file,text,stage));}
+            catch(RuntimeException e){report.addProperty("referencesUnavailable",true);}
+        }
+        return report;
     }
     @Override public void query(String topic,View page){
         var stage=ScriptType.valueOf(page.arg("stage","server").toUpperCase(Locale.ROOT));

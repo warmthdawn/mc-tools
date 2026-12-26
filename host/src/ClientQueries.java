@@ -8,7 +8,7 @@ import net.minecraft.world.item.ItemStack;
 import static dev.mcbench.Wire.*;
 
 final class ClientQueries {
-    static final List<String> OPS=List.of("client.packs","client.mods","client.resource","client.item","client.bindings");
+    static final List<String> OPS=List.of("client.packs","client.mods","client.resource","client.item","client.bindings","dev.model","dev.pack");
 
     static JsonObject held(Minecraft mc,JsonObject a){
         ServerViews.fields(a,"slot","hand","nbt");
@@ -40,6 +40,13 @@ final class ClientQueries {
     }
     static JsonObject call(Minecraft mc,String op,JsonObject a){
         return switch(op){
+            case "dev.model" -> {
+                var problems=new java.util.ArrayList<JsonObject>();
+                try{net.minecraft.client.renderer.block.model.BlockModel.m_111463_(str(a,"content"));}
+                catch(RuntimeException ex){problems.add(Scripts.problem("model_decode",ex.getMessage(),0,0));}
+                yield Scripts.checked("client.blockModel","decode",problems,"no_baking","no_reload");
+            }
+            case "dev.pack" -> Candidates.json(op,a);
             case "client.mods" -> GameQueries.mods(a,"client");
             case "client.packs" -> GameQueries.packs(mc.m_91098_(),a,"client");
             case "client.resource" -> GameQueries.resource(mc.m_91098_(),a,"client");

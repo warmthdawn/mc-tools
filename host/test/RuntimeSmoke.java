@@ -80,6 +80,17 @@ public final class RuntimeSmoke {
                 result.getAsJsonArray("rows").size());
         }
         reload(access,recipes,pack);
+        var trial=Candidates.json("dev.recipe",obj("id","demo:iron_from_stone","content",Files.readString(recipe)));
+        if(!trial.getAsJsonArray("diagnostics").isEmpty())throw new AssertionError(trial);
+        var bad=Candidates.json("dev.recipe",obj("id","demo:bad","content","{\"type\":\"demo:unknown\"}"));
+        if(bad.getAsJsonArray("diagnostics").isEmpty())throw new AssertionError(bad);
+        var commands=new com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>();
+        commands.register(com.mojang.brigadier.builder.LiteralArgumentBuilder.<net.minecraft.commands.CommandSourceStack>literal("example")
+            .executes(c->{throw new AssertionError("a command was executed");}));
+        var fn=Candidates.function(commands,null,"example\nunknown\n# ignored\nexample");
+        if(fn.getAsJsonArray("diagnostics").size()!=1||fn.getAsJsonArray("diagnostics").get(0)
+            .getAsJsonObject().get("line").getAsInt()!=2)throw new AssertionError(fn);
+        output.println("Candidate recipes and mcfunction parsing OK");
         var details=GameQueries.recipe(recipes,access,obj("id","demo:iron_from_stone"));
         output.println(details);
         if (args.length==1 && args[0].equals("--data-only")) return;
@@ -90,6 +101,8 @@ public final class RuntimeSmoke {
                 r.addProperty("source","headless-vanilla");
                 yield r;
             }
+            case "dev.tag","dev.recipe","dev.pack" -> Candidates.json(op,a);
+            case "dev.function" -> Candidates.function(commands,null,str(a,"content"));
             case "server.recipe" -> GameQueries.recipe(recipes,access,a);
             default -> throw fail("unsupported");
         });

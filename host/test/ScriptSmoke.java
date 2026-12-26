@@ -35,6 +35,9 @@ public final class ScriptSmoke {
     public static void main(String[] args){
         members();
         var kube=new KubeAdapter();
+        var hooks=kube.check("sample.js","ServerEvents.recipes(e => {\n e.remove({id: 'demo:a'})\n e.recipes.create.mixing('a', ['b']).id('demo:b')\n})","server");
+        System.out.println(hooks);
+        if(hooks.getAsJsonArray("references").size()!=3)throw new AssertionError(hooks);
         check(kube.check("one.js","throw Error('never run')","server"),true);
         check(kube.check("two.js","ServerEvents.recipes(event => {\n  const bad = ;\n})","server"),false);
         check(CrtAdapter.parse("three.zs","val name = 42;",Map.of()),true);
