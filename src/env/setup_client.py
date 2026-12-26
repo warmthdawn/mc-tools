@@ -190,7 +190,6 @@ def host(root, opts):
                 raise Problem("version_constraint" if status == "mismatch" else "declared_incompatible", **info)
         require(not missing, "extension_dependencies_missing", missing=sorted(set(missing)),
                 hint="Install enabled matching mods in this copy before installing extensions.")
-        require(not notices, "extension_dependencies_unverified", notices=notices)
         (root/"mods").mkdir(exist_ok=True)
         added = []
         with tempfile.TemporaryDirectory(dir=root) as tmp:

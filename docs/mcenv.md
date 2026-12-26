@@ -39,6 +39,8 @@ mcenv client plan -C "$LAB" --world Test --bench --details
 
 `--bench` 会请求已安装的 Host 建立新的私有会话，`--wait 120` 等待其套接字可用。未加 `--bench` 的客户端仅报告进程已启动。游戏是否已进入可操作的世界要再查 Host。`mcenv session -C "$LAB"` 返回本轮的 session 目录。按需传给其他工具的 `--session` 或设置 `MCBENCH_DIR`。
 
+安装 Host 时按启用的模组 ID 定位，改名的同一构建会复用。发现重复 ID、同 ID 的不同内容、缺少扩展要求的模组或明确的版本冲突会在写入前停止。版本后缀等无法静态比较时，返回 notices 并允许安装。用目标加载器实际启动、检查本轮诊断，再向 Host 查询已加载内容。单独的 --check 不执行加载器。
+
 ## 专用服务端
 
 ```sh

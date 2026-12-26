@@ -82,20 +82,20 @@ class Content(unittest.TestCase):
         self.assertEqual(self.invoke("add", *args, "--side","client")["status"], "applied")
         self.assertTrue((mods/"demo.jar").exists())
 
-    def test_unverified_constraints_are_not_automatic_installs(self):
-        for spec in (">=1.22","[1.21.1-pre2,)"):
+    def test_malformed_range_requires_review_but_unordered_versions_keep_a_warning(self):
+        for spec, install in ((">=1.22", False), ("[1.21.1-pre2,)", True)):
             with self.subTest(spec=spec):
                 self.fixture("META-INF/neoforge.mods.toml",
                              '[[mods]]\nmodId="demo"\nversion="1"\n[[dependencies.demo]]\n'
                              'modId="minecraft"\ntype="required"\nversionRange="'+spec+'"',
                              {"minecraft":"1.21.1","neoforge":"21.1.194"})
                 result = self.invoke("add", "-C",self.game,"--from",self.pack,"--offline")
-                self.assertEqual(result["status"], "review")
+                self.assertEqual(result["status"], "applied" if install else "review")
                 notice, = result["notices"]
                 self.assertEqual(notice["code"], "unverified_range")
                 self.assertEqual(notice.get("rawRange", notice["range"]), spec)
-                self.assertFalse(result["applied"])
-                self.assertFalse((self.game/"mods/demo.jar").exists())
+                self.assertEqual(result["applied"], install)
+                self.assertEqual((self.game/"mods/demo.jar").exists(), install)
 
     def test_unscoped_forge_dependencies_keep_the_archive_and_block_autoinstall(self):
         self.fixture("META-INF/mods.toml",

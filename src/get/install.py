@@ -110,13 +110,10 @@ def report(identifier, doc):
     review = [
         n
         for n in doc["notices"]
-        if n["code"]
-        in (
+        if n.get("rangeKind") == "unrecognized" or n["code"] in (
             "manifest_range_disagreement",
             "unresolved_mod_id",
-            "unverified_range",
             "incomplete_dependencies",
-            "loader_version_unknown",
             "unreadable_metadata",
             "limited_metadata",
         )

@@ -66,8 +66,11 @@ class Processes(unittest.TestCase):
             with self.assertRaisesRegex(Problem,"version_constraint"):
                 self.cli(*args)
             self.assertFalse((mods/"mcbench.jar").exists())
-            jar(mods/"renamed.jar","crafttweaker","14.0.59")
-            self.assertEqual(len(self.cli(*args)["added"]), 2)
+            jar(mods/"renamed.jar","crafttweaker","14.0.59.custom")
+            result = self.cli(*args)
+            self.assertEqual(len(result["added"]), 2)
+            self.assertEqual(result["notices"][0]["code"], "unverified_range")
+            self.assertEqual(result["notices"][0]["found"], ["14.0.59.custom"])
             self.assertEqual(self.cli(*args)["added"], [])
             (mods/"mcbench.jar").write_bytes(b"changed")
             with self.assertRaisesRegex(Problem,"host_file_conflict"):
