@@ -76,10 +76,10 @@ export const mcrg={
   async search({paths=[],pattern,...opts}={}){
     const rows=[]
     let stats
-    if(!pattern&&!opts.id&&!opts.files&&!opts.regexp&&!opts.field&&!opts.input&&!opts.output&&!opts.recipeType)
+    if(!pattern&&!opts.file&&!opts.ids&&opts.groupBy!=='type'&&!opts.id&&!opts.files&&!opts.regexp&&!opts.field&&!opts.input&&!opts.output&&!opts.recipeType)
       fail('usage','请指定搜索条件')
     const inputs=array(paths)
-    const fieldOnly=opts.field&&!opts.id&&!pattern&&!opts.regexp&&inputs.length>0&&inputs[0]!=='-'
+    const fieldOnly=opts.field&&!opts.id&&!pattern&&!opts.file&&!opts.regexp&&inputs.length>0&&inputs[0]!=='-'
     const args=['--json',...flags({...opts,regexp:pattern??opts.regexp??(fieldOnly?'^':undefined)}),'--',...inputs]
     const code=await search(args,{write:s=>rows.push(JSON.parse(s)),diagnose:()=>{},report:r=>stats=r})
     return {rows,code,...stats}

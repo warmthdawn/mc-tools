@@ -37,7 +37,7 @@ export const typeList=Object.keys(patterns).sort().join(' ')
 // Accept full file IDs for arbitrary data and resource packs. Only strip
 // known asset prefixes. A model named item/x is not necessarily the item x.
 function resourceId(path,requested) {
-  const m=path.match(/(?:^|\/)(data|assets)\/([^/]+)\/(.+)$/)
+  const m=path.match(/^(?:.*\/)?(data|assets)\/([^/]+)\/(.+)$/)
   if(!m)return
   const [,root,ns,local]=m
   const fileId=ns+':'+local
@@ -46,20 +46,20 @@ function resourceId(path,requested) {
     const a=local.match(/^(?:(textures)\/(.+)\.png|(models|blockstates|items)\/(.+)\.json)$/)
     if(!a)return
     const id=ns+':'+(a[2]??a[4])
-    if(id===requested)return {root,id,domain:a[1]??a[3],fileId}
+    if(!requested || id===requested)return {root,id,domain:a[1]??a[3],fileId}
     return
   }
   const special=local.match(/^(functions?|structures?)\/(.+)\.(mcfunction|nbt)$/)
-  if(special && requested===ns+':'+special[2])return {root,id:requested,domain:special[1],fileId}
+  if(special && (!requested || requested===ns+':'+special[2]))return {root,id:ns+':'+special[2],domain:special[1],fileId}
   if(!local.endsWith('.json'))return
   const parts=local.slice(0,-5).split('/')
   const tag=parts[0]==='tags'
-  if(requested.startsWith('#') && !tag)return
+  if(requested?.startsWith('#') && !tag)return
   const type=tag?1:0
   const n=type+(parts[type]==='worldgen'?2:1)
   if(parts.length<=n)return
   const id=ns+':'+parts.slice(n).join('/')
-  if(requested.replace(/^#/,'')===id)return {root,id,domain:parts.slice(0,n).join('/'),fileId}
+  if(!requested || requested.replace(/^#/,'')===id)return {root,id:!requested&&tag?'#'+id:id,domain:parts.slice(0,n).join('/'),fileId}
 }
 
 export function rg(args,input,maxBuffer=64*MiB) {
@@ -69,19 +69,21 @@ export function rg(args,input,maxBuffer=64*MiB) {
   if(p.status!==0 && p.status!==1) throw Error(p.stderr.toString().trim()||'rg failed ('+p.status+')')
   return p.stdout
 }
-function globber(spec,filesOnly=false) {
+function globber(spec,filesOnly=false,fold=false) {
+  if(fold)spec=spec.toLowerCase()
   const negative=spec.startsWith('!'),pattern=negative?spec.slice(1):spec
   if(!pattern || pattern.includes('\0')) throw Error('无效的 -g 路径模式')
   const rooted=pattern.startsWith('/'),path=rooted?pattern.slice(1):pattern
-  const match=/^\*\.[\w.-]+$/.test(path)?s=>s.endsWith(path.slice(1))
+  const exact=/^\*\.[\w.-]+$/.test(path)?s=>s.endsWith(path.slice(1))
     : !/[*?[\]{}]/.test(path)?s=>s===path:s=>posix.matchesGlob(s,path)
+  const match=fold?s=>exact(s.toLowerCase()):exact
   const test=rooted?d=>match(d.rel):!path.includes('/')?d=>match(d.name):
     d=>match(d.rel) || (d.inner!==d.rel && match(d.inner))
   const container=zip.test(path)
   return {negative,container,test:container && (negative||!filesOnly)?d=>test(d)||d.containers.some(test):test}
 }
 function selector(o) {
-  const globs=(o.glob||[]).map(spec=>globber(spec,o.files&&!o.type))
+  const globs=o.globs.map(({spec,fold})=>globber(spec,o.files&&!o.type,fold))
   const accept=!globs.some(g=>!g.negative)
   const forceText=globs.some(g=>!g.negative&&!g.container)
   let rgTypes
@@ -94,11 +96,12 @@ function selector(o) {
     return d=>rules.some(g=>g.test(d))
   }
   const yes=(o.type||[]).map(type),no=(o['type-not']||[]).map(type)
-  const allowClasses=o.type?.includes('class') || o.glob?.some(g=>!g.startsWith('!') && g.endsWith('.class'))
+  const allowClasses=o.type?.includes('class') || o.globs.some(({spec})=>!spec.startsWith('!') && spec.toLowerCase().endsWith('.class'))
   return d=>{
-    if(o.id){
+    if(o.maxSize!==undefined && d.size>o.maxSize)return false
+    if(o.id || o.ids || o['group-by']==='namespace'){
       d.resource=resourceId(d.logical,o.id)
-      if(!d.resource)return false
+      if(!d.resource && (o.id||o.ids))return false
     }
     if(o.recipe && !patterns.recipe.test(d.logical)) return false
     if(o.field && !json.test(d.name) && !d.explicit) return false
@@ -138,6 +141,7 @@ export function* sources(o,paths,state) {
   }
   function* visit(path,rel,inner,size,read,explicit,depth,targets,containers=[]) {
     if(++entries>2000000) throw Error('文件条目过多，请缩小范围')
+    if(depth && !explicit && !targets.length && inner.split('/').length>o.maxDepth)return
     const name=posix.basename(inner)
     if(/[\x00-\x1f\x7f]/.test(path)){state.warn('文件名中含控制字符 '+JSON.stringify(path));return}
     const logical=depth?inner:unix(resolve(scope,path))
@@ -203,6 +207,7 @@ export function* sources(o,paths,state) {
       yield* visit(first,first,first,info.size,()=>readFileSync(location),true,0,targets)
     } else if(info.isDirectory() && !targets.length && !o.cat) {
       const flags=['--files','-0','--sort','path']
+      if(Number.isFinite(o.maxDepth))flags.push('--max-depth',String(o.maxDepth))
       if(o.hidden)flags.push('--hidden')
       if(o['no-ignore'])flags.push('--no-ignore')
       for(const k of skips)flags.push('-g','!**/'+k+'/**')

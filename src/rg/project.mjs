@@ -37,7 +37,8 @@ function recipe(d,value,o) {
   const path=d.logical.match(/(?:^|\/)data\/([^/]+)\/recipes?\/(.+)\.json$/)
   if(!path)return
   const id=path[1]+':'+path[2]
-  const [row]=directRecipes([{kind:'recipe',obj:value,source:d.path,id}],o.recipe)
+  const [row]=Object.keys(o.recipe).length?directRecipes([{kind:'recipe',obj:value,source:d.path,id}],o.recipe)
+    :[{id,type:value.type,matches:[],omitted:0,conditional:value.conditions!==undefined}]
   if(!row)return
   const {matches,type,omitted,conditional}=row
   const text=[id,type,...matches.map(m=>m.field+'='+JSON.stringify(m.value)+(m.count==null?'':' count='+m.count)),
@@ -75,7 +76,10 @@ export function* projectAll(docs,o,state) {
   for (const d of docs) {
     let result
     try{result=project(d,o,state)}catch(e){state.warn(d.path+' '+e.message);continue}
-    if(result?.data.length)yield result
+    if(result && (result.data.length || o['files-without-match'] || o['include-zero'])){
+      result.resource=d.resource
+      yield result
+    }
   }
 }
 

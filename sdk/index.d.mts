@@ -71,13 +71,20 @@ export const mcenv: {
 export interface Search {
   pack?:string, paths?:SetOf<string>, pattern?:SetOf<string>, glob?:SetOf<string>, type?:SetOf<string>, typeNot?:SetOf<string>
   id?:string, input?:string, output?:string, recipeType?:string, field?:string, files?:boolean, nested?:boolean
+  file?:SetOf<string>, iglob?:SetOf<string>,globNot?:SetOf<string>,globCaseInsensitive?:boolean
+  multiline?:boolean,multilineDotall?:boolean,trim?:boolean,byteOffset?:boolean,maxDepth?:number,maxFilesize?:number|string
+  ids?:boolean,groupBy?:'type'|'namespace'|'archive',filesWithoutMatch?:boolean,countMatches?:boolean,includeZero?:boolean
   limit?:number, context?:number, maxCount?:number, maxColumns?:number, column?:boolean, beforeContext?:number, afterContext?:number
   ignoreCase?:boolean, smartCase?:boolean, wordRegexp?:boolean, fixedStrings?:boolean, caseSensitive?:boolean, lineRegexp?:boolean
   invertMatch?:boolean, onlyMatching?:boolean, filesWithMatches?:boolean, count?:boolean, pcre2?:boolean, hidden?:boolean, noIgnore?:boolean
 }
-export type Match = Data & {path:string,kind:string,line?:number|null,column?:number,text?:string,location?:string,record?:Data,resource?:Data}
+export type Match = Data & {path:string,kind:string,line?:number|null,endLine?:number,column?:number,offset?:number,id?:string,count?:number,text?:string,location?:string,record?:Data,resource?:Data}
+type Results<T> = {rows:T[],code:number,complete:boolean,limited:boolean,errors:number,issues:string[],ms:number,
+  matches:number,matchedFiles:number,scope?:string,groups?:number}
 export const mcrg:{
-  search(options:Search):Async<{rows:Match[],code:number,complete:boolean,limited:boolean,errors:number,issues:string[],ms:number,matches:number}>
+  search(options:Search & {groupBy:'type'|'namespace'|'archive'}):Async<Results<{kind:'group',by:string,key:string,count:number,complete:boolean}>>
+  search(options:Search & {ids:true}):Async<Results<Match & {kind:'id',id:string}>>
+  search(options:Search):Async<Results<Match>>
   cat(path:string,options?:{pack?:string}):Async<string>
 }
 type JavaBase = {pack?:string,mcHome?:string,mapped?:boolean,mappings?:string,namespace?:'srg'|'named'|'obf',limit?:number}

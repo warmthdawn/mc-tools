@@ -253,3 +253,42 @@ test('asset IDs retain the item or block prefix, full file IDs include custom do
   assert.equal((await query('--files','-t','texture')).lines.length,2)
   assert.equal((await query('--id','#x:item/part')).code,1)
 })
+
+test('pattern files, ordered iglobs and exclusions, per-document zeros and non-matches',async t=>{
+  const {query,put}=pack(t)
+  const rules=put('rules.txt','alpha\nbeta\n')
+  put('mods/data.jar',zip({'A.JS':'alpha alpha\n beta','skip.js':'alpha','empty.js':'','deep/b.js':'gamma'}))
+  const opts=['-f',rules,'--iglob','*.js','-G','skip*']
+  const counts=await query(...opts,'--count-matches','--include-zero','--json')
+  assert.deepEqual(counts.json().map(x=>x.count),[3,0,0])
+  assert.equal((await query(...opts,'-c')).out,'mods/data.jar!/A.JS:2\n')
+  assert.deepEqual((await query(...opts,'--files-without-match')).lines,['mods/data.jar!/empty.js','mods/data.jar!/deep/b.js'])
+  assert.deepEqual((await query(...opts,'--files-without-match','--max-filesize','0')).lines,['mods/data.jar!/empty.js'])
+  assert.deepEqual((await query('-d1','--files','--iglob','*.js','mods')).lines,['mods/data.jar!/A.JS','mods/data.jar!/skip.js','mods/data.jar!/empty.js'])
+  assert.equal((await query('-b','--trim','beta','mods')).out,'mods/data.jar!/A.JS:2:12:beta\n')
+})
+
+test('multiline search and anchors never match across files or JAR entries',async t=>{
+  const {query,put}=pack(t)
+  put('x.jar',zip({'a.js':'begin\nmid\nend','b.js':'next file','c.js':'begin\nend\n'}))
+  assert.equal((await query('-U','end\\nnext')).code,1)
+  const result=await query('--multiline-dotall','--json','-o','begin.*end')
+  assert.deepEqual(result.json().map(x=>[x.line,x.endLine,x.text]),[[1,3,'begin\nmid\nend'],[1,2,'begin\nend']])
+  assert.equal((await query('-U','\\Anext file\\z','-l')).out,'x.jar!/b.js\n')
+  const context=await query('-U','--json','-B1','mid\\nend')
+  assert.deepEqual(context.json().map(x=>[x.kind,x.line]),[['context',1],['match',2]])
+  await assert.rejects(query('-U','--field','foo','two'),/原始文本/)
+})
+
+test('compact resource IDs keep duplicate sources and distinguish nested built-in datapacks',async t=>{
+  const {query,put}=pack(t)
+  const recipe=JSON.stringify({type:'m:grind',ingredient:{item:'m:rock'}})
+  put('demo.jar',zip({'data/x/datapacks/test/data/m/recipe/dust.json':recipe,'data/m/recipes/dust.json':recipe,
+    'data/m/tags/items/rock.json':'{}'}))
+  const ids=await query('--input','m:rock','--ids')
+  assert.deepEqual(ids.lines,['m:dust','m:dust'])
+  assert.equal((await query('--group-by','type')).out,'m:grind\t2\n')
+  assert.equal((await query('--files','--group-by','namespace','-t','data')).out,'m\t3\n')
+  assert.equal((await query('--ids','-t','tag')).out,'#m:rock\n')
+  assert.equal((await query('--group-by','archive','--input','m:rock','--limit','1','--json')).json()[0].complete,false)
+})
