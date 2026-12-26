@@ -1,7 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { referenceTerms } from './recipes.mjs'
 import { matcher } from './match.mjs'
 import { projectAll } from './project.mjs'
 import { sources,typeList,rg } from './sources.mjs'
@@ -11,6 +10,7 @@ const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery
   mcrg --files [-g GLOB] [-t TYPE] [PATH ...]
   mcrg --id create:crushing/gravel [PATH ...]  由 ID 查数据或资源文件，#ID 只查标签
   mcrg --ref ID [-t recipe] [PATH ...]   精确搜 JSON 键和字符串值，可重复，不限字段或配方格式
+  mcrg --id demo:gear --ref '*' -t recipe   列出这份配方里写出的完整 ID
   mcrg --cat 'mods/example.jar!/data/example/recipes/gear.json'
   mcrg [--input ID] [--output ID] [--recipe-type ID] [PATH ...]
 
@@ -29,6 +29,7 @@ const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery
   mcrg -t loot --field '**/condition' random_chance
 退出码 0 命中，1 未命中，2 参数错误、读取不完整或有用途待查的引用。详见 docs/mcrg.md`
 
+const resourceId = /^#?[a-z0-9_.-]+:[a-z0-9_./-]+$/
 const options={}
 function flags(type,table,multiple=false) {
   for(const pair of table.split(/\s+/)){
@@ -76,7 +77,7 @@ export function parse(args,env=process.env) {
   if(o['group-by'] && !['type','namespace','archive'].includes(o['group-by']))reject('--group-by 需要 type、namespace 或 archive')
   if(o.ids && !check('regexp','file','field','ref','input','output','recipe-type'))o.files=true
   if(o.id) {
-    if(!/^#?[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(o.id))reject('请用完整的 namespace:path 或 #namespace:path')
+    if(!resourceId.test(o.id))reject('请用完整的 namespace:path 或 #namespace:path')
     if(o.cat)reject('--id 可用 -e 搜正文或 --field 查字段，不能和 --cat 合用')
     // Bare ID queries only visit directories. With an explicit projection
     // or pattern, filter filenames first and read only the selected bodies.
@@ -104,7 +105,16 @@ export function parse(args,env=process.env) {
     if(o.output)o.recipe.output=o.output
     if(o['recipe-type'])o.recipe.type=o['recipe-type']
   }
-  o.refs=referenceTerms(o.ref,o.recipe)
+  const ids=new Set(o.ref)
+  const all=ids.delete('*')
+  for(const id of [o.input,o.output])if(id){
+    ids.add(id)
+    if(id.startsWith('#'))ids.add(id.slice(1))
+  }
+  if([...ids].some(id=>!resourceId.test(id)) ||
+    (o.recipe?.type && (!resourceId.test(o.recipe.type)||o.recipe.type.startsWith('#'))))
+    reject('需要完整的 namespace:path 或 #namespace:path，配方类型不能是标签')
+  if(o.ref||o.input||o.output)o.acceptRef=all?id=>resourceId.test(id):id=>ids.has(id)
   const lineFlags=check('regexp','file','count-matches','files-without-match','multiline','byte-offset','context','after-context','before-context','fixed-strings','only-matching','column','invert-match','max-count')
   if((o.files||o.cat) && (lineFlags || o.count || o['files-with-matches']))reject('列路径或原文模式不接受行匹配选项')
   if(o.cat && (paths.length!==1 || check('json','glob','iglob','glob-not','type','type-not','quiet','limit','line-number','nested','max-depth','max-filesize','group-by','ids')))reject('--cat 只接受一个确切文本路径')

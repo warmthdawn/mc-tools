@@ -43,7 +43,7 @@ export function fields(object,field) {
 }
 function recipe(d,obj,refs,o,state,id) {
   const row=selectRecipe(obj,refs,o.recipe)
-  if(!row)return
+  if(!row)return o['files-without-match']||o['include-zero']?document(d.path,'recipe',[]):undefined
   if(row.unresolved.length){
     state.unresolved++
     if(state.examples.length<3)state.examples.push({path:d.path,id,...row.unresolved[0]})
@@ -56,14 +56,14 @@ function recipe(d,obj,refs,o,state,id) {
 }
 
 function decode(raw,o,state,path){
-  if(!o.refs.size&&!o.recipe)return {obj:JSON.parse(raw)}
+  if(!o.acceptRef&&!o.recipe)return {obj:JSON.parse(raw)}
   const refs=[]
   let chars=0
   const {object:obj}=parseLocated(raw,(code,message,pos)=>{
     if(code==='duplicate_key')state.warn(path+':'+pos.line+' '+message)
     else throw Error(message+' (line '+pos.line+')')
   },{track:false,onString(ref,location,part){
-    if(!o.refs.has(ref))return
+    if(!o.acceptRef?.(ref))return
     chars+=location.length+ref.length
     if(refs.length>=100000||chars>16*1024*1024)throw Error('JSON 引用过多，请缩小范围')
     refs.push({ref,location,part})
@@ -74,8 +74,14 @@ function decode(raw,o,state,path){
 function refRows({obj,refs},id){
   return refs.map(hit=>{
     const {part,ref,location}=hit
-    const role=id?(part==='value'&&location==='/type'?'type':slot(obj,hit)?.role??'unknown'):undefined
-    return {loc:location,text:[part,ref,role].filter(Boolean).join(' '),record:{ref,part,id,role}}
+    const entry=id?slot(obj,hit):undefined
+    const role=id?(part==='value'&&location==='/type'?'type':entry?.role??'unknown'):undefined
+    const record={ref,part,id,role}
+    if(entry){
+      const details=typeof entry.value==='object'?entry.value:entry
+      for(const key of ['count','amount','chance'])if(details[key]!=null)record[key]=details[key]
+    }
+    return {loc:location,text:[part,ref,role].filter(Boolean).join(' '),record}
   })
 }
 

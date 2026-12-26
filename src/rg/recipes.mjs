@@ -1,19 +1,4 @@
-const resourceId = /^#?[a-z0-9_.-]+:[a-z0-9_./-]+$/
 export const recipePath=/(?:^|\/)data\/([^/]+)\/(recipes?)\/(.+)\.json$/i
-
-// The scan has no recipe vocabulary. All fields, array elements and object
-// keys are visited before any assignment of roles, even for unknown serializers.
-export function referenceTerms(refs=[],recipe={}) {
-  const ids=new Set(refs)
-  for(const id of [recipe.input,recipe.output])if(id){
-    ids.add(id)
-    if(id.startsWith('#'))ids.add(id.slice(1))
-  }
-  if([...ids].some(id=>!resourceId.test(id)) ||
-    (recipe.type && (!resourceId.test(recipe.type)||recipe.type.startsWith('#'))))
-    throw Error('需要完整的 namespace:path 或 #namespace:path，配方类型不能是标签')
-  return ids
-}
 
 const inputSlots=new Set(['ingredient','ingredients','key'])
 const outputSlots=new Set(['result','results'])

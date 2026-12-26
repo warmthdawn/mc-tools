@@ -28,7 +28,24 @@ mcrg -F -t script -e ae2:network/blocks/controller -e ae2:controller -C2
 
 **追踪内嵌注入。** NeoForge 样本里，C2ME 的 27 个内嵌 JAR 中有一个包含针对 Options 的 MixinGameOptions。默认扫描会报告跳过的数量。给 mcjava mixins 加 --nested 后可直接将 !/ 路径交给 mcdecomp。末页的 nextOffset 为 null。该命中只说明注解声明。
 
-**控制返回量。** 在原版 1.20.1 的 client-extra JAR 所在目录，用相对文件名执行 mcrg --input minecraft:iron_ingot，共命中 34 份直接声明。完整 --json 输出 14,383 字节，--ids 文本为 721 字节，--group-by type 的两行汇总为 60 字节。按问题决定是否需要路径、逐项声明或汇总。字节数只用于比较输出量。
+**控制返回量。** 在原版 1.20.1 的 client-extra JAR 所在目录，用相对文件名执行 mcrg --input minecraft:iron_ingot，共命中 34 份直接声明。完整 --json 输出 15,759 字节，--ids 文本为 721 字节，--group-by type 的两行汇总为 60 字节。按问题决定是否需要路径、逐项声明或汇总。字节数只用于比较输出量。
+
+## 显式引用和用途分开核对
+
+```sh
+mcrg -t recipe --nested --json --stats --ref minecraft:iron_ingot --ref minecraft:netherite_ingot \
+  --ref minecraft:stone --ref minecraft:diamond --ref minecraft:stick --ref minecraft:water mods
+```
+
+用 Python 的 zipfile 和 json 独立递归读取原版 client-extra JAR 及两个整合包的 mods 归档。逐个比对来源路径、JSON Pointer、键或字符串值、完整 ID 和重复次数。原版命令把 mods 换成 JAR 路径。
+
+| 来源 | 配方文档 | 引用位置 | 用途待查 | 缺失或多出的位置 |
+| --- | ---: | ---: | ---: | ---: |
+| 原版 1.20.1 | 1,175 | 202 | 0 | 0 |
+| Star Technology | 20,757 | 342 | 67 | 0 |
+| GregTech Leisure | 2,270 | 83 | 24 | 0 |
+
+原版的 `--input minecraft:netherite_ingot --recipe-type minecraft:smithing_transform` 从漏查改为命中 9 份声明。GregTech Leisure 的 `toolbelt:belt_via_sewing` 在 `/recipes/0/recipe/materials/2/ingredient/item` 写有铁锭，`--ref` 保留位置和 unknown。后三个优化包样本的 mods 归档均没有配方文档。以上对照限于六个 ID 的显式引用，未校验所有角色判断、脚本计算结果或实际机器行为。
 
 ## 运行时范围
 

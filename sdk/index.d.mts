@@ -82,7 +82,8 @@ export interface Search {
   invertMatch?:boolean, onlyMatching?:boolean, filesWithMatches?:boolean, count?:boolean, pcre2?:boolean, hidden?:boolean, noIgnore?:boolean
 }
 export type Match = Data & {path:string,kind:string,line?:number|null,endLine?:number,column?:number,offset?:number,id?:string,count?:number,text?:string,location?:string,record?:Data|unknown[]|string|number|boolean|null,resource?:Data}
-type ReferenceMatch=Match & {location:string,record:{ref:string,part:'key'|'value',id?:string,role?:'input'|'output'|'type'|'unknown'}}
+type ReferenceMatch=Match & {location:string,record:{ref:string,part:'key'|'value',id?:string,role?:'input'|'output'|'type'|'unknown',
+  count?:number|string,amount?:number|string,chance?:number|string}}
 type Results<T> = {rows:T[],code:number,complete:boolean,limited:boolean,errors:number,issues:string[],ms:number,
   documents:number,archives:number,bytes:number,nested:number,binary:number,
   matches:number,matchedFiles:number,scope?:string,groups?:number,scanComplete?:boolean,unresolved?:number,

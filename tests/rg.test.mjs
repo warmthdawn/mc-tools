@@ -432,3 +432,18 @@ test('declared nested scope and root boundaries cannot turn unvisited content in
   const local=await invoke(['--pack',join(root,'data/ancestor/recipes/workspace'),'--ref','m:a','--ids'])
   assert.equal(local.out,'m:own\n')
 })
+
+test('a single document can expose all explicit IDs without choosing fields, preserving zero chance',async t=>{
+  const {query,put}=pack(t)
+  put('data/demo/recipes/new.json',JSON.stringify({type:'abc:machine',mystery:[{['raw:piece']:'#group:parts'}],
+    ingredient:{item:'abc:input'},result:{id:'abc:output',count:2,chance:0},noise:['ordinary text','1x abc:output']}))
+  put('data/demo/recipes/empty.json','{"type":"abc:other"}')
+  const found=await query('--id','demo:new','--ref','*','-t','recipe','--json')
+  const entries=found.json().map(r=>r.record)
+  assert.deepEqual(entries.map(r=>r.ref),['abc:machine','raw:piece','#group:parts','abc:input','abc:output'])
+  assert.deepEqual(entries.map(r=>r.role),['type','unknown','unknown','input','output'])
+  assert.equal(entries.at(-1).count,2)
+  assert.equal(entries.at(-1).chance,0)
+  assert.deepEqual((await query('--input','abc:input','--files-without-match')).lines,['data/demo/recipes/empty.json'])
+  await assert.rejects(query('--input','*'),/namespace/)
+})

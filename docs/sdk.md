@@ -48,7 +48,7 @@ try {
 
 ## 可直接运行的示例
 
-- [recipe.ts](../examples/recipe.ts) 从文件中取出概率字段。有 MCBENCH_DIR 时对照服务端配方。
+- [recipe.ts](../examples/recipe.ts) 用 `ref:'*'` 从已知配方提取全部显式 ID，按来源列出位置、用途线索和已识别的数量或概率。有 MCBENCH_DIR 时对照服务端配方。
 - [replace-recipe.ts](../examples/replace-recipe.ts) 从一份明确的原始配方生成 KubeJS 替换候选，只调整燧石概率。
 - [inspect.mjs](../examples/inspect.mjs) 对比当前手持和默认样本，查同一 ID 的标签。
 - [kubejs.ts](../examples/kubejs.ts) 定位配方构造器、事件方法，检查内存中的候选脚本，不改实例。
