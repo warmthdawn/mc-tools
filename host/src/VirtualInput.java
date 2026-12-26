@@ -183,7 +183,8 @@ final class VirtualInput {
                         if(a.size()!=2)throw fail("bad_input_target");
                         if(a.has("key")){
                             String name=str(a,"key");
-                            key=physical(InputConstants.m_84851_(name.startsWith("key.")?name:"key.keyboard."+name));
+                            try{key=physical(InputConstants.m_84851_(name.startsWith("key.")?name:"key.keyboard."+name));}
+                            catch(IllegalArgumentException e){throw fail("bad_key");}
                         }else if(a.has("button")){
                             int b=BUTTONS.indexOf(str(a,"button"));
                             if(b<0)throw fail("bad_button");

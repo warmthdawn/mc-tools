@@ -98,6 +98,7 @@ final class GameSession implements Wire.Session {
         }
     }
     void requireClient() {
+        if (server.m_6992_()) throw fail("not_private_singleplayer");
         if (closed || mc.m_91092_()!=server || mc.f_91074_!=player || mc.f_91073_!=world || mc.f_91072_==null)
             throw fail("world_changed");
     }
