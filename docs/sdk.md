@@ -9,7 +9,7 @@
 | `await mcenv.inspect({directory})` | 与命令行同形的实例声明 |
 | `await mcenv.mods({why:'create', tree:true})` | 本地直接与间接依赖方 |
 | `await mcenv.session({directory,runId})` | 受管进程的私有会话目录 |
-| `await mcrg.search({pack,id,field:'results/*'})` | rows、complete、errors、limited、issues 和统计 |
+| `await mcrg.search({pack,id,type:'recipe',field:['result','results/*']})` | rows、complete、errors、limited、issues 和统计 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |
 | `mcdecomp.read(path,{method:symbol})` | 带来源的 files 数组和 code |

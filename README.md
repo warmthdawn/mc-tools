@@ -27,11 +27,11 @@ export MC_PACK="$MC_HOME/versions/pack-name"
 export MCTOOLS_CACHE="$PWD/.cache"
 mcenv inspect
 mcenv mods --why create
-mcrg --id create:crushing/gravel --field 'results/*' --json
+mcrg --id create:crushing/gravel -t recipe --field result --field 'results/*' --json
 node examples/recipe.ts
 ```
 
-这条配方的示例按产物输出。结合 item 和 chance 判断概率，未声明的 chance 在脚本输出中显示为 null。参见 [只调整燧石概率的完整候选示例](examples/replace-recipe.ts)。
+示例接受任意配方 ID，可用 node examples/recipe.ts ae2:network/blocks/controller 查询单个产物。结合 item 和 chance 判断概率，未声明的 chance 在脚本输出中显示为 null。参见 [只调整燧石概率的完整候选示例](examples/replace-recipe.ts)。
 
 MC_HOME 指共享的游戏库根目录，MC_PACK 指要读的实例。下载缓存和进程状态目录必须位于实例之外。若 Python 或 Java 不在 PATH 中，用 MCTOOLS_PYTHON 或 JAVA_HOME 显式指定。仓库根目录的 build 和缓存不纳入 Git。
 

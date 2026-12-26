@@ -5,10 +5,12 @@ type RecipeReport={target:Data,id:string,files:Data[],complete:boolean,issues:st
 
 const id=process.argv[2]??'create:crushing/gravel'
 const {target}=await mcenv.inspect()
-const declarations=await mcrg.search({id,field:'results/*'})
-const files=declarations.rows.map(({path,location,record})=>({
-  path,location,item:record?.item??null,chance:record?.chance??null,declared:record
-}))
+const declarations=await mcrg.search({id,type:'recipe',field:['result','results/*']})
+const files=declarations.rows.map(({path,location,record})=>{
+  const obj=record&&typeof record==='object'&&!Array.isArray(record)?record:{}
+  const item=typeof record==='string'?record:obj.item??obj.id??null
+  return {path,location,item,chance:obj.chance??null,declared:record}
+})
 const report:RecipeReport={target,id,files,complete:declarations.complete,issues:declarations.issues}
 if(process.env.MCBENCH_DIR){
   const host=await mcbench.connect()

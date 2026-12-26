@@ -2,6 +2,10 @@ import {mcbench,mcdev,mcjava,mcnbt,mcenv} from 'mc-tools'
 import type {Host} from 'mc-tools'
 
 async function declarations(host:Host){
+  const pack=await mcenv.inspect()
+  const mods=await mcenv.mods({directory:pack.directory,id:'example'})
+  if(mods.rows.length)await mcenv.mods({directory:pack.directory,jar:mods.rows[0].file})
+  await host.query.server.resource({id:'demo:recipes/test.json',content:true})
   const mark=await host.watch.mark()
   await host.watch.read({after:mark,kind:'block.use',where:{pos:[1,2,3]}})
   await host.ctl.withPaused(async ({step})=>step(2))

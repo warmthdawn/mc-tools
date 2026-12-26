@@ -19,6 +19,8 @@ test('public SDK connects local discovery and effective file reads with spaced p
     await assert.rejects(mcget.match(join(pack,'missing.jar'),{source:'mr',offline:true}),{code:'regular_archive_required'})
     const result=await mcrg.search({pack,id:'demo:test',field:'results/*/chance'})
     assert.equal(result.complete,true)
+    const multi=await mcrg.search({pack,id:'demo:test',field:['type','results/*/chance']})
+    assert.deepEqual(multi.rows.map(row=>row.record),['example:test',0.12])
     const direct=await mcrg.search({pack,paths:[path],field:'results/*/chance'})
     assert.equal(direct.rows[0].text,'0.12')
     await assert.rejects(mcenv.client.start({directory:pack}),{code:'session_stdin_required'})

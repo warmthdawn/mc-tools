@@ -28,4 +28,3 @@ const changes = mcnbt.diff(tag(before), tag(after), {limit:20})
 ```
 
 这里把没有附加标签的情况按空复合标签处理。物品 ID 和数量应另看 stack 的 id 和 count。
-

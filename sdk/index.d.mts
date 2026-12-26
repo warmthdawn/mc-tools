@@ -5,6 +5,7 @@ type Directory = {directory?: string}
 type Network = {offline?: boolean, fresh?: boolean}
 type SetOf<T> = T | readonly T[]
 type Target = {mc?: string, loader?: string, loaderVersion?: string, side?: 'client'|'server'}
+type InstanceTarget = {mc:string|null,loader:string|null,loaderVersion:string|null,side:'client'|'server',evidence:Data[]}
 type Selection = Directory & Network & Target & {from?:string}
 type GetPlan = Selection & {optional?:boolean, channel?:'release'|'beta'|'alpha'}
 type Plan = Data & {plan:string, status:'review'|'ready'|'applied'|'unchanged', files:Data[], notices:Data[], applied:boolean}
@@ -38,7 +39,7 @@ interface Lifecycle<T,Credentials={}> {
   stop(options:ProcessRef & {timeout?:number}):Async<Run>
 }
 type ModView = Directory & Target & {details?:boolean,limit?:number,offset?:number}
-type ModPage<T> = Data & {resolved?:{id:string,aliasOf:string,file:string},target:Target,archives:number,disabled:number,rows:T[],total:number,
+type ModPage<T> = Data & {resolved?:{id:string,aliasOf:string,file:string},target:InstanceTarget,archives:number,disabled:number,rows:T[],total:number,
   nextOffset:number|null,issues:Data[],coverage:'direct'|'partial'}
 type ModSource = {aliasOf?:string,file?:string,version:string|null,bundled?:boolean,via?:string}
 type ModEdge = {from:string,to:string,kind:string,range:string|string[],rawRange?:string,rangeKind?:string,status:string,
@@ -46,8 +47,9 @@ type ModEdge = {from:string,to:string,kind:string,range:string|string[],rawRange
 type LocalMod = {file:string,ids:Record<string,string|null>,disabled?:boolean,side?:string,
   aliases?:string[],bundlePaths?:Record<string,string>,bundled?:Record<string,string|null>,names?:Record<string,string|null>,format?:string}
 export const mcenv: {
-  inspect(options?:Directory & Target & {from?:string}):Async<Data & {target:Target,directory:string}>
-  mods(options:{jar:string}):Async<Data & {sha512:string,file:string,declarations:Data[],links:Data[],issues:Data[]}>
+  inspect(options?:Directory & Target & {from?:string}):Async<Data & {target:InstanceTarget,directory:string,
+    manifest?:{name?:string|null,version?:string|null,files:number}}>
+  mods(options:Directory & {jar:string}):Async<Data & {sha512:string,file:string,declarations:Data[],links:Data[],issues:Data[]}>
   mods(options:ModView & {diff:string,topLevel?:boolean,id?:SetOf<string>,text?:string}):Async<ModPage<{id:string,before:ModSource[],after:ModSource[]}>>
   mods(options:ModView & {optional?:boolean,issues:true,id?:SetOf<string>,text?:string}):Async<ModPage<ModEdge|{id:string,status:'duplicate',found:ModSource[]}> & {
     dependencyCheck:{status:'findings'|'unverified'|'clear',counts:Record<string,number>,metadataIssues:number}}>
@@ -79,7 +81,7 @@ export interface Search {
   ignoreCase?:boolean, smartCase?:boolean, wordRegexp?:boolean, fixedStrings?:boolean, caseSensitive?:boolean, lineRegexp?:boolean
   invertMatch?:boolean, onlyMatching?:boolean, filesWithMatches?:boolean, count?:boolean, pcre2?:boolean, hidden?:boolean, noIgnore?:boolean
 }
-export type Match = Data & {path:string,kind:string,line?:number|null,endLine?:number,column?:number,offset?:number,id?:string,count?:number,text?:string,location?:string,record?:Data,resource?:Data}
+export type Match = Data & {path:string,kind:string,line?:number|null,endLine?:number,column?:number,offset?:number,id?:string,count?:number,text?:string,location?:string,record?:Data|unknown[]|string|number|boolean|null,resource?:Data}
 type Results<T> = {rows:T[],code:number,complete:boolean,limited:boolean,errors:number,issues:string[],ms:number,
   matches:number,matchedFiles:number,scope?:string,groups?:number}
 export const mcrg:{
