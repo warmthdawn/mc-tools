@@ -20,6 +20,7 @@ final class ServerSession implements Wire.Session {
         all.addAll(GameQueries.SERVER);
         all.addAll(Events.OPS);
         all.addAll(Controls.OPS);
+        all.addAll(Scripts.operations());
         all.addAll(Scene.OPS);
         return all;
     }
@@ -28,6 +29,10 @@ final class ServerSession implements Wire.Session {
         if(!server.m_130010_())throw fail("server_stopping");
         if(op.equals("session.describe"))return obj("source","game","mode","dedicated",
             "minecraft","1.20.1","protocol",VERSION,"operations",operations(),"tick",server.m_129921_());
+        if(Scripts.matches(op)){
+            if(Scripts.client(op,args))throw fail("client_required");
+            return Scripts.dispatch(op,args);
+        }
         ServerLevel level=server.m_129783_();
         if(args.has("dimension")){
             String id=str(args,"dimension");
@@ -45,7 +50,7 @@ final class ServerSession implements Wire.Session {
     }
 
     @Override public JsonElement call(String op,JsonObject args){
-        if(!operations().contains(op) || (op.equals("recipes.find") && args.has("viewer")))throw fail("unsupported");
+        if(!operations().contains(op) && !Scripts.matches(op) || (op.equals("recipes.find") && args.has("viewer")))throw fail("unsupported");
         if(Controls.OPS.contains(op)){
             var started=CompletableFuture.supplyAsync(()->Controls.start(server,null,op,args),server);
             return Controls.await(started.thenCompose(f->f));

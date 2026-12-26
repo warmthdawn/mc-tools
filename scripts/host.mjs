@@ -43,6 +43,8 @@ export function jar(dir,dest,manifest){
 }
 
 const mods={
+  kubejs:[/^kubejs-forge-2001\.6\.5-.*\.jar$/i,'[2001.6.5,2001.7)'],
+  crt:[/^crafttweaker-forge-1\.20\.1-14\..*\.jar$/i,'[14,15)'],
   jei:[/^jei-1\.20\.1-forge-.*\.jar$/i,'[15.20.0.130,16)'],
   emi:[/^emi-.*1\.20\.1.*forge.*\.jar$/i,'[1.1,1.2)'],
   create:[/^create-1\.20\.1-6\.0\.8\.jar$/i,'[6.0.8]']
@@ -55,6 +57,11 @@ function buildExtension(mod,pack,classes,cp,temp){
   if(matches.length!==1) fail('mod_jar_required','需要一份 '+mod+' 模组 JAR，请检查 --pack 目录')
   const file=join(folder,matches[0])
   const deps=[classes,...cp,file]
+  if(mod==='kubejs'){
+    const rhino=readdirSync(folder).filter(f=>/^rhino-forge-2001\.2\..*\.jar$/i.test(f))
+    if(rhino.length!==1)fail('mod_jar_required','需要一份 Rhino 2001.2 JAR')
+    deps.push(join(folder,rhino[0]))
+  }
   if(mod==='create'){
     for(const e of archive(file,message=>{throw Error(message)})){
       if(!/^META-INF\/jarjar\/(?:Ponder-|Registrate-|flywheel-)[^/]*\.jar$/.test(e.name))continue
@@ -70,9 +77,11 @@ function buildExtension(mod,pack,classes,cp,temp){
   const id='mcbench_'+mod
   const toml=['modLoader="javafml"','loaderVersion="[47,48)"','license="All Rights Reserved"',
     '[[mods]]','modId="'+id+'"','version="0.1.0"','displayName="MC Bench '+mod+'"','displayTest="IGNORE_ALL_VERSION"']
-  for(const [key,v] of [['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],[mod,range]]){
+  const side=['crt','kubejs'].includes(mod)?'BOTH':'CLIENT'
+  const modId=mod==='crt'?'crafttweaker':mod
+  for(const [key,v] of [['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],[modId,range]]){
     toml.push('[[dependencies.'+id+']]','modId="'+key+'"','mandatory=true','versionRange="'+v+'"',
-      'ordering="AFTER"','side="CLIENT"')
+      'ordering="AFTER"','side="'+side+'"')
   }
   writeFileSync(meta,toml.join('\n')+'\n')
   jar(dir,join(build,'mcbench-'+mod+'.jar'))
@@ -98,7 +107,7 @@ export function buildHost(opts={}){
 }
 if(import.meta.main)await cli('build-host',args=>{
   const {values:o,positionals}=parse(args,['pack','mc-home','forge','extension'],[],['extension'])
-  if(o.help){console.log('node scripts/host.mjs --mc-home DIR [--forge 47.4.20] [--pack DIR --extension jei --extension emi --extension create]');return}
+  if(o.help){console.log('node scripts/host.mjs --mc-home DIR [--forge 47.4.20] [--pack DIR --extension jei --extension emi --extension create --extension kubejs --extension crt]');return}
   if(positionals.length)fail('usage','不接受位置参数')
   buildHost(o)
 })

@@ -137,7 +137,7 @@ def host(root, opts):
             require(not dest.is_symlink() and (not dest.exists() or
                     (dest.is_file() and file_hash(dest) == file_hash(source))),
                     "host_file_conflict", file=str(dest))
-        require(not [x for x in existing if re.match(r"^mcbench(?:-jei|-emi|-create)?-\d", x)],
+        require(not [x for x in existing if re.match(r"^mcbench(?:-jei|-emi|-create|-kubejs|-crt)?-\d", x)],
                 "check_existing_host", installed=existing)
         (root/"mods").mkdir(exist_ok=True)
         added = []

@@ -41,3 +41,14 @@ test('environment queries have no player, world, screen or held-item selectors',
   assert.equal(session.focus,undefined)
   assert.equal(session.tick,undefined)
 })
+
+test('query script APIs by stage, root and method without evaluating candidate code',async()=>{
+  const q=queryClient(async(op,args)=>[op,args])
+  assert.deepEqual(await q.kubejs.members({of:'ServerEvents.recipes',id:'remove'}),
+    ['kubejs.members',{of:'ServerEvents.recipes',id:'remove'}])
+  assert.deepEqual(await q.kubejs.recipe({id:'create:mixing'}),['kubejs.recipe',{id:'create:mixing'}])
+  assert.deepEqual(await q.crt.brackets({stage:'tags'}),['crt.brackets',{stage:'tags'}])
+  assert.throws(()=>queryRequest('kubejs','members',{}),{code:'missing_argument'})
+  assert.throws(()=>queryRequest('kubejs','events',{stage:'invalid'}),{code:'bad_stage'})
+  assert.throws(()=>queryRequest('kubejs','globals',{content:'throw Error()'}))
+})

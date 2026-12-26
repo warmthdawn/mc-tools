@@ -25,3 +25,33 @@ mcquery emi recipe --input fluid:minecraft:water
 - `client` 读取客户端模组、资源包、已配置的按键绑定和按 ID 创建的默认物品样本。前述查询在主菜单也可使用。资源结果的 `selected` 标出胜出的来源，`stack` 保留资源管理器顺序。
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
+
+## 从用途查到可调用的脚本接口
+
+在测试实例显式安装匹配的 kubejs 或 crt 扩展，见 [Host 构建](host.md)。Agent 可以从前一步的 id 或 membersOf 继续查。没有插件时返回 script_adapter_unavailable。没有全局声明文件、编辑器服务或 ProbeJS 运行依赖。设计参考了 [ProbeJS](https://github.com/Prunoideae/ProbeJS) 和 [KubeJS 文档](https://kubejs.com/wiki/addons/probejs) 对类型和资源信息的组织。
+
+```sh
+mcquery kubejs events --stage server --text recipe
+mcquery kubejs events --id ServerEvents.recipes
+mcquery kubejs members --of ServerEvents.recipes --id remove
+mcquery kubejs members --of ServerEvents.recipes/custom --text id
+mcquery kubejs globals --id Item
+mcquery kubejs members --of Item --id of
+mcquery kubejs recipe --text mixing
+mcquery kubejs recipe --id create:mixing
+mcquery kubejs scripts --stage startup
+```
+
+- --stage 可选 server、client、startup，默认 server。事件名称连接到回调参数的可见成员。全局绑定只读取名字或对象类型。沿着 /method 或 /field 可查返回类型的下一级，最多 5 跳。方法签名由当前 Rhino 暴露的成员得出，保留重载、脚本别名、声明类和 Java 名，便于再用 mcjava 定位。动态属性和运行时参数转换可能无法展开。
+- kubejs recipe 读取 KubeJS 配方类型的构造器、参数顺序、字段及其输入输出角色。与 server recipe 查询已加载的配方实例分开。实际配方类型取决于当前整合包的附属模组。
+- --text 用于找名字。--id 用于展开一个名字。普通脚本候选交给 mcdev check。
+
+```sh
+mcquery crt loaders
+mcquery crt brackets
+mcquery crt globals
+mcquery crt classes --text IItemStack
+mcquery crt members --of crafttweaker.api.item.IItemStack --text count
+```
+
+CraftTweaker 的 stage 对应 loader，默认 crafttweaker。类与扩展从目标环境的 ZenClassRegistry 读取，成员按 ZenCode 注解展示。

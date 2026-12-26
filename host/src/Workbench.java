@@ -59,9 +59,11 @@ public final class Workbench {
         }
 
         @Override public JsonElement call(String op, JsonObject args){
-            if(ClientQueries.OPS.contains(op)){
+            boolean clientScript=Scripts.client(op,args)||op.equals("dev.kubejs")||
+                op.startsWith("kubejs.")&&args.has("stage")&&str(args,"stage").equals("startup");
+            if(ClientQueries.OPS.contains(op)||clientScript){
                 // Client configuration is available as soon as the game is loaded.
-                var result=CompletableFuture.supplyAsync(()->ClientQueries.call(mc,op,args),mc);
+                var result=CompletableFuture.supplyAsync(()->clientScript?Scripts.dispatch(op,args):ClientQueries.call(mc,op,args),mc);
                 try{return result.get(8,TimeUnit.SECONDS);}
                 catch(ExecutionException e){
                     if(e.getCause() instanceof Fault f)throw f;
@@ -81,6 +83,9 @@ public final class Workbench {
                     var operations=new java.util.ArrayList<>(ClientQueries.OPS);
                     operations.add("session.describe");
                     operations.addAll(Events.OPS);
+                    for(var opName:Scripts.operations())
+                        if(opName.equals("dev.kubejs")||opName.startsWith("kubejs.")&&!opName.endsWith(".recipe"))
+                            operations.add(opName);
                     return obj("mode","client","protocol",VERSION,"minecraft","1.20.1","operations",operations);
                 }
             }

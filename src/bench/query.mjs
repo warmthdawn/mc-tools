@@ -13,7 +13,11 @@ const server={
 }
 const client={...catalog,item:['id','nbt'],bindings:page}
 const viewer={recipe:['input','output','category','limit','offset']}
-export const sources={server,client,jei:{recipe:[...viewer.recipe,'includeHidden']},emi:viewer}
+const scoped=[...page,'stage']
+const members=[...scoped,'of']
+const kubejs={events:scoped,globals:scoped,scripts:scoped,members,recipe:page}
+const crt={loaders:page,brackets:scoped,classes:scoped,globals:scoped,members}
+export const sources={server,client,kubejs,crt,jei:{recipe:[...viewer.recipe,'includeHidden']},emi:viewer}
 const variantNames=['item','block','fluid']
 const registry=name=>variantNames.includes(name)?'minecraft:'+name:name
 export function queryRequest(source,topic,values={}){
@@ -22,6 +26,13 @@ export function queryRequest(source,topic,values={}){
     fail('usage','用 mcquery 来源 主题 查询，见 mcquery --help')
   const a={...values},key=source+'.'+topic
   allowed(a,sources[source][topic])
+  if(source==='kubejs'||source==='crt'){
+    if(a.id!==undefined&&a.text!==undefined)fail('bad_filter','--id 与 --text 互斥')
+    if(topic==='members')required(a,'of')
+    if(source==='kubejs'&&a.stage!==undefined&&!['startup','server','client'].includes(a.stage))
+      fail('bad_stage','--stage 应使用 startup、server 或 client')
+    return [key,a]
+  }
   if(source==='jei'||source==='emi'){
     if(!a.input&&!a.output)fail('usage','查看器需要 --input 或 --output')
     for(const k of ['input','output'])if(typeof a[k]==='string'&&a[k].startsWith('fluid:'))a[k]={fluid:a[k].slice(6)}
@@ -89,6 +100,10 @@ export async function main(args){
       '  mcquery client bindings --text 用途',
       '  mcquery server resource --id minecraft:recipes/bread.json',
       '  mcquery server command --text "give "',
+      '  mcquery kubejs events --stage server --text recipes',
+      '  mcquery kubejs members --of ServerEvents.recipes --id remove',
+      '  mcquery kubejs recipe --id create:mixing',
+      '  mcquery crt classes --text ItemStack',
       '  mcquery server recipe --help   查看指定来源和主题的参数',
     ].join('\n'))
     const words=args.filter(x=>!x.startsWith('-'))

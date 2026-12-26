@@ -16,3 +16,12 @@ mcenv host -C "$LAB" --install --extension jei
 `mcenv session -C "$LAB"` 可以定位已托管进程的会话。将返回的 session 路径传给每个客户端的 `--session` 或设置 MCBENCH_DIR。启动就绪与世界就绪分开，`mcquery session` 查看当前操作。进程退出后不要继续使用该会话。查询对象引用由 Host 持有，在客户端换世界、玩家重建、区块卸载、方块实体被替换或引用被淘汰后需要重新取。界面令牌和槽位修订也只在当前界面有效。
 
 协议基于 UTF-8 JSON Lines。首帧为 `{"id":1,"op":"session.open","args":{"version":1}}`，后续 id 顺序递增。请求上限 4 MiB，回复上限 24 MiB。单连接按顺序处理，最多 16 个连接，连接寿命 30 分钟。阻塞等待事件请另开连接。若错误标为 sent 或 delivery unknown，先查询实际状态再决定下一步。动作和重载不会重试。
+
+## 脚本扩展
+
+```sh
+node scripts/host.mjs --extension kubejs --extension crt
+mcenv host -C "$LAB" --install --extension kubejs --extension crt
+```
+
+按目标实例选择扩展。kubejs 对应 KubeJS Forge 2001.6.5 和 Rhino 2001.2，crt 对应 CraftTweaker Forge 14。构建使用 MC_PACK/mods 内的实际 JAR。两项扩展支持独立服务端及集成服。客户端侧查询需要客户端。

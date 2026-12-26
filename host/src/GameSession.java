@@ -54,6 +54,7 @@ final class GameSession implements Wire.Session {
         all.addAll(GameQueries.SERVER);
         all.addAll(Events.OPS);
         all.addAll(Controls.OPS);
+        all.addAll(Scripts.operations());
         all.add("control.resources");
         all.addAll(Scene.OPS);
         return all;
@@ -302,6 +303,10 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(Scripts.matches(op)){
+                if(Scripts.client(op,a))return client(()->Scripts.dispatch(op,a));
+                return service(p->Scripts.dispatch(op,a));
+            }
             if(op.equals("control.resources"))
                 return Controls.await(client(()->Controls.reload(mc.m_91391_(),"client")));
             if(Controls.OPS.contains(op))
