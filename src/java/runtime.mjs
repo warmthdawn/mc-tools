@@ -25,7 +25,7 @@ export function execute(exe, args, opts={}) {
   const run=spawnSync(exe,args,{encoding:'utf8',timeout:120000,maxBuffer:64<<20, ...opts})
   if(run.error?.code==='ENOENT')fail('executable_missing','找不到 '+exe+'，请设置 JAVA_HOME 或 PATH')
   if(run.error) throw run.error
-  if(run.status!==0)fail('process_failed',(run.stderr || run.stdout || String(run.signal)).trim().slice(-2500))
+  if(run.status!==0)fail('process_failed',(run.stderr || run.stdout || String(run.signal)).trim(),{exitCode:run.status,signal:run.signal,...(run.stderr&&run.stdout?{stdout:run.stdout}:{})})
   return run.stdout
 }
 export function jdk(name='java') {
