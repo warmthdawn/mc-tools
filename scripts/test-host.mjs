@@ -65,7 +65,7 @@ try{
       assert.equal(more.rows.length,4)
       assert.ok(more.nextOffset>0)
       const second=await query.server.recipe({input:'minecraft:netherite_ingot',type:'minecraft:smithing',
-        details:true,offset:more.nextOffset})
+        details:true,cursor:more.nextCursor})
       assert.equal(second.rows.length,4)
       assert.equal(new Set([...more.rows,...second.rows].map(row=>row.id)).size,8)
       const example=JSON.parse(execute(process.execPath,[join(root,'examples/recipe.ts'),

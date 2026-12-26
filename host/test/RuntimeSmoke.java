@@ -95,6 +95,47 @@ public final class RuntimeSmoke {
         if(!RuntimeSearch.find(access,manager,request).getAsJsonArray("rows").isEmpty())
             throw new AssertionError("removed recipe still returned");
     }
+    private static void expectFailure(String code,Runnable job){
+        try{job.run();throw new AssertionError("Expected "+code);}
+        catch(Fault e){if(!code.equals(e.getMessage()))throw e;}
+    }
+    private static void checkCursor(RegistryAccess access,RecipeManager recipes){
+        var manager=new RecipeManager();
+        var original=new ArrayList<Recipe<?>>();
+        for(String id:List.of("stick","bread","chest","crafting_table","furnace","lever"))
+            original.add(recipes.m_44043_(ResourceLocation.m_135820_("minecraft:"+id)).orElseThrow());
+        for(boolean filtered:List.of(false,true)){
+            var request=obj("kind","recipe","limit",2);
+            if(filtered)request.addProperty("type","minecraft:crafting");
+            manager.m_44024_(original);
+            var first=RuntimeSearch.find(access,manager,request);
+            var next=request.deepCopy();
+            next.addProperty("limit",8);
+            next.addProperty("cursor",str(first,"nextCursor"));
+            var second=RuntimeSearch.find(access,manager,next);
+            if(second.getAsJsonArray("rows").size()!=4||!second.get("nextCursor").isJsonNull())
+                throw new AssertionError(second);
+            expectFailure("recipe_cursor_required",()->RuntimeSearch.find(access,manager,obj("kind","recipe","offset",2)));
+            var changed=next.deepCopy();
+            changed.addProperty("text","bread");
+            expectFailure("stale_query",()->RuntimeSearch.find(access,manager,changed));
+            var remove=new ArrayList<>(original);
+            var front=manager.m_44073_().findFirst().orElseThrow();
+            remove.remove(manager.m_44043_(front).orElseThrow());
+            manager.m_44024_(remove);
+            expectFailure("stale_query",()->RuntimeSearch.find(access,manager,next));
+            manager.m_44024_(original);
+            next.addProperty("cursor",str(RuntimeSearch.find(access,manager,request),"nextCursor"));
+            var sameIds=new ArrayList<>(original);
+            var old=sameIds.get(0);
+            sameIds.set(0,new ShapelessRecipe(old.m_6423_(),"",CraftingBookCategory.MISC,
+                sameIds.get(1).m_8043_(access),old.m_7527_()));
+            var before=manager.m_44073_().toList();
+            manager.m_44024_(sameIds);
+            if(!before.equals(manager.m_44073_().toList()))throw new AssertionError("same ID order expected");
+            expectFailure("stale_query",()->RuntimeSearch.find(access,manager,next));
+        }
+    }
     private static void checkInputs(RegistryAccess access,RecipeManager manager){
         var ore=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:netherite_ingot",
             "type","minecraft:smithing","limit",128));
@@ -221,6 +262,8 @@ public final class RuntimeSmoke {
         reload(access,recipes,pack);
         inMemoryRecipes(access);
         checkInputs(access,recipes);
+        checkCursor(access,recipes);
+        output.println("OK: stable pagination, rejected changed filters, deleted rows and same-ID replacements");
         output.println("OK: runtime-only recipe add/replace/remove, smithing roles, tags and unresolved ingredients");
         var trial=Candidates.json("dev.recipe",obj("id","demo:iron_from_stone","content",Files.readString(recipe)));
         if(!trial.getAsJsonArray("diagnostics").isEmpty())throw new AssertionError(trial);

@@ -58,7 +58,7 @@ node examples/recipe.ts minecraft:netherite_sword_smithing minecraft:diamond_swo
 printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfunction
 ```
 
-检索结果检查 nextOffset、partial 和 unresolved。原料缺少公开列表时，按返回的原因单独列出待查的 ID 和实现类。展示产物不代表实际执行结果。见 [配方查询](docs/mcquery.md#服务端配方) 和 [修改概率的候选示例](examples/replace-recipe.ts)。
+服务端配方按 nextCursor 配合 --cursor 续页，核对 partial 和 unresolved。收到 stale_query 应丢弃前面各页并从头重查。原料缺少公开列表时，按返回的原因单独列出待查的 ID 和实现类。展示产物不代表实际执行结果。见 [配方查询](docs/mcquery.md#服务端配方) 和 [修改概率的候选示例](examples/replace-recipe.ts)。
 
 上例有意包含一行无效命令，mcdev 将报告第 2 行并退出 1。检查候选时请读 ok 和 status。退出码 3 表示 partial 或 unsupported，即使 errors 为 0 也有检查未完成。临时 Host 不含玩家、模组和脚本引擎。
 

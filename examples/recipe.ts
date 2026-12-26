@@ -9,7 +9,7 @@ try{
     const {mode,directory,pid,minecraft}=await host.query.session()
     const page=await host.query.server.recipe({id,...(input?{input}:{}),details:true})
     console.log(JSON.stringify({target:{mode,directory,pid,minecraft},...page}))
-    if(page.partial||page.nextOffset!=null)process.exitCode=3
+    if(page.partial||page.nextCursor!=null)process.exitCode=3
     else if(!page.rows.length)process.exitCode=1
   }finally{host.close()}
 }catch(error){

@@ -28,7 +28,7 @@ mcquery jei recipe --output minecraft:bread
 mcquery emi recipe --input fluid:minecraft:water
 ```
 
-- `server` 从服务端读取已加载的注册表、标签、配方、函数、命令结构和数据包。命令只读已注册的参数结构。配方详情是配方公开的原料候选和声明结果，动态配方需要进一步观察。长列表按 `nextOffset` 继续读，`partial` 表示存在截断或无法展开的内容。
+- `server` 从服务端读取已加载的注册表、标签、配方、函数、命令结构和数据包。命令只读已注册的参数结构。配方详情是配方公开的原料候选和声明结果，动态配方需要进一步观察。服务端配方按 `nextCursor` 续页，其他长列表按 `nextOffset` 继续读，`partial` 表示存在截断或无法展开的内容。
 - `client` 读取客户端模组、资源包、已配置的按键绑定和按 ID 创建的默认物品样本。前述查询在主菜单也可使用。资源结果的 `selected` 标出胜出的来源，`stack` 保留资源管理器顺序。
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
@@ -60,7 +60,9 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 - 按原料反查时附带 result 展示样本。若读取器提供多种产物，每个类别最多附四条，其余数量见 outputsOmitted 和 fluidsOmitted。按产物查时返回 matchedOutput。需要所有可读数据时加 --details，读取 ingredients、fluidInputs、outputs 和 fluids。数量与概率以实际读到的值为准。
 - 结果的 view 为 advertised。查询不执行合成、消耗物品或随机抽取。展示栈可以和实际加工结果不同，例如纹饰配方的预览装备会与传入的装备不同。物品 ID 检索不穷举 NBT、耐久和所有运行条件。查看器独有的展示配方与模组私有索引可能不在服务端管理器中。
 
-**判断覆盖。** nextOffset 指向下一页，即使返回空页也要继续检查。过滤查询的 offsetMode 为 recipeIds，每批最多访问 2048 个 ID，CLI 与 SDK 自动衔接最多 64 批。列表默认 16 条，最多 128 条。批量详情默认 4 份，最多 16 份。每个原料槽展示前 32 个候选，total 为 null 表示未穷举。锻造详情最多检查 8192 种注册物品，按确切物品反查时直接判断该物品。发生重载时重新查询。
+**服务端配方续页**　保留筛选条件，传 `--cursor "$NEXT_CURSOR"` 或 SDK 的 `cursor:page.nextCursor`。只可改 limit。nextCursor 为空才算翻完。nextOffset 仅表示已访问的位置，单独传非零 offset 会报 recipe_cursor_required。游标校验管理器、已确认的重载、配方 ID 顺序和对象身份。若出现 stale_query，丢弃整轮结果并从头查。对象内部原地改字段、仅修改标签或外部状态，不保证能被身份比较发现。
+
+**判断覆盖**　offsetMode 为 recipeIds，每批最多访问 2048 个 ID，CLI 与 SDK 自动衔接最多 64 批。列表默认 16 条，最多 128 条。批量详情默认 4 份，最多 16 份。每个原料槽展示前 32 个候选，total 为 null 表示未穷举。锻造详情最多检查 8192 种注册物品，按确切物品反查时直接判断该物品。发生重载时重新查询。
 
 检查页和行的 partial。对未判定项，保留原筛选条件，移除 --details，传 `--unresolved 原因` 逐页查看相关 ID、实现类和原因。view 为 unresolved 的行用于排查，不计为肯定命中。常见原因如下。
 

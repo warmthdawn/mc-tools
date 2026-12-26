@@ -140,16 +140,17 @@ final class RecipeSearch {
     }
 
     static JsonObject find(RegistryAccess access,RecipeManager manager,JsonObject a){
+        int offset=RecipeCursor.resume(manager,a);
         var query=new RecipeSearch(access,a);
+        boolean plain=!filtered(a);
         var only=a.has("id")?GameQueries.id(a,"id"):null;
         String text=a.has("text")?str(a,"text"):"";
-        int offset=GameQueries.number(a,"offset",0,131071);
         int limit=GameQueries.number(a,"limit",query.details?4:16,query.details?16:128);
         int scanned=0;
         boolean more;
         try(var keys=only==null?manager.m_44073_():Stream.of(only)){
             var it=keys.skip(offset).iterator();
-            while(it.hasNext()&&scanned<2048&&query.rows.size()<limit&&offset+scanned<131072){
+            while(it.hasNext()&&scanned<2048&&query.rows.size()<limit&&offset+scanned<RecipeCursor.MAX){
                 var id=it.next();
                 scanned++;
                 if(!id.toString().contains(text))continue;
@@ -159,7 +160,7 @@ final class RecipeSearch {
                 row.addProperty("id",id.toString());
                 row.addProperty("implementation",recipe.getClass().getName());
                 int before=query.rows.size();
-                try{query.inspect(recipe,access,row);}
+                try{if(plain)query.rows.add(row);else query.inspect(recipe,access,row);}
                 catch(RuntimeException|LinkageError ex){query.unknown(row,ex.getClass().getSimpleName());}
                 if(query.rows.size()>before){
                     if(query.mixins)GameQueries.mixins(recipe.getClass(),row);
@@ -169,9 +170,10 @@ final class RecipeSearch {
             }
             more=it.hasNext();
         }
-        if(more&&offset+scanned>=131072){query.unknown(null,"scan_limit");more=false;}
+        if(more&&offset+scanned>=RecipeCursor.MAX){query.unknown(null,"scan_limit");more=false;}
         return obj("kind","recipe","source","server.recipeManager","view",query.review==null?"advertised":"unresolved",
             "offsetMode","recipeIds","scanned",scanned,"skipped",query.skipped,"unresolved",query.unresolved,
-            "partial",query.partial||query.skipped>0,"nextOffset",more?offset+scanned:null,"rows",query.rows);
+            "partial",query.partial||query.skipped>0,"nextOffset",more?offset+scanned:null,
+            "nextCursor",more?RecipeCursor.next(manager,a,offset+scanned):null,"rows",query.rows);
     }
 }

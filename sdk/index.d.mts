@@ -121,7 +121,7 @@ export const mcnbt:{
 
 type Range={offset?:number,limit?:number}
 type Filter=Range & {id?:string,text?:string}
-export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,hostReload?:number,view?:string,offsetMode?:string,skipped?:number,unresolved?:Record<string,number>,nextOffset?:number|null,suggestions?:string[],
+export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,hostReload?:number,view?:string,nextCursor?:string|null,offsetMode?:string,skipped?:number,unresolved?:Record<string,number>,nextOffset?:number|null,suggestions?:string[],
   conflicts?:{entry:string,tag:string,listed:boolean,bound:boolean}[]}
 type CatalogEntry=Data & MixinEvidence & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
@@ -165,7 +165,7 @@ export interface Query {
     block:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     fluid:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     tag:Browse<Id,Filter & {registry?:string,entry?:string}>
-    recipe:Browse<Recipe,Filter & {details?:boolean,mixins?:boolean,type?:string,serializer?:string,input?:string,output?:string,unresolved?:string}>
+    recipe:Browse<Recipe,Filter & {cursor?:string,details?:boolean,mixins?:boolean,type?:string,serializer?:string,input?:string,output?:string,unresolved?:string}>
     functions:Browse<Id>
     command(options?:{text?:string}):Async<{children:string[],usage:string[],partial:boolean}>
   }

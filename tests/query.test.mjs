@@ -93,7 +93,7 @@ test('registered third-party providers are callable, unadvertised actions are ne
 test('sparse recipe pages share a bounded cursor and reject reloads mid-query',async()=>{
   let changed=false
   const q=queryClient(async(op,a)=>({
-    offsetMode:'recipeIds',nextOffset:a.offset?null:2048,rows:a.offset?[{id:'m:second'}]:[],
+    offsetMode:'recipeIds',nextOffset:a.offset?null:2048,nextCursor:a.offset?null:'first',rows:a.offset?[{id:'m:second'}]:[],
     scanned:2048,partial:true,skipped:1,unresolved:{opaque_output:1},hostReload:changed&&a.offset?2:1
   }))
   const page=await q.server.recipe({output:'m:item'})
@@ -110,12 +110,15 @@ test('runtime details use the same filter across sparse pages and a small defaul
     requests.push([op,a])
     const start=a.offset??0
     const row={id:'demo:'+start,matchedInput:{slot:1,role:'base'},result:{id:'demo:gear'}}
-    return {source:'server.recipeManager',offsetMode:'recipeIds',nextOffset:start+2048,
+    return {source:'server.recipeManager',offsetMode:'recipeIds',nextOffset:start+2048,nextCursor:String(start+2048),
       rows:[row],scanned:2048,partial:false,skipped:0,unresolved:{},hostReload:7}
   })
   const response=await q.server.recipe({input:'demo:part',details:true})
   assert.equal(response.rows.length,4)
   assert.equal(response.nextOffset,8192)
+  assert.equal(response.nextCursor,'8192')
+  assert.deepEqual(requests.map(([,a])=>a.cursor),[undefined,'2048','4096','6144'])
+  assert.throws(()=>queryRequest('server','recipe',{offset:2}),{code:'recipe_cursor_required'})
   assert.equal(response.rows[0].matchedInput.role,'base')
   assert.deepEqual(requests.map(([,a])=>a.limit),[undefined,3,2,1])
   assert.ok(requests.every(([op,a])=>op==='runtime.find'&&a.details&&a.input==='demo:part'))

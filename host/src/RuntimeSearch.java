@@ -27,8 +27,8 @@ final class RuntimeSearch {
 
     static JsonObject find(RegistryAccess access, RecipeManager recipes, JsonObject a) {
         var search=new RuntimeSearch(a);
-        if(search.kind.equals("recipe")&&RecipeSearch.filtered(a))return RecipeSearch.find(access,recipes,a);
-        return search.lookup(access,recipes,a);
+        if(search.kind.equals("recipe"))return RecipeSearch.find(access,recipes,a);
+        return search.lookup(access,a);
     }
 
     private static ResourceLocation key(JsonObject a,String name) {
@@ -46,7 +46,7 @@ final class RuntimeSearch {
         var keys=new HashSet<>(List.of("kind","id","text","offset","limit"));
         if (kind.equals("entry") || kind.equals("recipe")) keys.add("mixins");
         mixins=GameQueries.flag(a,"mixins");
-        if (kind.equals("recipe"))keys.addAll(RecipeSearch.FILTERS);
+        if (kind.equals("recipe")){keys.addAll(RecipeSearch.FILTERS);keys.add("cursor");}
         if (scoped) keys.add("registry");
         if (kind.equals("entry")) keys.add("tag");
         if (kind.equals("tag")) keys.add("entry");
@@ -59,13 +59,9 @@ final class RuntimeSearch {
         out=obj("kind",kind);
     }
 
-    private JsonObject lookup(RegistryAccess access,RecipeManager recipes,JsonObject a) {
+    private JsonObject lookup(RegistryAccess access,JsonObject a) {
         switch(kind) {
             case "registry" -> collect(access.m_206193_().map(e->e.f_206233_().m_135782_()),null);
-            case "recipe" -> {
-                if (id!=null) one(id,recipes.m_44043_(id).orElse(null));
-                else collect(recipes.m_44073_(),k->recipes.m_44043_(k).orElse(null));
-            }
             default -> {
                 var name=key(a,"registry");
                 out.addProperty("registry",name.toString());

@@ -12,7 +12,7 @@ const server={
   ...catalog,
   registry:page, entry:[...page,'registry','tag','mixins'], item:[...page,'tag','mixins'],
   block:[...page,'tag','mixins'], fluid:[...page,'tag','mixins'], tag:[...page,'registry','entry'],
-  recipe:[...page,'details','mixins','input','output','type','serializer','unresolved'], functions:page, command:['text'],
+  recipe:[...page,'cursor','details','mixins','input','output','type','serializer','unresolved'], functions:page, command:['text'],
 }
 const client={...catalog,item:['id','nbt'],bindings:page}
 const viewer={recipe:['input','output','category','limit','offset']}
@@ -52,13 +52,14 @@ export function queryRequest(source,topic,values={}){
   if(extensions[source]?.viewer)return viewerRequest(source,a)
   if(source==='server'){
     if(topic==='recipe'){
+      if(a.offset&&!a.cursor)fail('recipe_cursor_required','续查服务端配方请传 --cursor 和上一页的 nextCursor')
       if(a.unresolved!==undefined&&(a.details||!a.input&&!a.output||!a.unresolved))
         fail('bad_filter','--unresolved 需要原来的 --input 或 --output 条件，不能和 --details 合用')
       if(a.details&&a.id&&Object.keys(a).every(k=>['id','details','mixins'].includes(k))){
         delete a.details
         return [key,a]
       }
-      if(a.details&&a.limit>16)fail('bad_filter','批量配方详情每页最多 16 份，请用 --offset 继续')
+      if(a.details&&a.limit>16)fail('bad_filter','批量配方详情每页最多 16 份，请用 --cursor 继续')
       if(!a.details)delete a.details
     }
     if([...variantNames,'recipe','entry','tag','registry'].includes(topic)){
@@ -121,11 +122,14 @@ async function lookup(call,source,topic,a){
     for(let n=1;n<64 && result.rows.length<limit && result.nextOffset!=null;n++){
       const offset=result.nextOffset
       if(!Number.isInteger(offset)||offset<=previous)fail('invalid_cursor','Host 返回了重复的配方游标')
-      const next=await call(op,{...args,offset,limit:limit-result.rows.length})
+      const cursor=result.nextCursor
+      if(typeof cursor!=='string'||!cursor)fail('invalid_cursor','Host 缺少配方续页凭据，请更新 Host 后重查')
+      const next=await call(op,{...args,cursor,offset,limit:limit-result.rows.length})
       if(result.hostReload!==next.hostReload)fail('stale_query','查询期间数据已重载，请从头查询')
       previous=offset
       result.rows.push(...next.rows)
       result.nextOffset=next.nextOffset
+      result.nextCursor=next.nextCursor??null
       result.scanned+=next.scanned
       result.skipped+=next.skipped
       result.partial||=next.partial
@@ -160,11 +164,11 @@ export async function main(args){
         '  --type ID  --serializer ID   限定类型和序列化器',
         '  --details   展开原料候选、产物和可用的概率，可和筛选条件合用',
         '  --unresolved REASON   保留筛选条件，单独列出因该原因无法判断的配方',
-        '  --limit N  --offset N   默认 16 条，详情默认 4 条。下一页传回 nextOffset',
+        '  --limit N  --cursor TOKEN   默认 16 条，详情默认 4 条。保留筛选条件并传回 nextCursor',
         '  --mixins   查看实现类上的 Mixin 标记',
         '  mcquery server recipe --input minecraft:oak_planks --output minecraft:stick --details',
         '  mcquery server recipe --input minecraft:oak_planks --unresolved opaque_ingredients',
-        '结果限于已加载配方公开的信息。核对 partial、unresolved 和 nextOffset。'
+        '结果限于已加载配方公开的信息。核对 partial、unresolved 和 nextCursor。'
       ].join('\n'))
       return
     }
