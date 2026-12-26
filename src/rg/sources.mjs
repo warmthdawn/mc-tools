@@ -206,7 +206,8 @@ export function* sources(o,paths,state) {
     if(info.isFile()) {
       yield* visit(first,first,first,info.size,()=>readFileSync(location),true,0,targets)
     } else if(info.isDirectory() && !targets.length && !o.cat) {
-      const flags=['--files','-0','--sort','path']
+      // An explicitly selected instance may itself live beneath an ignored build or cache directory.
+      const flags=['--files','-0','--sort','path','--no-ignore-parent']
       if(Number.isFinite(o.maxDepth))flags.push('--max-depth',String(o.maxDepth))
       if(o.hidden)flags.push('--hidden')
       if(o['no-ignore'])flags.push('--no-ignore')

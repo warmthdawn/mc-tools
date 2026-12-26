@@ -46,7 +46,7 @@ class Mods(unittest.TestCase):
             z.writestr("fabric.mod.json", json.dumps(data))
 
     def test_providers(self):
-        self.jar("a.jar", "a", "lib", name_unused="x", provides=["alias"], depends={"lib": ">=2"})
+        self.jar("a.jar", "a", "lib", provides=["alias"], depends={"lib": ">=2"})
         self.jar("b.jar", "b", "lib", depends={"alias": "*"})
         self.jar("c.jar.disabled", "c")
         self.assertEqual(self.cli("inspect")["target"]["loader"], "fabric")
@@ -55,7 +55,7 @@ class Mods(unittest.TestCase):
         self.assertEqual(self.cli("mods", "--id", "c", "--all")["disabled"], 1)
         self.assertEqual(self.cli("mods", "--issues")["rows"], [])
         self.assertEqual(self.cli("mods", "--deps", "a")["rows"][0]["status"], "ok")
-        self.assertEqual(self.cli("mods", "--jar", self.mods/"b.jar")["declarations"][0]["modId"], "b")
+        self.assertEqual(self.cli("mods", "--jar", "mods/b.jar")["declarations"][0]["modId"], "b")
 
     def test_graph(self):
         self.jar("a.jar", "a", depends={"b": "*", "absent": "*"}, recommends={"c": "*"})

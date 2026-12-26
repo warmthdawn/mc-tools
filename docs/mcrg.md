@@ -11,7 +11,7 @@ mcrg --cat 'mods/demo.jar!/assets/demo/lang/zh_cn.json'
 mcrg -t class -F 'bottomless/allow' mods
 ```
 
-使用 PATH 里的 ripgrep 进行正文匹配。没有 MC_PACK 时从当前目录开始。路径可以是目录、普通文件、JAR、ZIP、mrpack、包内路径或标准输入 `-`。`--nested` 才会自动进入嵌套包。默认目录遍历跳过存档、日志、备份、库、常见账号文件和符号链接。要看已知文件可以指定完整路径。
+使用 PATH 里的 ripgrep 进行正文匹配。没有 MC_PACK 时从当前目录开始。路径可以是目录、普通文件、JAR、ZIP、mrpack、包内路径或标准输入 `-`。`--nested` 才会自动进入嵌套包。指定的起点不继承上层目录的忽略规则，起点内的忽略规则仍生效。默认目录遍历跳过存档、日志、备份、库、常见账号文件和符号链接。要看已知文件可以指定完整路径。
 
 `--id` 根据文件名找数据、函数、结构和资源，保留多个来源。`--field` 使用 JSON Pointer，支持单层 * 与多层 **。和 --id 一起用时，附加正文过滤请用 `-e PATTERN`。配方条件只匹配常见的直接声明槽位，不展开标签或执行脚本。类常量的 `cp[n]` 是常量池序号。
 
@@ -34,4 +34,3 @@ mcrg -d 2 --max-filesize 1M -t script --files-without-match 'event'
 -f 的模式文件相对命令执行目录，一行一个模式。-f - 从标准输入读模式。-G 等同于取反路径规则。-d 分别用于文件系统目录与归档内部目录，--max-filesize 按文档解压后的字节数筛选。-c 计命中行，--count-matches 计非重叠匹配，--include-zero 保留零结果。-b 给出从文件起点计算的字节偏移，--trim 去掉结果行前导空白。
 
 -U 在每份原始文本内跨行，--multiline-dotall 同时允许点号匹配换行。JSON 输出跨行命中带 endLine。批量多行检索使用私有临时目录和生成的数字文件名，每批完成后清理。字段、配方和常量按独立记录查找，不支持跨记录正则。
-

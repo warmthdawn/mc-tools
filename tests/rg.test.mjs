@@ -292,3 +292,13 @@ test('compact resource IDs keep duplicate sources and distinguish nested built-i
   assert.equal((await query('--ids','-t','tag')).out,'#m:rock\n')
   assert.equal((await query('--group-by','archive','--input','m:rock','--limit','1','--json')).json()[0].complete,false)
 })
+
+test('explicit pack traversal respects its own ignore file, independent of ancestor ignore rules',async t=>{
+  const {put,root}=pack(t)
+  put('.ignore','ignored/\n')
+  put('ignored/.ignore','skip.js\n')
+  put('ignored/skip.js','no')
+  put('ignored/ok.js','yes')
+  const result=await invoke(['--pack',join(root,'ignored'),'--files','-t','js'])
+  assert.deepEqual(result.lines,['ok.js'])
+})

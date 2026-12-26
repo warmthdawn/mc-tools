@@ -174,7 +174,10 @@ def run(args):
         require(not args.all or not (trace or args.issues or args.diff or args.jar), "all_requires_list")
         require(1 <= args.limit <= 10000 and args.offset >= 0, "invalid_pagination")
         if args.jar:
-            return modfile.identify(args.jar)
+            jar = Path(args.jar).expanduser()
+            if not jar.is_absolute():
+                jar = instance.directory(args.directory) / jar
+            return modfile.identify(jar)
     root = instance.directory(args.directory)
     result = inspect(root, args)
     if args.op == "inspect":
