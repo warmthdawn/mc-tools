@@ -1,6 +1,7 @@
 """Smoke-load the Host through the actual Forge data loader in a fresh temporary directory."""
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,11 +18,12 @@ def run():
     p.add_argument("--pack", default=os.environ.get("MC_PACK"), help="installed Forge 1.20.1 version directory")
     p.add_argument("--java", default=os.environ.get("JAVA_HOME"))
     p.add_argument("--virtual", action="store_true")
+    p.add_argument("--scripts", action="store_true", help="load the trusted KubeJS and CraftTweaker mods in isolation")
     args = p.parse_args()
     if not args.pack:
         p.error("set MC_PACK or pass --pack")
     source = argparse.Namespace(directory=args.pack,root=None,version=None)
-    _, home, layers = client.profile_chain(source)
+    origin, home, layers = client.profile_chain(source)
     version = layers[-1][0]
     with tempfile.TemporaryDirectory(prefix="forge-data-") as scratch:
         game = Path(scratch)
@@ -53,6 +55,16 @@ def run():
         (game/"config").mkdir()
         (game/"config/fml.toml").write_text("earlyWindowControl = false\nversionCheck = false\n")
         shutil.copyfile(ROOT/"build/mcbench.jar",game/"mods/mcbench.jar")
+        if args.scripts:
+            for pattern in (r"architectury-9\..*-forge",r"kubejs-forge-2001\.6\.5-.*",
+                            r"rhino-forge-2001\.2\..*",r"CraftTweaker-forge-1\.20\.1-14\..*"):
+                jars = [f for f in (origin/"mods").iterdir() if re.fullmatch(pattern+r"\.jar", f.name, re.I)
+                        and f.is_file() and not f.is_symlink()]
+                if len(jars)!=1:
+                    raise RuntimeError("Expected one trusted JAR for "+pattern)
+                shutil.copyfile(jars[0],game/"mods"/jars[0].name)
+            for name in ["mcbench-kubejs.jar","mcbench-crt.jar"]:
+                shutil.copyfile(ROOT/"build"/name,game/"mods"/name)
         idx = argv.index("--launchTarget")
         if argv[idx+1]!="forgeclient":
             raise RuntimeError("Expected a standard Forge client profile")
@@ -61,6 +73,9 @@ def run():
         for flag in ["--fml.forgeVersion","--fml.mcVersion","--fml.forgeGroup","--fml.mcpVersion"]:
             forge.extend([flag,argv[argv.index(flag)+1]])
         flags = argv[:klass]
+        if args.scripts:
+            # CraftTweaker otherwise attempts to fetch a list of patrons at startup.
+            flags.extend(["-Dmcbench.test.scripts=true","-Dhttps.proxyHost=127.0.0.1","-Dhttps.proxyPort=1"])
         if args.virtual:
             flags.extend(["-Dmcbench.virtual=true","-Dmcbench.dir="+str(game/"session"),
                           "-javaagent:"+str(ROOT/"build/mcbench-input.jar")])
@@ -71,7 +86,9 @@ def run():
         if proc.returncode or "ERROR" in log or "MCBENCH-DATA-OK" not in log:
             print(log[-4600:],file=sys.stderr)
             raise SystemExit(1)
-        print(log[-1150:])
+        for line in log.splitlines():
+            if line.startswith("MCBENCH"):
+                print(line)
         print("OK: Forge",result["loaderVersion"],"data bootstrap with MC Bench")
 
 
