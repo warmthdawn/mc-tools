@@ -53,6 +53,35 @@ public final class RuntimeSmoke {
             }catch(Fault e){if(!"bad_id".equals(e.getMessage()))throw e;}
         }
     }
+    // No mod API is needed to exercise readers which expose different output domains.
+    private static void checkReaders(RegistryAccess access,RecipeManager recipes){
+        var iron=obj("kind","recipe","id","demo:iron_from_stone","output","minecraft:iron_ingot");
+        var water=obj("kind","recipe","id","demo:iron_from_stone","output","fluid:minecraft:water");
+        var gold=obj("kind","recipe","id","demo:iron_from_stone","output","minecraft:gold_ingot");
+        var hit=RuntimeSearch.find(access,recipes,iron);
+        if(hit.getAsJsonArray("rows").size()!=1||GameQueries.flag(hit,"partial"))throw new AssertionError(hit);
+        var dry=RuntimeSearch.find(access,recipes,water);
+        if(!dry.getAsJsonObject("unresolved").has("no_fluid_reader"))throw new AssertionError(dry);
+
+        GameQueries.registerRecipeReader("fluid_only",r->obj("fluids",List.of(obj("id","minecraft:water","amount",1))));
+        var both=GameQueries.recipe(recipes,access,obj("id","demo:iron_from_stone")).getAsJsonArray("rows").get(0).getAsJsonObject();
+        if(!both.getAsJsonObject("outputCoverage").equals(obj("items","primary","fluids","reader"))||
+            both.getAsJsonArray("outputs").size()!=1||both.getAsJsonArray("fluids").size()!=1)throw new AssertionError(both);
+        var wet=RuntimeSearch.find(access,recipes,water);
+        if(wet.getAsJsonArray("rows").size()!=1||GameQueries.flag(wet,"partial"))throw new AssertionError(wet);
+        if(!RuntimeSearch.find(access,recipes,gold).getAsJsonObject("unresolved").has("primary_only"))
+            throw new AssertionError("Fluid reader masked limited item coverage");
+
+        GameQueries.registerRecipeReader("secondary",r->obj("outputs",List.of(obj("id","minecraft:gold_ingot","count",1,"chance",0.0))));
+        for(var request:List.of(iron,gold)){
+            var found=RuntimeSearch.find(access,recipes,request);
+            if(found.getAsJsonArray("rows").size()!=1||GameQueries.flag(found,"partial"))throw new AssertionError(found);
+        }
+        GameQueries.registerRecipeReader("failing",r->{throw new IllegalStateException();});
+        var partial=RuntimeSearch.find(access,recipes,gold);
+        if(partial.getAsJsonArray("rows").size()!=1||!GameQueries.flag(partial,"partial")||
+            !partial.getAsJsonObject("unresolved").has("incomplete_outputs"))throw new AssertionError(partial);
+    }
     public static void main(String[] args) throws Exception {
         var output=System.out;
         var errors=System.err;
@@ -124,16 +153,21 @@ public final class RuntimeSmoke {
         output.println(details);
         var find=RuntimeSearch.find(access,recipes,obj("kind","recipe","type","minecraft:smelting",
             "serializer","minecraft:smelting","output","minecraft:iron_ingot","input","minecraft:stone"));
-        if(find.getAsJsonArray("rows").size()!=1||find.get("partial").getAsBoolean())
-            throw new AssertionError(find);
+        if(find.getAsJsonArray("rows").size()!=1||!find.get("partial").getAsBoolean()||
+            !find.getAsJsonObject("unresolved").has("primary_only"))throw new AssertionError(find);
         var tagged=RuntimeSearch.find(access,recipes,obj("kind","recipe","input","#demo:test","id","minecraft:iron_block"));
         if(tagged.getAsJsonArray("rows").size()!=1)throw new AssertionError(tagged);
         var mismatch=RuntimeSearch.find(access,recipes,obj("kind","recipe","input","#demo:test","id","demo:iron_from_stone"));
         if(!mismatch.getAsJsonArray("rows").isEmpty())throw new AssertionError(mismatch);
         var wrong=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone",
             "output","minecraft:gold_ingot"));
-        if(!wrong.getAsJsonArray("rows").isEmpty())throw new AssertionError(wrong);
-        if (args.length==1 && args[0].equals("--data-only")) return;
+        if(!wrong.getAsJsonArray("rows").isEmpty()||!GameQueries.flag(wrong,"partial")||
+            wrong.getAsJsonObject("unresolved").get("primary_only").getAsInt()!=1)throw new AssertionError(wrong);
+        if (args.length==1 && args[0].equals("--data-only")){
+            checkReaders(access,recipes);
+            output.println("OK: primary-only, fluid-only, secondary and failing recipe readers");
+            return;
+        }
         Wire.listen(Path.of(args[0]),()->(op,a)->switch (op) {
             case "session.describe" -> obj("source","headless-vanilla","minecraft","1.20.1",
                 "protocol",VERSION,"mode","test-runtime","operations",List.of("runtime.find","server.recipe",

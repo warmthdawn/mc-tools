@@ -79,7 +79,16 @@ public final class GameQueries {
         var fluids=new JsonArray();
         var extra=new JsonObject();
         var sources=new JsonArray();
-        var primary=stack(recipe.m_8043_(access));
+        boolean itemReader=false,fluidReader=false;
+        JsonObject primary;
+        try{
+            primary=stack(recipe.m_8043_(access));
+        }catch(RuntimeException|LinkageError ex){
+            // A broken primary accessor must not erase independent reader evidence.
+            primary=obj("id",null,"count",0);
+            row.addProperty("primaryError",ex.getClass().getSimpleName());
+            result.addProperty("partial",true);
+        }
         row.add("result",primary);
         for(var reader:recipeReaders.entrySet()){
             try{
@@ -90,10 +99,19 @@ public final class GameQueries {
                     sources.add(reader.getKey());
                     for(String field:List.of("outputs","fluids")){
                         var out=field.equals("outputs")?items:fluids;
-                        if(data.has(field))for(var entry:data.getAsJsonArray(field)){
+                        if(!data.has(field))continue;
+                        for(var entry:data.getAsJsonArray(field)){
                             if(out.size()==128){result.addProperty("partial",true);break;}
-                            out.add(entry);
+                            var value=entry.getAsJsonObject();
+                            if(!value.has("id")||value.get("id").isJsonNull()){
+                                result.addProperty("partial",true);
+                                continue;
+                            }
+                            str(value,"id");
+                            out.add(value);
                         }
+                        if(out==items)itemReader=true;
+                        else fluidReader=true;
                     }
                 }
                 var attributes=data.deepCopy();
@@ -105,10 +123,17 @@ public final class GameQueries {
                 extra.add(reader.getKey(),obj("detailError",e.getClass().getSimpleName()));
             }
         }
-        if(sources.isEmpty()){
-            if(!primary.get("id").isJsonNull())items.add(primary);
+        // A fluid-only reader or a reader of secondary items cannot hide the
+        // advertised primary result. Prefer the richer row for the same item.
+        boolean hasPrimary=!primary.get("id").isJsonNull(),listed=false;
+        for(var item:items)if(primary.get("id").equals(item.getAsJsonObject().get("id"))){listed=true;break;}
+        if(hasPrimary&&!listed){
+            if(items.size()==128){items.remove(127);result.addProperty("partial",true);}
+            items.add(primary);
             sources.add("recipe.result");
         }
+        row.add("outputCoverage",obj("items",itemReader?"reader":hasPrimary?"primary":"none",
+            "fluids",fluidReader?"reader":"none"));
         row.add("outputs",items);
         row.add("fluids",fluids);
         row.add("outputSources",sources);

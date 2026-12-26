@@ -74,14 +74,17 @@ final class RecipeSearch {
             if(!item.get("id").isJsonNull()&&output.equals(str(item,"id"))){
                 row.add("matchedOutput",item);
                 row.add("outputSources",expanded.get("outputSources"));
+                row.add("outputCoverage",expanded.get("outputCoverage"));
                 if(GameQueries.flag(flags,"partial"))unknown("incomplete_outputs");
                 return true;
             }
         }
+        // A positive hit on the primary item stands on its own. A miss on it
+        // cannot disprove an unreported secondary output.
+        var coverage=str(expanded.getAsJsonObject("outputCoverage"),fluid?"fluids":"items");
         if(GameQueries.flag(flags,"partial"))unknown("incomplete_outputs");
-        else if(fluid&&!expanded.has("extensions"))unknown("no_fluid_reader");
-        else if(!fluid&&values.isEmpty()&&expanded.getAsJsonObject("result").get("id").isJsonNull())
-            unknown("opaque_output");
+        else if(coverage.equals("primary"))unknown("primary_only");
+        else if(coverage.equals("none"))unknown(fluid?"no_fluid_reader":"opaque_output");
         return false;
     }
 

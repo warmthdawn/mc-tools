@@ -129,7 +129,9 @@ type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,
 type Ingredient={id:string|null,count:number}
 type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,result?:Ingredient,
   ingredients?:{choices:Ingredient[],total:number}[],outputs?:(Ingredient & {chance?:number|null})[],
-  fluids?:(Id & {amount:number})[],outputSources?:string[],extensions?:Record<string,Data>,detailError?:string}
+  fluids?:(Id & {amount:number})[],outputSources?:string[],
+  outputCoverage?:{items:'primary'|'reader'|'none',fluids:'reader'|'none'},primaryError?:string,
+  extensions?:Record<string,Data>,detailError?:string}
 type ViewerItem=string|{fluid:string}
 type ViewerRequest=Range & {input?:ViewerItem,output?:ViewerItem,category?:string}
 type Stage='server'|'client'|'startup'

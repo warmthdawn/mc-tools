@@ -45,7 +45,11 @@ server recipe 支持 --type 配方类型、--serializer 序列化器、--input �
 
 筛选时 offsetMode 为 recipeIds，nextOffset 指向下一个待检查的配方索引。Host 每批最多访问 2048 个配方，CLI 与 SDK 自动衔接最多 64 批，读到 limit 即返回。空页也请检查 nextOffset。查询期间若发生数据重载，应从头重查。--details 配合单个 --id 读取完整候选、产物、数量和可用的概率。type 和 serializer 分开返回。
 
-所有配方使用 outputs 和 fluids，outputSources 说明来源。没有专用读取器时只读通用 result。安装可选的 Create 扩展后，砂砾粉碎配方的 outputs 会包含沙子、燧石和黏土球。extensions.create 提供该扩展的 duration 和 heat 等额外信息。SDK 可直接读取 row.outputs，无须根据具体模组名分支。
+配方详情和产物命中行的 `outputCoverage` 分开描述物品和流体。items 为 primary 表示只读到通用主产物，reader 表示有读取器报告物品，none 表示没有可用的公开物品结果。fluids 为 reader 或 none。outputSources 给出实际来源。读取器只补充流体或额外产物时，通用主产物仍然保留。主产物读取失败会标记 partial 并在详情中记录 primaryError，其余读取器继续尝试。
+
+只读到主产物时，匹配它可以返回命中。查询其他物品时，不能据此排除副产物，返回 `partial=true`，`unresolved.primary_only` 记录这类配方数。流体无读取器时对应 no_fluid_reader。读到的物品和流体仍限于配方公开的数据，reader 不代表验证了实际加工行为。一次查询可以同时有命中和待查项。
+
+安装可选的 Create 扩展后，砂砾粉碎配方的 outputs 会包含沙子、燧石和黏土球。extensions.create 提供该扩展的 duration 和 heat 等额外信息。SDK 可直接读取 row.outputs，无须根据具体模组名分支。
 
 ### 标签方向
 
