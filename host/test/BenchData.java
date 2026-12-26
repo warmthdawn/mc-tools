@@ -44,6 +44,12 @@ public final class BenchData extends ForgeClientLaunchHandler {
             .anyMatch(m->m.getName().contains("mcbench$levelTick"));
         if(!injected)throw new AssertionError("Level Mixin not applied");
         if(Boolean.getBoolean("mcbench.test.scripts")){
+            // Test-only server script bindings with an empty pack list. No server process or world.
+            var engine=loader.loadClass("dev.latvian.mods.kubejs.server.ServerScriptManager");
+            var instance=engine.getConstructor(loader.loadClass("net.minecraft.server.MinecraftServer"))
+                .newInstance(new Object[]{null});
+            engine.getField("instance").set(null,instance);
+            engine.getMethod("load").invoke(instance);
             var scripts=Class.forName("dev.mcbench.Scripts",true,loader);
             var ops=scripts.getDeclaredMethod("operations");
             ops.setAccessible(true);
@@ -54,6 +60,10 @@ public final class BenchData extends ForgeClientLaunchHandler {
             call.setAccessible(true);
             for(String[] task:new String[][]{
                     {"kubejs.events","membersOf","id","ServerEvents.recipes"},
+                    {"kubejs.members","parameters","of","ServerEvents.recipes","id","remove"},
+                    {"kubejs.members","parameters","of","ServerEvents.recipes/custom","id","id"},
+                    {"kubejs.members","\"suggestions\":[\"remove\"","of","ServerEvents.recipes","id","remvoe"},
+                    {"kubejs.recipe","overloads","id","minecraft:smelting"},
                     {"kubejs.globals","Item","stage","startup","id","Item"},
                     {"kubejs.members","parameters","stage","startup","of","StartupEvents.registry","id","create"},
                     {"dev.kubejs","ServerEvents.recipes","content","ServerEvents.recipes(e => e.remove({id: 'demo:old'}))","path","case.js"},

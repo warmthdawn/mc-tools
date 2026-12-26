@@ -23,7 +23,14 @@ public final class KubeAdapter implements Scripts.Adapter {
         catch(RhinoException e){problems.add(problem("rhino_compile",e.details(),e.lineNumber(),e.columnNumber()));}
         var report=checked("kubejs.rhino","compile",problems,"no_execution","no_dynamic_resolution");
         if(problems.isEmpty()){
-            try{report.add("references",References.read(file,text,stage));}
+            try{
+                var refs=References.read(file,text,stage);
+                if(refs.size()>64){
+                    refs.remove(64);
+                    report.addProperty("referencesTruncated",true);
+                }
+                report.add("references",refs);
+            }
             catch(RuntimeException e){report.addProperty("referencesUnavailable",true);}
         }
         return report;

@@ -22,8 +22,9 @@ const report = await host.dev.check({ files: {
 for (const file of report.files) {
   for (const issue of file.diagnostics) {
     console.log(file.path, issue.line, issue.column, issue.message)
-    if (issue.lookup?.args) {
-      const {source, topic, args} = issue.lookup
+    const lookup = issue.suggestions?.[0]?.lookup ?? issue.lookup
+    if (lookup?.args) {
+      const {source, topic, args} = lookup
       console.log(await host.query[source][topic](args))
     }
   }
@@ -37,6 +38,8 @@ for (const file of report.files) {
 | mcfunction | 服务端函数命令树与函数权限，逐行解析 | 实际选择器结果与执行效果 |
 | 资源 | JSON、重复字段、包元数据、模型解析、方块状态和模型引用、语言值、PNG 文件块 | 烘焙、像素解码和渲染结果 |
 | 数据 | JSON、包元数据、标签编解码器、配方反序列化 | 条件加载、包顺序和完整重载 |
+
+例如 `event.custom({...}).idd("demo:new")` 可定位到 `ServerEvents.recipes/custom` 返回值上的成员。遇到拼写错误时，diagnostics 保留原始 lookup，并在 suggestions 中给出可以直接交回 query 的候选。参数数量不匹配时可读 arity、arities 和 variadicFrom。只分析能直接识别的调用，每个候选最多保留 64 个引用，每批最多 64 种查找。引用提取失败、超限或重载结果未读完时，会在 skipped 中标记。不会依据建议自动修改代码。
 
 按目录或文件后缀推断类型。用 `--path` 指定相对逻辑路径，用 `--type` 覆盖类型。脚本阶段从目录推断，默认 server 或 crafttweaker。一个批次支持 128 个文件，总计 16 MiB，文本单文件 512 KiB，PNG 8 MiB。目录检查跳过隐藏文件和无关后缀，不跟随符号链接。新增贴图和模型优先在同批 assets 中解析，其他引用查加载中的客户端。数据和脚本的动态加载顺序不会重演。
 

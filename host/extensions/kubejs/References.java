@@ -18,7 +18,7 @@ final class References {
         var reader=new References(text,stage);
         var root=new Parser(Context.enter()).parse(text,path,1);
         for(var statement:root){
-            if(reader.result.size()>=64)break;
+            if(reader.result.size()>64)break;
             if(!(statement instanceof ExpressionStatement expr)||!(expr.getExpression() instanceof FunctionCall call))continue;
             var names=parts(call.getTarget());
             if(names.size()!=2||!names.get(0).endsWith("Events"))continue;
@@ -34,17 +34,29 @@ final class References {
         }
         return reader.result;
     }
+    private record Link(AstNode location,String name,int arity){}
     private void callback(AstNode node,String param,String event){
+        var suffix=new ArrayDeque<Link>();
         for(int n=0;n<8&&node instanceof FunctionCall call;n++){
-            var names=parts(call.getTarget());
+            var target=call.getTarget();
+            var names=parts(target);
+            var site=target instanceof PropertyGet prop?prop.getProperty():target;
             if(names.size()==2&&names.get(0).equals(param)){
-                add(call,"members",names.get(1),event,call.getArguments().size());return;
+                String of=event;
+                suffix.addFirst(new Link(site,names.get(1),call.getArguments().size()));
+                for(var link:suffix){
+                    add(link.location(),"members",link.name(),of,link.arity());
+                    if(of.chars().filter(ch->ch=='/').count()>=5||link.name().contains("/"))break;
+                    of+="/"+link.name();
+                }
+                return;
             }
             if(names.size()==4&&names.get(0).equals(param)&&names.get(1).equals("recipes")&&event.equals("ServerEvents.recipes")){
-                add(call,"recipe",names.get(2)+":"+names.get(3),null,call.getArguments().size());return;
+                add(site,"recipe",names.get(2)+":"+names.get(3),null,call.getArguments().size());return;
             }
-            if(call.getTarget() instanceof PropertyGet next)node=next.getTarget();
-            else return;
+            if(!(target instanceof PropertyGet next)||!(next.getTarget() instanceof FunctionCall))return;
+            suffix.addFirst(new Link(site,next.getProperty().getIdentifier(),call.getArguments().size()));
+            node=next.getTarget();
         }
     }
     private static List<String> parts(AstNode node){
@@ -59,7 +71,7 @@ final class References {
         return List.of();
     }
     private void add(AstNode node,String topic,String id,String of,int arity){
-        if(result.size()>=64||id.length()>512)return;
+        if(result.size()>64||id.length()>512)return;
         int offset=Math.max(0,Math.min(text.length(),node.getAbsolutePosition()));
         int start=text.lastIndexOf('\n',offset-1)+1;
         var args=data("id",id);

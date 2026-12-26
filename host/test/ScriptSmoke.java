@@ -26,7 +26,11 @@ public final class ScriptSmoke {
             if(name.equals("testAlias"))alias=true;
         }
         if(overloads!=2||!alias)throw new AssertionError(view.page.rows);
-        System.out.println("Rhino public API: 2 overloads, renamed and hidden members");
+        var miss=new Scripts.View(obj("of","Example","id","testAlisa"));
+        KubeAdapter.inspect(miss,cx,scope,Example.class,false,new String[]{"Example"});
+        if(!miss.page.rows.isEmpty()||!miss.suggestions().equals(java.util.List.of("testAlias")))
+            throw new AssertionError(miss.suggestions());
+        System.out.println("Rhino public API: 2 overloads, renamed and hidden members, exact miss with suggestion");
     }
     static void check(JsonObject report,boolean good){
         System.out.println(report);
@@ -38,6 +42,12 @@ public final class ScriptSmoke {
         var hooks=kube.check("sample.js","ServerEvents.recipes(e => {\n e.remove({id: 'demo:a'})\n e.recipes.create.mixing('a', ['b']).id('demo:b')\n})","server");
         System.out.println(hooks);
         if(hooks.getAsJsonArray("references").size()!=3)throw new AssertionError(hooks);
+        var nested=kube.check("sample.js","ServerEvents.recipes(e => { e.custom({}).idd('demo:test') })","server");
+        var calls=nested.getAsJsonArray("references");
+        if(calls.size()!=3||!calls.get(2).toString().contains("ServerEvents.recipes/custom")||
+           !calls.get(2).toString().contains("idd"))throw new AssertionError(nested);
+        var many=kube.check("sample.js","ServerEvents.recipes(e => { "+"e.remove({});".repeat(66)+"})","server");
+        if(!many.has("referencesTruncated")||many.getAsJsonArray("references").size()!=64)throw new AssertionError(many);
         check(kube.check("one.js","throw Error('never run')","server"),true);
         check(kube.check("two.js","ServerEvents.recipes(event => {\n  const bad = ;\n})","server"),false);
         check(CrtAdapter.parse("three.zs","val name = 42;",Map.of()),true);

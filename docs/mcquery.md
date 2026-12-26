@@ -55,7 +55,7 @@ mcquery kubejs scripts --stage startup
 
 - --stage 可选 server、client、startup，默认 server。事件名称连接到回调参数的可见成员。全局绑定只读取名字或对象类型。沿着 /method 或 /field 可查返回类型的下一级，最多 5 跳。方法签名由当前 Rhino 暴露的成员得出，保留重载、脚本别名、声明类和 Java 名，便于再用 mcjava 定位。动态属性和运行时参数转换可能无法展开。
 - kubejs recipe 读取 KubeJS 配方类型的构造器、参数顺序、字段及其输入输出角色。与 server recipe 查询已加载的配方实例分开。实际配方类型取决于当前整合包的附属模组。
-- --text 用于找名字。--id 用于展开一个名字。普通脚本候选交给 mcdev check。
+- --text 用于找名字。--id 用于展开一个名字。精确查询落空时仍保留空 rows，suggestions 最多列出三个在当前范围中出现的相近 ID。例如 `mcquery kubejs members --of ServerEvents.recipes --id remvoe` 可以得到 `remove`。候选文件的检查交给 mcdev check。
 
 ```sh
 mcquery crt loaders

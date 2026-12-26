@@ -83,7 +83,7 @@ export const mcnbt:{
 
 type Range={offset?:number,limit?:number}
 type Filter=Range & {id?:string,text?:string}
-export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,nextOffset?:number|null}
+export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,nextOffset?:number|null,suggestions?:string[]}
 type CatalogEntry=Data & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
 type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[]}
@@ -168,9 +168,10 @@ export interface Control {
 export type Candidate=({path:string,content:string|Uint8Array}|{paths:string[],path?:string}|{files:Record<string,string|Uint8Array>}) & {
   stage?:string,type?:'kubejs'|'crt'|'mcfunction'|'data'|'resource'|'png'|'json'
 }
+type Lookup={source:string,topic:string,args?:Data,id?:string}
 export type Diagnostic=Data & {
   path:string,line?:number|null,column?:number|null,pointer?:string,stage?:string,severity:'error'|'warning',code:string,message:string
-  lookup?:{source:string,topic:string,args?:Data,id?:string}
+  lookup?:Lookup,suggestions?:{id:string,lookup:Lookup}[],arity?:number,arities?:number[],variadicFrom?:number
 }
 type CheckStatus='passed'|'failed'|'partial'|'unsupported'
 export type CheckResult={

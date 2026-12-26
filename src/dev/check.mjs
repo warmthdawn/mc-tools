@@ -55,24 +55,35 @@ export async function checkCandidates(options,call){
         const rows=result.rows
         const detail={stage:'resolve',severity:'warning',line,column,lookup}
         if(!rows.length){
-          report('unresolved_symbol','当前阶段没有查到 '+args.id+'，请确认阶段、别名或动态扩展',detail)
+          const suggestions=(result.suggestions??[]).slice(0,3).map(id=>({id,lookup:{source,topic,args:{...args,id}}}))
+          const hint=suggestions.length?'，相近名称有 '+suggestions.map(s=>s.id).join('、'):'，请确认阶段、别名或动态扩展'
+          report('unresolved_symbol','当前阶段没有查到 '+args.id+hint,{...detail,suggestions})
           ref.resolved=false
           continue
         }
         ref.resolved=true
-        if(result.nextOffset!=null)continue
+        if(result.nextOffset!=null){
+          skipped.push({check:topic,reason:'additional_overloads',id:args.id})
+          continue
+        }
         if(topic==='events'&&rows[0].extra==='required'&&arity<2)
           report('event_selector','此事件还需要一个选择参数',detail)
         if(topic==='recipe'){
           const arities=rows[0].overloads?.map(v=>v.arity)??[]
           if(arities.length&&!arities.includes(arity))
-            report('recipe_arity','该构造器登记的参数数量为 '+arities.join(', ')+'，实际收到 '+arity,{...detail,arities})
+            report('recipe_arity','该构造器登记的参数数量为 '+arities.join(', ')+'，实际收到 '+arity,{...detail,arities,arity})
         }
         if(topic==='members'){
           const methods=rows.filter(m=>m.kind==='method')
           if(methods.length&&!methods.some(m=>m.parameters.length===arity||
-              m.parameters.at(-1)?.varargs&&arity>=m.parameters.length-1))
-            report('member_arity','未找到匹配实参数量的公开重载',detail)
+              m.parameters.at(-1)?.varargs&&arity>=m.parameters.length-1)){
+            const arities=[...new Set(methods.filter(m=>!m.parameters.at(-1)?.varargs).map(m=>m.parameters.length))].sort((a,b)=>a-b)
+            const min=Math.min(...methods.filter(m=>m.parameters.at(-1)?.varargs).map(m=>m.parameters.length-1))
+            const variadicFrom=Number.isFinite(min)?min:undefined
+            const expected=[...arities,...(variadicFrom===undefined?[]:[min+'+'])].join(', ')
+            report('member_arity',args.id+' 的公开重载参数数量为 '+expected+'，实际收到 '+arity,
+              {...detail,arities,arity,variadicFrom})
+          }
         }
       }
     }
@@ -82,7 +93,13 @@ export async function checkCandidates(options,call){
         const job=await call('dev.'+name,args)
         const {diagnostics:issues=[],...meta}=job
         checks.push(meta)
-        if(name==='kubejs'&&meta.references)await resolveScript(meta.references)
+        if(name==='kubejs'){
+          if(meta.references)await resolveScript(meta.references)
+          if(meta.referencesUnavailable||meta.referencesTruncated){
+            skipped.push({check:'kubejs.references',reason:meta.referencesTruncated?'reference_limit':'references_unavailable'})
+            if(meta.referencesTruncated)result.truncated=true
+          }
+        }
         for(const d of issues)report(d.code,d.message,{...d,stage:job.stage})
         if(job.truncated)result.truncated=true
       }catch(e){

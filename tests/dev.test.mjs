@@ -58,3 +58,38 @@ test('local syntax checks cannot silently substitute for Host-only data checks',
   assert.equal(result.skipped,1)
   assert.equal(result.files[0].skipped[0].reason,'no_host')
 })
+
+test('script suggestions are reusable scoped lookups and do not resolve a miss',async()=>{
+  const args={id:'idd',stage:'server',of:'ServerEvents.recipes/custom'}
+  const lookup={source:'kubejs',topic:'members',args}
+  const result=await checkCandidates({content:'example',path:'one.js'},async(op,a)=>{
+    if(op==='dev.kubejs')return {stage:'compile',references:[{lookup,arity:1,line:9,column:17}]}
+    assert.equal(op,'kubejs.members')
+    assert.deepEqual(a,args)
+    return {rows:[],suggestions:['id']}
+  })
+  assert.equal(result.warnings,1)
+  const [issue]=result.files[0].diagnostics
+  assert.deepEqual(issue.suggestions,[{id:'id',lookup:{...lookup,args:{...args,id:'id'}}}])
+  assert.equal(issue.column,17)
+  assert.equal(result.files[0].checks[0].references[0].resolved,false)
+})
+test('a missing or capped reference pass never silently passes',async()=>{
+  for(const field of ['referencesUnavailable','referencesTruncated']){
+    const result=await checkCandidates({content:'example',path:'one.js'},async()=>({[field]:true,stage:'compile'}))
+    assert.equal(result.ok,false)
+    assert.equal(result.status,'partial')
+    assert.equal(result.skipped,1)
+  }
+})
+test('member arities preserve fixed overloads and variable lower bounds',async()=>{
+  const lookup={source:'kubejs',topic:'members',args:{id:'remove',of:'ServerEvents.recipes'}}
+  const result=await checkCandidates({content:'example',path:'one.js'},async op=>op==='dev.kubejs'
+    ?{stage:'compile',references:[{lookup,arity:0,line:1,column:1}]}
+    :{rows:[{kind:'method',parameters:[{}]},{kind:'method',parameters:[{},{},{varargs:true}]}]})
+  const [d]=result.files[0].diagnostics
+  assert.equal(d.code,'member_arity')
+  assert.deepEqual(d.arities,[1])
+  assert.equal(d.variadicFrom,2)
+  assert.equal(d.arity,0)
+})
