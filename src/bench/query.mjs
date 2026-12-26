@@ -168,7 +168,7 @@ export async function main(args){
         '  --mixins   查看实现类上的 Mixin 标记',
         '  mcquery server recipe --input minecraft:oak_planks --output minecraft:stick --details',
         '  mcquery server recipe --input minecraft:oak_planks --unresolved opaque_ingredients',
-        '结果限于已加载配方公开的信息。核对 partial、unresolved 和 nextCursor。'
+        '组合检索看 relation，independent 只说明原料与产物分别命中。核对 partial、unresolved 和 nextCursor。'
       ].join('\n'))
       return
     }

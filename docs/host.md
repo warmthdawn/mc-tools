@@ -32,7 +32,7 @@ mcenv host -C "$LAB" --install --extension kubejs --extension crt
 
 - outputs 和 fluids 分别表示可以公开的物品产物与流体产物。产物读取不全时返回 partial 为 true。
 - fluidInputs 列出流体原料。每个候选包含从零计数的 slot、完整的 id 和 amount，同一个槽可有多个候选，读取不全时标记 fluidInputsPartial。
-- 未提供的类别省略相应字段，确认没有候选才返回空数组。额外属性归入 extensions 下相应名称。
+- 需要保留栈数据时，读取器可以接收第二个参数 RecipeStacks。用 read 读取物品栈，用 tag 为流体行补充 NBT，自动沿用本次的详情预算。未提供的类别省略相应字段，确认没有候选才返回空数组。额外属性归入 extensions 下相应名称。
 
 ## 集成测试
 

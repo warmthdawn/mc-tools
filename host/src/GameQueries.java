@@ -10,8 +10,7 @@ import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.concurrent.ConcurrentSkipListMap;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -19,7 +18,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraftforge.fml.ModList;
 import static dev.mcbench.Wire.*;
 
@@ -79,6 +77,19 @@ public final class GameQueries {
         return BuiltInRegistries.f_256769_.m_7981_(recipe.m_7707_()).toString();
     }
 
+    // Positive proof only for the exact built-in implementations. A modded
+    // subclass, serializer name, file layout or namespace cannot grant this.
+    private static final Set<Class<?>> SINGLE=Set.of(ShapedRecipe.class,ShapelessRecipe.class,
+        SmeltingRecipe.class,BlastingRecipe.class,SmokingRecipe.class,CampfireCookingRecipe.class,
+        StonecutterRecipe.class,SmithingTransformRecipe.class);
+    private static boolean unmodified(Class<?> type){
+        var evidence=MERGED.get(type);
+        return !evidence.partial&&evidence.names.isEmpty();
+    }
+    static boolean copiesBase(Recipe<?> recipe){
+        return recipe.getClass()==SmithingTrimRecipe.class;
+    }
+
     // Adapters may expose multiple advertised outcomes. Never call assemble(), matches() or roll().
     static void advertised(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject result,RecipeStacks stacks){
         var items=new JsonArray();
@@ -96,7 +107,12 @@ public final class GameQueries {
             row.addProperty("primaryError",ex.getClass().getSimpleName());
             result.addProperty("partial",true);
         }
-        row.add("result",primary);
+        boolean copy=copiesBase(recipe);
+        if(copy){
+            row.add("preview",primary);
+            row.addProperty("conditional",true);
+            sources.add("SmithingRecipe.base");
+        }else row.add("result",primary);
         for(var reader:recipeReaders.entrySet()){
             try{
                 var data=reader.getValue().apply(recipe,stacks);
@@ -152,15 +168,18 @@ public final class GameQueries {
         }
         // A fluid-only reader or a reader of secondary items cannot hide the
         // advertised primary result. Prefer the richer row for the same item.
-        boolean hasPrimary=!primary.get("id").isJsonNull(),listed=false;
+        boolean hasPrimary=!copy&&!primary.get("id").isJsonNull(),listed=false;
+        boolean fixed=hasPrimary&&SINGLE.contains(recipe.getClass())&&unmodified(recipe.getClass())&&
+            sources.isEmpty()&&!row.has("fluidInputs")&&!row.has("fluidInputsPartial");
         for(var item:items)if(primary.get("id").equals(item.getAsJsonObject().get("id"))){listed=true;break;}
         if(hasPrimary&&!listed){
             if(items.size()==128){items.remove(127);result.addProperty("partial",true);}
             items.add(primary);
             sources.add("recipe.result");
         }
-        row.add("outputCoverage",obj("items",itemReader?"reader":hasPrimary?"primary":"none",
-            "fluids",fluidReader?"reader":"none"));
+        row.add("outputCoverage",obj("items",itemReader?"reader":copy?"base":fixed?"single":hasPrimary?"primary":"none",
+            "fluids",fluidReader?"reader":fixed||copy?"empty":"none"));
+        if((fixed||copy)&&!row.has("fluidInputs"))row.add("fluidInputs",new JsonArray());
         row.add("outputs",items);
         row.add("fluids",fluids);
         row.add("outputSources",sources);

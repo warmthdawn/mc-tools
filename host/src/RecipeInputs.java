@@ -65,7 +65,7 @@ final class RecipeInputs {
 
     // Null means a definitive answer within the advertised view. The match
     // itself is attached to the row so callers can distinguish both outcomes.
-    String search(Recipe<?> recipe,JsonObject row,GameQueries.RecipeStacks stacks){
+    String search(Recipe<?> recipe,JsonObject row,GameQueries.RecipeStacks stacks,String requiredBase){
         String unknown=truncated?"incomplete_tag":null;
         if(recipe instanceof SmithingRecipe smith){
             for(var item:targets){
@@ -74,6 +74,9 @@ final class RecipeInputs {
                 if(stack.m_41619_())continue;
                 for(int slot=0;slot<ROLES.length;slot++){
                     try{
+                        // A tag can include several distinct bases. Continue trying
+                        // template and addition even if this base is incompatible.
+                        if(slot==1&&requiredBase!=null&&!requiredBase.equals(str(GameQueries.stack(stack),"id")))continue;
                         if(accepts(smith,slot,stack)){
                             hit(stacks,row,stack,slot,"SmithingRecipe",ROLES[slot]);
                             return null;
@@ -116,6 +119,14 @@ final class RecipeInputs {
             }
         }
         return slot<0?"opaque_ingredients":unknown;
+    }
+
+    static boolean acceptsBase(RegistryAccess access,SmithingRecipe recipe,String id){
+        var items=access.m_175515_(Registries.f_256913_);
+        var key=ResourceLocation.m_135820_(id);
+        if(!items.m_7804_(key))return false;
+        var stack=new ItemStack(items.m_7745_(key));
+        return !stack.m_41619_()&&accepts(recipe,1,stack);
     }
 
     static void describe(Recipe<?> recipe,RegistryAccess access,JsonObject row,JsonObject flags,GameQueries.RecipeStacks stacks){

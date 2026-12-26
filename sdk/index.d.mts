@@ -129,15 +129,16 @@ type Resource={source:string,id:string,found:boolean,selected:string|null,stack:
   partial?:boolean,skipped?:'too_large'|'binary'|'not_utf8'|'read_failed',maxBytes?:number,bytes?:number,sha256?:string}
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string|null,empty?:boolean,variant:string}
 type StackData={hasNbt?:boolean,snbt?:string,nbtOmitted?:boolean}
-type Ingredient=StackData & {id:string|null,count:number}
-type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,width?:number,height?:number,result?:Ingredient,
+type Ingredient=StackData & {id:string|null,count:number,conditional?:boolean}
+type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,width?:number,height?:number,result?:Ingredient,preview?:Ingredient,
+  conditional?:boolean,relation?:'single'|'base'|'independent',
   inputSource?:'Recipe.getIngredients'|'SmithingRecipe'|'unavailable',inputError?:string,
   matchedInput?:((Ingredient|{id:string,amount:number}) & {slot:number,source:string,role?:'base'|'template'|'addition'}),
   fluidInputs?:(StackData & {slot:number,id:string,amount:number,source:string})[],fluidInputsPartial?:boolean,reason?:string,partial?:boolean,special?:boolean,
   matchedOutput?:Ingredient & {chance?:number|null}|(Id & {amount:number}),outputsOmitted?:number,fluidsOmitted?:number,
   ingredients?:{empty?:boolean,choices:Ingredient[],total:number|null,role?:string,opaque?:boolean,error?:string}[],outputs?:(Ingredient & {chance?:number|null})[],
   fluids?:(StackData & Id & {amount:number})[],outputSources?:string[],
-  outputCoverage?:{items:'primary'|'reader'|'none',fluids:'reader'|'none'},primaryError?:string,
+  outputCoverage?:{items:'single'|'base'|'primary'|'reader'|'none',fluids:'empty'|'reader'|'none'},primaryError?:string,
   extensions?:Record<string,Data>,detailError?:string}
 type ViewerItem=string|{fluid:string}
 type ViewerRequest=Range & {input?:ViewerItem,output?:ViewerItem,category?:string}

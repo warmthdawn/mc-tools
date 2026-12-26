@@ -10,7 +10,7 @@ import net.minecraft.world.item.crafting.SmithingRecipe;
 import static dev.mcbench.Wire.*;
 
 // Each request reads the current manager on its owning thread. The cursor is
-// the number of IDs visited, even for a sparse search or an unresolved page.
+// bound to the number of IDs visited, including sparse and unresolved pages.
 final class RecipeSearch {
     static final Set<String> FILTERS=Set.of("type","serializer","input","output","details","unresolved");
     static boolean filtered(JsonObject a){return !Collections.disjoint(a.keySet(),FILTERS);}
@@ -96,7 +96,7 @@ final class RecipeSearch {
         var flags=new JsonObject();
         var stacks=new GameQueries.RecipeStacks(details?flags:null);
         if(inputs!=null){
-            var reason=inputs.search(recipe,row,stacks);
+            var reason=inputs.search(recipe,row,stacks,GameQueries.copiesBase(recipe)&&!fluid?output:null);
             if(reason!=null){unknown(row,reason);return;}
             if(!row.has("matchedInput"))return;
         }
@@ -105,9 +105,25 @@ final class RecipeSearch {
             var expanded=new JsonObject();
             GameQueries.advertised(recipe,access,expanded,flags,stacks);
             if(fluidInput!=null&&!fluidMatches(row,expanded))return;
+            if(GameQueries.copiesBase(recipe)&&!fluid){
+                var match=row.getAsJsonObject("matchedInput");
+                String base=output;
+                if(base==null&&match!=null&&match.has("role")&&"base".equals(str(match,"role")))
+                    base=str(match,"id");
+                if(base!=null&&RecipeInputs.acceptsBase(access,(SmithingRecipe)recipe,base)){
+                    var item=obj("id",base,"count",1,"conditional",true);
+                    expanded.getAsJsonArray("outputs").add(item);
+                    expanded.add("result",item);
+                }
+            }
             boolean incomplete=GameQueries.flag(flags,"partial");
             if(output!=null&&!outputMatches(row,expanded,incomplete))return;
-            if(incomplete&&output!=null)unknown(row,"incomplete_outputs");
+            if(expanded.has("conditional"))row.addProperty("conditional",true);
+            if(row.has("matchedInput")&&row.has("matchedOutput")){
+                String coverage=str(expanded.getAsJsonObject("outputCoverage"),"items");
+                row.addProperty("relation",coverage.equals("single")?"single":
+                    coverage.equals("base")?"base":"independent");
+            }
             if(review!=null)return;
             if(fluidInput!=null&&GameQueries.flag(expanded,"fluidInputsPartial")){
                 row.addProperty("fluidInputsPartial",true);
@@ -121,7 +137,7 @@ final class RecipeSearch {
                 row.add("outputSources",expanded.get("outputSources"));
                 if(expanded.has("primaryError"))row.add("primaryError",expanded.get("primaryError"));
                 if(row.has("matchedInput")&&output==null){
-                    row.add("result",expanded.get("result"));
+                    if(expanded.has("result"))row.add("result",expanded.get("result"));
                     // Keep summaries small. Reader outcomes are shown alongside the
                     // primary stack only when a reader actually described that domain.
                     var coverage=expanded.getAsJsonObject("outputCoverage");

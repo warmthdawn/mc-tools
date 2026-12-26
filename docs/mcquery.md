@@ -57,9 +57,9 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 **命中依据。** 可组合 --input、--output、--type、--serializer 和 --id 或 --text。--type 是运行时配方类型，--serializer 是序列化器。输入可以是物品、#物品标签或 fluid:命名空间:路径，输出可以是物品或流体。标签按当前物品成员判断，不能据此推断文件使用了哪个标签。
 
 - matchedInput 给出第一个命中的候选、从零计数的槽位和依据。Ingredient.getItems 表示公开候选，Ingredient.test 表示原料判断接受了普通物品栈样本。SmithingRecipe 使用模板、基底和添加物各自的判断接口，role 分别为 template、base 和 addition。流体原料由读取器给出 ID、数量、槽位和来源。
-- 按原料反查时附带 result 展示样本。若读取器提供多种产物，每个类别最多附四条，其余数量见 outputsOmitted 和 fluidsOmitted。按产物查时返回 matchedOutput。需要所有可读数据时加 --details，读取 ingredients、fluidInputs、outputs 和 fluids。数量与概率以实际读到的值为准。
+- 按原料反查时返回可读的 result。若读取器提供多种产物，每个类别最多附四条，其余数量见 outputsOmitted 和 fluidsOmitted。按产物查时返回 matchedOutput。需要所有可读数据时加 --details，读取 ingredients、fluidInputs、outputs 和 fluids。数量与概率以实际读到的值为准。
 - 有序配方详情给出 width 和 height，ingredients 从左到右、从上到下排列，empty 标识空格。带附加数据的栈标明 hasNbt，详情按配方共享 32 KiB 的 SNBT 预算。超限时返回 nbtOmitted 和 partial。
-- 结果的 view 为 advertised。查询不执行合成、消耗物品或随机抽取。展示栈可以和实际加工结果不同，例如纹饰配方的预览装备会与传入的装备不同。物品 ID 检索不穷举 NBT、耐久和所有运行条件。查看器独有的展示配方与模组私有索引可能不在服务端管理器中。
+- 结果的 view 为 advertised。查询不执行合成、消耗物品或随机抽取。同时指定输入和产物时看 relation。single 表示标准实现的单一物品产物，base 表示来自基底的有条件产物，independent 表示同一配方中分别看到了原料和产物，不能推导二者一定发生转化。原版纹饰的静态预览只在详情的 preview 中出现，按实际基底判断可能的产物 ID 并标 conditional。是否已镶嵌相同纹饰等执行条件仍需另查。物品 ID 检索不穷举 NBT、耐久和所有运行条件。查看器独有的展示配方与模组私有索引可能不在服务端管理器中。
 
 **服务端配方续页**　保留筛选条件，传 `--cursor "$NEXT_CURSOR"` 或 SDK 的 `cursor:page.nextCursor`。只可改 limit。nextCursor 为空才算翻完。nextOffset 仅表示已访问的位置，单独传非零 offset 会报 recipe_cursor_required。游标校验管理器、已确认的重载、配方 ID 顺序和对象身份。若出现 stale_query，丢弃整轮结果并从头查。对象内部原地改字段、仅修改标签或外部状态，不保证能被身份比较发现。
 
@@ -75,7 +75,7 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 | no_fluid_input_reader / no_fluid_reader | 没有读取器提供流体原料或流体产物 |
 | incomplete_fluid_inputs / incomplete_outputs | 部分数据截断或读取失败 |
 
-outputCoverage 分开报告物品和流体。items 为 primary 时只取得主展示栈，reader 表示有读取器，none 表示无相应数据。fluids 为 reader 或 none。outputSources 给出来源。读取器仅提供流体或副产物时，通用主产物依然保留。primaryError 表示读取主展示栈时出现异常。
+outputCoverage 分开报告物品和流体。items 的 single 限于明确的原版单产物实现，包括有序、无序、熔炼、切石和锻造升级。base 表示纹饰基底规则，primary 表示只取得主展示栈，reader 表示有读取器，none 表示无相应数据。fluids 的 empty 表示该标准实现不提供流体产物。不会根据命名空间、JSON 字段或共享的序列化器给其他实现套用 single。多产物中还需检查概率。正向命中仍可能有部分信息不完整，这时保留行级 partial，skipped 只统计没能确定的条目。outputSources 给出来源。读取器仅提供流体或副产物时，通用主产物依然保留。primaryError 表示读取主展示栈时出现异常。
 
 若安装了可选的 Create 读取器，砂砾粉碎配方能列出沙子、燧石和黏土球。液态巧克力压块配方提供流体原料用量。扩展只增加可观察的信息。需要核实实际游戏结果时，再用 mcplay 和 mcwatch 查看现场。
 

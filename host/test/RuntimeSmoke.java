@@ -166,6 +166,48 @@ public final class RuntimeSmoke {
             }
         }
     }
+    private static void checkOutcomes(RegistryAccess access,RecipeManager recipes){
+        var id=ResourceLocation.m_135820_("minecraft:sentry_armor_trim_smithing_template_smithing_trim");
+        var trim=(SmithingTrimRecipe)recipes.m_44043_(id).orElseThrow();
+        var items=access.m_175515_(Registries.f_256913_);
+        java.util.function.Function<String,ItemStack> sample=name->
+            new ItemStack(items.m_7745_(ResourceLocation.m_135820_("minecraft:"+name)));
+        // Only this test executes one known vanilla recipe in an isolated container.
+        var grid=new net.minecraft.world.SimpleContainer(sample.apply("sentry_armor_trim_smithing_template"),
+            sample.apply("diamond_chestplate"),sample.apply("iron_ingot"));
+        if(!trim.m_5818_(grid,null))throw new AssertionError("trim fixture");
+        var actual=GameQueries.stack(trim.m_5874_(grid,access));
+        var shown=GameQueries.recipe(recipes,access,obj("id",id.toString())).getAsJsonArray("rows").get(0).getAsJsonObject();
+        if(shown.has("result")||!shown.getAsJsonArray("outputs").isEmpty()||
+           !str(shown.getAsJsonObject("preview"),"id").equals("minecraft:iron_chestplate"))throw new AssertionError(shown);
+        var wrong=RuntimeSearch.find(access,recipes,obj("kind","recipe","id",id.toString(),
+            "input","minecraft:diamond_chestplate","output","minecraft:iron_chestplate"));
+        if(!wrong.getAsJsonArray("rows").isEmpty()||GameQueries.flag(wrong,"partial"))throw new AssertionError(wrong);
+        for(String input:List.of("minecraft:diamond_chestplate","minecraft:iron_ingot","#minecraft:trimmable_armor")){
+            var result=RuntimeSearch.find(access,recipes,obj("kind","recipe","id",id.toString(),
+                "input",input,"output","minecraft:diamond_chestplate","details",true));
+            var row=result.getAsJsonArray("rows").get(0).getAsJsonObject();
+            if(!GameQueries.flag(row,"conditional")||!str(row,"relation").equals("base")||
+                !str(row.getAsJsonObject("matchedOutput"),"id").equals(str(actual,"id")))
+                throw new AssertionError(result);
+        }
+        var stick=RuntimeSearch.find(access,recipes,obj("kind","recipe","output","minecraft:stick","limit",128));
+        if(stick.getAsJsonArray("rows").size()!=2||num(stick.get("skipped"))>=30||
+            !stick.getAsJsonObject("unresolved").has("opaque_output"))throw new AssertionError(stick);
+
+        // A custom implementation can use a vanilla serializer. Its advertised
+        // primary alone gives no evidence about the existence of a by-product.
+        var other=new RecipeManager();
+        var ing=NonNullList.<Ingredient>m_122779_();
+        ing.add(Ingredient.m_43929_(sample.apply("stone").m_41720_()));
+        other.m_44024_(List.of(new ShapelessRecipe(ResourceLocation.m_135820_("runtime:custom"),
+            "",CraftingBookCategory.MISC,sample.apply("stone"),ing){}));
+        var miss=RuntimeSearch.find(access,other,obj("kind","recipe","output","minecraft:stick"));
+        if(!miss.getAsJsonObject("unresolved").has("primary_only"))throw new AssertionError(miss);
+        var hit=RuntimeSearch.find(access,other,obj("kind","recipe","input","minecraft:stone","output","minecraft:stone"));
+        if(!str(hit.getAsJsonArray("rows").get(0).getAsJsonObject(),"relation").equals("independent"))
+            throw new AssertionError(hit);
+    }
     private static void checkInputs(RegistryAccess access,RecipeManager manager){
         var ore=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:netherite_ingot",
             "type","minecraft:smithing","limit",128));
@@ -190,7 +232,7 @@ public final class RuntimeSmoke {
         if(!GameQueries.flag(empty,"partial")||!"unavailable".equals(str(empty.getAsJsonArray("rows").get(0)
             .getAsJsonObject(),"inputSource")))throw new AssertionError(empty);
         var fluid=RuntimeSearch.find(access,manager,obj("kind","recipe","id","minecraft:stick","input","fluid:minecraft:water"));
-        if(!fluid.getAsJsonObject("unresolved").has("no_fluid_input_reader"))throw new AssertionError(fluid);
+        if(GameQueries.flag(fluid,"partial")||fluid.getAsJsonArray("rows").size()!=0)throw new AssertionError(fluid);
     }
     // No mod API is needed to exercise readers which expose different output domains.
     private static void checkReaders(RegistryAccess access,RecipeManager recipes){
@@ -200,7 +242,7 @@ public final class RuntimeSmoke {
         var hit=RuntimeSearch.find(access,recipes,iron);
         if(hit.getAsJsonArray("rows").size()!=1||GameQueries.flag(hit,"partial"))throw new AssertionError(hit);
         var dry=RuntimeSearch.find(access,recipes,water);
-        if(!dry.getAsJsonObject("unresolved").has("no_fluid_reader"))throw new AssertionError(dry);
+        if(GameQueries.flag(dry,"partial")||dry.getAsJsonArray("rows").size()!=0)throw new AssertionError(dry);
 
         GameQueries.registerRecipeReader("fluid_only",r->obj("fluids",List.of(obj("id","minecraft:water","amount",1))));
         var both=GameQueries.recipe(recipes,access,obj("id","demo:iron_from_stone")).getAsJsonArray("rows").get(0).getAsJsonObject();
@@ -232,7 +274,11 @@ public final class RuntimeSmoke {
         GameQueries.registerRecipeReader("failing",r->{throw new IllegalStateException();});
         var partial=RuntimeSearch.find(access,recipes,gold);
         if(partial.getAsJsonArray("rows").size()!=1||!GameQueries.flag(partial,"partial")||
-            !partial.getAsJsonObject("unresolved").has("incomplete_outputs"))throw new AssertionError(partial);
+            num(partial.get("skipped"))!=0||partial.getAsJsonObject("unresolved").size()!=0)
+            throw new AssertionError(partial);
+        var otherProduct=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone",
+            "output","minecraft:potato"));
+        if(!otherProduct.getAsJsonObject("unresolved").has("incomplete_outputs"))throw new AssertionError(otherProduct);
     }
     public static void main(String[] args) throws Exception {
         var output=System.out;
@@ -294,6 +340,8 @@ public final class RuntimeSmoke {
         checkInputs(access,recipes);
         checkCursor(access,recipes);
         checkStackDetails(access);
+        checkOutcomes(access,recipes);
+        output.println("OK: conditional trim, exact standard results and unknown subclass coverage");
         output.println("OK: shaped dimensions, empty slots, item SNBT and explicit omission");
         output.println("OK: stable pagination, rejected changed filters, deleted rows and same-ID replacements");
         output.println("OK: runtime-only recipe add/replace/remove, smithing roles, tags and unresolved ingredients");
@@ -316,16 +364,17 @@ public final class RuntimeSmoke {
         output.println(details);
         var find=RuntimeSearch.find(access,recipes,obj("kind","recipe","type","minecraft:smelting",
             "serializer","minecraft:smelting","output","minecraft:iron_ingot","input","minecraft:stone"));
-        if(find.getAsJsonArray("rows").size()!=1||!find.get("partial").getAsBoolean()||
-            !find.getAsJsonObject("unresolved").has("primary_only"))throw new AssertionError(find);
+        if(find.getAsJsonArray("rows").size()!=1||GameQueries.flag(find,"partial")||
+            !str(find.getAsJsonArray("rows").get(0).getAsJsonObject(),"relation").equals("single"))
+            throw new AssertionError(find);
         var tagged=RuntimeSearch.find(access,recipes,obj("kind","recipe","input","#demo:test","id","minecraft:iron_block"));
         if(tagged.getAsJsonArray("rows").size()!=1)throw new AssertionError(tagged);
         var mismatch=RuntimeSearch.find(access,recipes,obj("kind","recipe","input","#demo:test","id","demo:iron_from_stone"));
         if(!mismatch.getAsJsonArray("rows").isEmpty())throw new AssertionError(mismatch);
         var wrong=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone",
             "output","minecraft:gold_ingot"));
-        if(!wrong.getAsJsonArray("rows").isEmpty()||!GameQueries.flag(wrong,"partial")||
-            wrong.getAsJsonObject("unresolved").get("primary_only").getAsInt()!=1)throw new AssertionError(wrong);
+        if(!wrong.getAsJsonArray("rows").isEmpty()||GameQueries.flag(wrong,"partial"))
+            throw new AssertionError(wrong);
         if (args.length==1 && args[0].equals("--data-only")){
             checkReaders(access,recipes);
             output.println("OK: primary-only, fluid-only, secondary and failing recipe readers");
