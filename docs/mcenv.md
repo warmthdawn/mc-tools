@@ -16,9 +16,11 @@ mcenv mods --diff "$OTHER" --id sodium --id indium
 
 默认目录来自 MC_PACK，也可传 -C 实例目录或 mods 目录。inspect 汇总启动器和清单里的游戏、加载器、版本及来源。mods 在本机读取 mods/*.jar 及 .jar.disabled 的声明，默认每页 50 行，下一页传 --offset 和 nextOffset 的值。--all 将禁用文件加入列表。--jar 既可接收绝对路径，也可直接使用列表中的相对 file，单独给出摘要、声明、链接及 Maven 源码候选，平台匹配用 [mcget match](mcget.md)。
 
---deps 查该模组依赖谁，--why 查谁声明依赖它。kind 区分必需、冲突及可选关系。--tree 按深度遍历，环路只展开一次。--issues 汇总直接声明的重复 ID、缺失、版本不符、冲突与无法判定的范围。--diff 从当前目录到目标目录比较参与依赖解析的 ID、版本及文件名，未比较字节。--diff 配合 --top-level 只比较直接安装的 ID。两者均按所选端排除禁用文件。--details 展开名称、别名、第一层内嵌 ID。内嵌项只参与提供者匹配，Quilt 专属声明仅读 ID。coverage 和 issues 说明元数据缺口。--diff 和 --issues 可以用 --id 或 --text 缩小范围。别名来源标为 aliasOf，--deps 会显式解析到唯一提供方。只读清点允许字符串中未转义的换行和制表，并返回 nonstandard_json 和定位，安装检查仍严格解析。加载器还会做额外选择和兼容处理，实际加载情况需向目标 Host 查询。
+--deps 查该模组依赖谁，--why 查谁声明依赖它。kind 区分必需、冲突及可选关系。--tree 按深度遍历，环路只展开一次。--issues 汇总直接声明的重复 ID、缺失、版本不符、冲突与无法判定的范围。--diff 从当前目录到目标目录比较参与依赖解析的 ID、版本及文件名，未比较字节。--diff 配合 --top-level 只比较直接安装的 ID。两者均按所选端排除禁用文件。--details 展开名称、别名、内嵌 ID 和 bundlePaths。内嵌项只参与提供者匹配，Quilt 专属声明仅读 ID。coverage 和 issues 说明元数据缺口。--diff 和 --issues 可以用 --id 或 --text 缩小范围。别名来源标为 aliasOf。--deps 会显式解析到唯一提供方，--why 查询提供方时也包含指向唯一别名的声明。只读清点允许字符串中未转义的换行和制表，并返回 nonstandard_json 和定位，安装检查仍严格解析。加载器还会做额外选择和兼容处理，实际加载情况需向目标 Host 查询。
 
-在 --issues 结果里，ok 表示查询成功。读 dependencyCheck.status 判断整份筛选结果。有冲突、缺失、重复或范围不符时为 findings，仅有无法判定项时为 unverified，未发现问题时为 clear。counts 涵盖全部页。rows 是依赖发现，issues 是文件读取问题。Forge 系列声明经过范围归一化时保留 rawRange。rangeKind 为 recommendation 表示未按严格等号比较，unrecognized 表示无法确认加载器如何解释，状态为 unknown。
+按目标加载器选择清单。Forge 读取 META-INF/mods.toml，NeoForge 优先读取 META-INF/neoforge.mods.toml。即使外层没有模组 ID，也会跟随 JarJar 清单和 Fabric 的 jars 列表。每个顶层 JAR 最多跟随 3 层、512 个内嵌文件，累计解压上限 64 MiB。found 中的 file 和 via 可拼成 file!/via 交给 mcrg。若内嵌清单损坏或超限，未找到的依赖记为 unknown 并给出 incomplete_bundle。
+
+在 --issues 结果里，ok 表示查询成功。读 dependencyCheck.status 判断整份筛选结果。有冲突、缺失、重复或范围不符时为 findings，仅有无法判定项时为 unverified，未发现问题时为 clear。counts 涵盖全部页。rows 是依赖发现，issues 是文件读取问题。Forge 系列声明经过范围归一化时保留 rawRange。rangeKind 为 substitution 表示代入归档的 Implementation-Version，recommendation 表示未按严格等号比较，unrecognized 表示无法确认加载器如何解释，状态为 unknown。
 
 ## 在独立目录准备测试环境
 

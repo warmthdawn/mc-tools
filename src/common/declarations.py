@@ -11,6 +11,14 @@ import tomllib
 from common import Problem, require
 
 MAX_DESCRIPTOR = 2 * 1024 * 1024
+MAX_NESTED_BYTES = 64 * 1024 * 1024
+MAX_NESTED_COUNT = 512
+MAX_DEPTH = 3
+JARJAR = "META-INF/jarjar/metadata.json"
+FORGE = "META-INF/mods.toml"
+NEOFORGE = "META-INF/neoforge.mods.toml"
+READ_ERRORS = (zipfile.BadZipFile, RuntimeError, RecursionError, ValueError, TypeError, KeyError,
+               AttributeError, UnicodeError, IndexError, NotImplementedError, EOFError, OSError)
 
 
 def number(text):
@@ -39,6 +47,10 @@ def matches(version, spec):
     if spec.startswith(("(", "[")):
         if not spec.endswith(("]", ")")):
             return None
+        # A union such as [46,47.1.3],[47.1.43,) has disjoint alternatives.
+        intervals = re.split(r"(?<=[\])])\s*,\s*(?=[\[(])", spec)
+        if len(intervals) > 1:
+            return matches(version, intervals)
         parts = spec[1:-1].split(",")
         if len(parts) == 1 and spec.startswith("[") and spec.endswith("]"):
             return matches(version, parts[0].strip())
@@ -55,6 +67,19 @@ def matches(version, spec):
         return None
     checks = []
     for expr in spec.split():
+        endpoint = re.fullmatch(r"(>=|<=|>|<|=)(.+)", expr)
+        if endpoint and endpoint[2] == version:
+            checks.append("=" in endpoint[1])
+            continue
+        # Compare matching numeric segments after a common dotted game version.
+        series = re.fullmatch(r"(>=|<=|>|<|=)?(\d+(?:\.\d+)+)-(\d+(?:\.\d+)*)(-[A-Za-z][\w.-]*)?", expr)
+        installed = re.fullmatch(r"(\d+(?:\.\d+)+)-(\d+(?:\.\d+)*)(-[A-Za-z][\w.-]*)?", version)
+        if series and installed and series[2] == installed[1] and series[4] == installed[3]:
+            outcome = matches(installed[2], (series[1] or "=") + series[3])
+            if outcome is None:
+                return None
+            checks.append(outcome)
+            continue
         # Different numeric cores sort independently of a release qualifier.
         bounded = re.fullmatch(r"(>=|<=|>|<)(\d+(?:\.\d+)*)(?:-[a-zA-Z][\w.-]*)?", expr)
         labelled = re.fullmatch(r"(\d+(?:\.\d+)*)(?:-[a-zA-Z][\w.-]*)?", version)
@@ -206,7 +231,9 @@ def forge(z, path, side, *, details=False):
                 continue
             raw_range = d.get("versionRange") or "*"
             spec = raw_range
-            info = {}
+            if version and "$" + "{file.jarVersion}" in raw_range:
+                spec = raw_range.replace("$" + "{file.jarVersion}", version)
+            info = {"rawRange": raw_range, "rangeKind": "substitution"} if spec != raw_range and details else {}
             # Preserve the author's notation even where the installer checks no Maven interval.
             if spec[0] not in "[(" and spec != "*":
                 spec = "*"
@@ -227,73 +254,85 @@ def forge(z, path, side, *, details=False):
 
 
 def read(path, target, *, resource=False, details=False):
+    loader = target["loader"]
+    # NeoForge also uses mods.toml on older releases. Forge ignores NeoForge's descriptor.
+    descriptors = (FORGE,) if loader == "forge" else (NEOFORGE, FORGE)
+    budget, remaining = MAX_NESTED_BYTES, MAX_NESTED_COUNT
+    issues = []
+
+    def scan(z, depth=0, via="", family=None):
+        nonlocal budget, remaining
+        names = set(z.namelist())
+        jars = []
+        result = {"ids": {}, "rules": [], "format": "unknown"}
+        if family is None and "quilt.mod.json" in names and (loader == "quilt" or loader is None and details):
+            mod = json.loads(read_file(z, "quilt.mod.json"))["quilt_loader"]
+            return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only",
+                    "names": {mod["id"]: mod.get("metadata", {}).get("name")}}
+        if (family in (None, "fabric") and loader in ("fabric", "quilt", None)
+                and "fabric.mod.json" in names):
+            family = "fabric"
+            raw = read_file(z, "fabric.mod.json")
+            obj = local_json(raw, via + "fabric.mod.json", issues) if details else json.loads(raw)
+            result = fabric(obj, details=details and not depth)
+            if depth and result["side"] not in ("*", target["side"]):
+                return {"ids": {}, "rules": [], "format": "other-side"}
+            jars = [jar["file"] for jar in obj.get("jars", [])]
+        elif family in (None, "forge") and loader in ("forge", "neoforge", None):
+            family = "forge"
+            descriptor = next((name for name in descriptors if name in names), None)
+            if descriptor:
+                result = forge(z, descriptor, target["side"], details=details and not depth)
+            if JARJAR in names:
+                if not descriptor:
+                    result["format"] = JARJAR
+                try:
+                    jars = [jar["path"] for jar in json.loads(read_file(z, JARJAR)).get("jars", [])]
+                except (Problem, *READ_ERRORS) as exc:
+                    if not details:
+                        raise
+                    issues.append({**metadata_issue(exc, via + JARJAR), "code": "incomplete_bundle"})
+        if details and not depth and loader and result["format"] == "unknown":
+            found = sorted(names & {"fabric.mod.json", "quilt.mod.json", FORGE, NEOFORGE})
+            if found:
+                result.update(format="other-loader", descriptors=found)
+        if not jars:
+            return result
+        bundled, paths = {}, {}
+        for name in jars:
+            try:
+                require(depth < MAX_DEPTH and remaining > 0, "nested_archive_limit")
+                remaining -= 1
+                require(isinstance(name, str) and name in names, "missing_nested_jar")
+                blob = read_file(z, name, budget)
+                budget -= len(blob)
+                with zipfile.ZipFile(io.BytesIO(blob)) as nested:
+                    sub = scan(nested, depth + 1, via + name + "!/", family)
+                for key, value in {**sub.get("bundled", {}), **sub["ids"]}.items():
+                    if key in bundled and bundled[key] != value:
+                        value = None
+                    bundled[key] = value
+                    if details:
+                        paths[key] = sub.get("bundlePaths", {}).get(key, via + name)
+            except (Problem, *READ_ERRORS) as exc:
+                if not details:
+                    raise
+                reason = exc.detail["code"] if isinstance(exc, Problem) else type(exc).__name__
+                issues.append({"code": "incomplete_bundle", "via": via + str(name), "reason": reason})
+                if reason == "nested_archive_limit":
+                    break
+        result["bundled"] = bundled
+        if details and paths:
+            result["bundlePaths"] = paths
+        return result
+
     try:
         with zipfile.ZipFile(path) as z:
-            names = set(z.namelist())
             if resource:
                 return {"ids": {}, "rules": [], "format": "zip"}
-            loader = target["loader"]
-            if "quilt.mod.json" in names and loader in ("quilt", None) and details:
-                mod = json.loads(read_file(z, "quilt.mod.json"))["quilt_loader"]
-                return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only",
-                        "names": {mod["id"]: mod.get("metadata", {}).get("name")}}
-            if "fabric.mod.json" in names and loader in ("fabric", "quilt", None):
-                messages = []
-                raw = read_file(z, "fabric.mod.json")
-                obj = local_json(raw, "fabric.mod.json", messages) if details else json.loads(raw)
-                result = fabric(obj, details=details)
-                if messages:
-                    result["issues"] = messages
-                bundled, budget = {}, 64 * 1024 * 1024
-                for jar in obj.get("jars", []):
-                    name = jar["file"]
-                    if name not in names:
-                        continue
-                    blob = read_file(z, name, budget)
-                    budget -= len(blob)
-                    with zipfile.ZipFile(io.BytesIO(blob)) as nested:
-                        if "fabric.mod.json" in nested.namelist():
-                            sub = fabric(json.loads(read_file(nested, "fabric.mod.json")))
-                            bundled.update(sub["ids"])
-                result["bundled"] = bundled
-                return result
-            if loader in ("forge", "neoforge", None):
-                for descriptor in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
-                    if descriptor in names:
-                        result = forge(z, descriptor, target["side"], details=details)
-                        if "META-INF/jarjar/metadata.json" in names:
-                            bundle = json.loads(read_file(z, "META-INF/jarjar/metadata.json"))
-                            bundled, budget = {}, 64 * 1024 * 1024
-                            for jar in bundle.get("jars", []):
-                                blob = read_file(z, jar["path"], budget)
-                                budget -= len(blob)
-                                with zipfile.ZipFile(io.BytesIO(blob)) as nested:
-                                    for path in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
-                                        if path in nested.namelist():
-                                            bundled.update(forge(nested, path, target["side"])["ids"])
-                                            break
-                            result["bundled"] = bundled
-                        return result
-            if "quilt.mod.json" in names and target["loader"] == "quilt":
-                mod = json.loads(read_file(z, "quilt.mod.json"))["quilt_loader"]
-                return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only"}
-            if details and loader:
-                found = sorted(names & {"fabric.mod.json", "quilt.mod.json", "META-INF/mods.toml",
-                                        "META-INF/neoforge.mods.toml"})
-                if found:
-                    return {"ids": {}, "rules": [], "format": "other-loader", "descriptors": found}
-            return {"ids": {}, "rules": [], "format": "unknown"}
-    except (
-        zipfile.BadZipFile,
-        RuntimeError,
-        RecursionError,
-        ValueError,
-        TypeError,
-        KeyError,
-        AttributeError,
-        UnicodeError,
-        IndexError,
-        NotImplementedError,
-        EOFError,
-    ) as e:
-        raise Problem(**metadata_issue(e)) from None
+            result = scan(z)
+            if issues:
+                result["issues"] = issues
+            return result
+    except READ_ERRORS as exc:
+        raise Problem(**metadata_issue(exc)) from None

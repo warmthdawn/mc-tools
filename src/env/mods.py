@@ -49,7 +49,7 @@ def scan(root, target):
             desc = declarations.read(path, target, details=True)
             require(before == modfile.stamp(path), "file_changed")
             issues.extend({**issue, "file": key} for issue in desc.get("issues", []))
-            if desc["format"] in ("unknown", "quilt-id-only", "other-loader") or not desc["ids"]:
+            if desc["format"] in ("unknown", "quilt-id-only", "other-loader") or not (desc["ids"] or desc.get("bundled")):
                 issues.append({"file": key, "code": "limited_metadata", "format": desc["format"],
                                **({"found": desc["descriptors"]} if "descriptors" in desc else {})})
         except (Problem, OSError) as exc:
@@ -81,6 +81,8 @@ def listing(files, args):
             row["side"] = d["side"]
         if args.details or not ids:
             row["format"] = d["format"]
+            if d.get("bundlePaths"):
+                row["bundlePaths"] = d["bundlePaths"]
             if d.get("names"):
                 row["names"] = d["names"]
         for name in ("bundled", "aliases"):
@@ -108,7 +110,8 @@ def providers(files, *, top_level=False):
             if top_level:
                 continue
             for key, version in desc.get("bundled", {}).items():
-                nested[key].append({"file": file, "version": version, "bundled": True})
+                nested[key].append({"file": file, "version": version, "bundled": True,
+                                    "via": desc["bundlePaths"][key]})
     return {**nested, **ids}
 
 
@@ -119,6 +122,8 @@ def dependencies(files, target, args, result):
     if loader:
         key = {"fabric": "fabricloader", "quilt": "quilt_loader"}.get(loader, loader)
         index[key] = [{"version": target["loaderVersion"]}]
+    incomplete = any(i["code"] == "incomplete_bundle" for d in files.values() if d["active"]
+                     for i in d.get("issues", []))
     edges = defaultdict(list)
     for file, d in files.items():
         if not d["active"]:
@@ -128,7 +133,9 @@ def dependencies(files, target, args, result):
             kind = rule.get("kind", "incompatible" if rule.get("breaks") else "required")
             entries = index.get(key, [])
             states = [declarations.matches(r["version"], spec) for r in entries]
-            if not entries:
+            if not entries and incomplete:
+                status = "unknown"
+            elif not entries:
                 status = "missing" if kind == "required" else "absent"
             elif rule.get("rangeKind") == "unrecognized" or None in states or len(set(states)) != 1:
                 status = "unknown"
@@ -137,6 +144,8 @@ def dependencies(files, target, args, result):
             else:
                 status = "ok" if states[0] else "mismatch"
             row = {"from": src, "to": key, "kind": kind, "range": spec, "status": status}
+            if incomplete and not entries:
+                row["reason"] = "incomplete_bundle"
             if "rawRange" in rule:
                 row.update(rawRange=rule["rawRange"], rangeKind=rule["rangeKind"])
             if entries:
@@ -144,6 +153,8 @@ def dependencies(files, target, args, result):
             if args.details or args.why or args.issues:
                 row["file"] = file
             edges[key if args.why else src].append(row)
+            if args.why and len(entries) == 1 and entries[0].get("aliasOf") not in (None, key):
+                edges[entries[0]["aliasOf"]].append(row)
     if args.issues:
         for key, rows in sorted(index.items()):
             if len(rows) > 1 and not rows[0].get("bundled"):

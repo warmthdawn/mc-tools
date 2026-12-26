@@ -9,7 +9,7 @@ import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"src"))
-from common import Problem, network
+from common import Problem, declarations, network
 import mcenv
 
 
@@ -55,6 +55,7 @@ class Mods(unittest.TestCase):
         alias = self.cli("mods", "--deps", "alias")
         self.assertEqual(alias["resolved"]["aliasOf"], "a")
         self.assertEqual(alias["rows"][0]["to"], "lib")
+        self.assertEqual(self.cli("mods", "--why", "a")["rows"][0]["to"], "alias")
         dest = self.root/"empty"
         dest.mkdir()
         delta = self.cli("mods", "--diff", dest, "--id", "alias")
@@ -83,6 +84,49 @@ class Mods(unittest.TestCase):
         report = self.cli("mods", "-C", neo, "--issues", "--loader", "neoforge", "--mc", "1.21")
         self.assertEqual(report["rows"][0]["rawRange"], ">=1.20 <=1.21")
         self.assertEqual(report["dependencyCheck"]["status"], "unverified")
+
+    def test_declared_containers_and_loader_specific_metadata(self):
+        def archive(entries):
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, "w") as jar:
+                for name, data in entries.items():
+                    jar.writestr(name, data)
+            return stream.getvalue()
+
+        def wrap(blob):
+            return archive({declarations.JARJAR: '{"jars":[{"path":"lib.jar"}]}', "lib.jar": blob})
+
+        root = self.root / "forge"
+        folder = root / "mods"
+        folder.mkdir(parents=True)
+        both = {declarations.FORGE: '[[mods]]\nmodId="demo"\nversion="1"\n'
+                '[[dependencies.demo]]\nmodId="lib"\nversionRange="[1.2-forge,)"',
+                declarations.NEOFORGE: '[[mods]]\nmodId="new"\nversion="2"'}
+        (folder / "multi.jar").write_bytes(archive(both))
+        child = archive({declarations.FORGE: '[[mods]]\nmodId="lib"\nversion="1.2-forge"'})
+        outer = folder / "container.jar"
+        outer.write_bytes(wrap(wrap(child)))
+        args = ("mods", "-C", root, "--loader", "forge")
+        row = self.cli(*args, "--deps", "demo")["rows"][0]
+        self.assertEqual(row["status"], "ok")
+        self.assertEqual(row["found"][0]["via"], "lib.jar!/lib.jar")
+        self.assertEqual(self.cli(*args, "--id", "lib")["total"], 1)
+        neo = self.cli("mods", "-C", root, "--loader", "neoforge", "--id", "new")
+        self.assertEqual(neo["total"], 1)
+        for data in (wrap(wrap(wrap(wrap(child)))), wrap(b"bad")):
+            outer.write_bytes(data)
+            check = self.cli(*args, "--issues")
+            self.assertEqual(check["dependencyCheck"]["status"], "unverified")
+            self.assertEqual(check["rows"][0]["reason"], "incomplete_bundle")
+            self.assertEqual(check["rows"][0]["status"], "unknown")
+
+    def test_qualified_versions(self):
+        self.assertTrue(declarations.matches("15.3.3-forge", "[15.3.3-forge,)"))
+        self.assertFalse(declarations.matches("1.0.0-SNAPSHOT", "(1.0.0-SNAPSHOT,)"))
+        self.assertIsNone(declarations.matches("1.0.0-dev", "(1.0.0-alpha,)"))
+        self.assertTrue(declarations.matches("1.20.1-2.10", "[1.20.1-2.9,)"))
+        self.assertTrue(declarations.matches("47.4.20", "[46,47.1.3],[47.1.43,)"))
+        self.assertFalse(declarations.matches("47.1.5", "[46,47.1.3],[47.1.43,)"))
 
     def test_graph(self):
         self.jar("a.jar", "a", depends={"b": "*", "absent": "*"}, recommends={"c": "*"})
