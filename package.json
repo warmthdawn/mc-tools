@@ -10,7 +10,8 @@
     "mcget": "bin/mcget",
     "mcenv": "bin/mcenv",
     "mcrg": "bin/mcrg",
-    "mcjava": "bin/mcjava"
+    "mcjava": "bin/mcjava",
+    "mcdecomp": "bin/mcdecomp"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs"

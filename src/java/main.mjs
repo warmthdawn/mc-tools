@@ -32,7 +32,7 @@ export function jarsIn(paths,pack) {
     const full=resolve(pack,path), stat=lstatSync(full)
     if(stat.isDirectory()){
       for(const entry of readdirSync(full,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))) {
-        if(entry.isFile() && /.jar$/i.test(entry.name))jars.add(join(full,entry.name))
+        if(entry.isFile() && /\.jar$/i.test(entry.name))jars.add(join(full,entry.name))
       }
     }else if(stat.isFile())jars.add(full)
     else fail('invalid_archive','请选择普通 JAR 或目录 '+full)

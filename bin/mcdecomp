@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+import { cli } from '../src/common/cli.mjs'
+import { main } from '../src/java/decompile.mjs'
+await cli('mcdecomp', main)
