@@ -47,16 +47,27 @@ def candidates(root):
                 yield path.relative_to(root).as_posix(), path
 
 
+def prefix_digest(stream, size):
+    """Only discard old bytes when the entire prefix is unchanged."""
+    digest = hashlib.sha256()
+    while size:
+        chunk = stream.read(min(size, 1024 * 1024))
+        if not chunk:
+            return None
+        digest.update(chunk)
+        size -= len(chunk)
+    return digest.hexdigest()
+
+
 def snapshot(root):
-    """Use file identity and a boundary sample to distinguish append from restart/truncate."""
     before = {}
     for name, path in candidates(root):
         try:
-            stat = path.stat()
             with path.open("rb") as f:
-                f.seek(max(0, stat.st_size - 4096))
-                before[name] = [stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size,
-                                hashlib.sha256(f.read(4096)).hexdigest()]
+                stat = os.fstat(f.fileno())
+                digest = prefix_digest(f, stat.st_size)
+                if digest:
+                    before[name] = [stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size, digest]
         except OSError:
             continue
     return before
@@ -68,14 +79,14 @@ def changed(root, before):
         offset = 0
         if old:
             dev, ino, modified, size, digest = old
-            st = path.stat()
-            if (dev, ino) == (st.st_dev, st.st_ino) and size <= st.st_size:
-                if (modified, size) == (st.st_mtime_ns, st.st_size):
-                    continue
-                with path.open("rb") as f:
-                    f.seek(max(0, size - 4096))
-                    if hashlib.sha256(f.read(min(size, 4096))).hexdigest() == digest:
-                        offset = size
+            with path.open("rb") as f:
+                st = os.fstat(f.fileno())
+                if (dev, ino) == (st.st_dev, st.st_ino) and size <= st.st_size:
+                    if prefix_digest(f, size) == digest:
+                        if (modified, size) == (st.st_mtime_ns, st.st_size):
+                            continue
+                        if size < st.st_size:
+                            offset = size
         yield name, path, offset
 
 

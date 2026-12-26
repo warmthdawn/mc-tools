@@ -171,6 +171,27 @@ sys.exit(4)"""
         with self.assertRaisesRegex(Problem,"unknown_diagnostic_source"):
             self.cli("diagnose",*args,"--source","../state.json")
 
+    def test_rewritten_log_with_same_boundary_keeps_the_first_failure(self):
+        log = self.game/"logs/kubejs/server.log"
+        log.parent.mkdir(parents=True)
+        repeated = "  at demo.sameFrame(Demo.java:555)\n"*148
+        log.write_text("[main/ERROR] old abc\n"+repeated)
+        new = "[main/ERROR] new xyz\n"+repeated+"[main/INFO] closing\n"
+        script = "from pathlib import Path\nPath('logs/kubejs/server.log').write_text("+repr(new)+")\nraise SystemExit(1)"
+        state = supervisor.spawn(self.game,[sys.executable,"-c",script],{})
+        supervisor.wait(supervisor.directory(self.game),state["runId"],5)
+        log.write_text("later run")
+        for detail in ([],["--full"]):
+            result = self.cli("diagnose","-C",self.game,"--run-id",state["runId"],
+                              "--source","logs/kubejs/server.log",*detail)["diagnostic"]
+            self.assertTrue(result["complete"])
+            row, = result["sources"]
+            self.assertEqual(row["startByte"],0)
+            self.assertTrue(row["blocks"][0]["text"].startswith("[main/ERROR] new xyz"))
+            self.assertNotIn("old abc",str(result))
+            if detail:
+                self.assertEqual(row["blocks"][0]["text"],new)
+
     def test_diagnostic_evidence(self):
         (self.game/"logs").mkdir()
         log = self.game/"logs/latest.log"
