@@ -1,0 +1,24 @@
+import {mcbench,mcdev,mcjava,mcnbt,mcenv} from 'mc-tools'
+import type {Host} from 'mc-tools'
+
+async function declarations(host:Host){
+  const mark=await host.watch.mark()
+  await host.watch.read({after:mark,kind:'block.use'})
+  await host.ctl.withPaused(async ({step})=>step(2))
+  await host.play.stack({hand:'main',nbt:true})
+  await host.query.client.item({id:'minecraft:stone'})
+  await host.query.kubejs.members({of:'ServerEvents.recipes',id:'remove'})
+  // @ts-expect-error A lookup has no hand selector.
+  await host.query.client.item({hand:'main'})
+  // @ts-expect-error World locations are read by Play.
+  await host.query.server.at({pos:[0,0,0]})
+  // @ts-expect-error The instance owner must supply a run ID.
+  await mcenv.client.stop({directory:'here'})
+  // @ts-expect-error A candidate cannot be supplied without a logical path.
+  await mcdev.check({content:'...'})
+  const item=mcnbt.parse('{a: 1L}').root
+  mcnbt.encode(item)
+  mcjava.callers('A#field',{paths:['mod.jar']})
+  return mcbench.connect()
+}
+void declarations

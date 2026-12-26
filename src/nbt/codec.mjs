@@ -100,23 +100,32 @@ export function encode(root,name=''){
     put(Buffer.from([type]))
     put(encodeString(text))
   }
-  function write(node){
+  let count=0
+  function write(node,depth=0){
+    if(depth>256||++count>2_000_000)bad('NBT 过深或条目过多')
     const {type,value,element}=node
+    if(!Number.isInteger(type)||type<1||type>12)bad('无效的标签类型')
     if(type>=1&&type<=6){
-      if(node.raw)return put(node.raw)
+      if(type===4&&(typeof value!=='bigint'||BigInt.asIntN(64,value)!==value))bad('Long 数值无效')
+      if(type!==4&&(typeof value!=='number'||(type<=3&&!Number.isInteger(value))))bad('数值类型无效')
+      if(Buffer.isBuffer(node.raw)&&node.raw.length===sizes[type]&&Object.is(node.raw['read'+primitives[type]](0),value))
+        return put(node.raw)
       const b=Buffer.allocUnsafe(sizes[type])
       b['write'+primitives[type]](value)
       put(b)
     }else if(type===8) put(encodeString(value))
     else if(type===10){
-      for(const [key,entry] of value){head(entry.type,key);write(entry)}
+      for(const [key,entry] of value){head(entry.type,key);write(entry,depth+1)}
       put(Buffer.from([0]))
     }else{
+      const expected=type===9?element:elements[type]
+      if(!Array.isArray(value)||!Number.isInteger(expected)||!types[expected]||(!expected&&value.length)||
+         value.some(child=>child.type!==expected))bad('列表或数组元素类型不匹配')
       if(type===9)put(Buffer.from([element]))
       const n=Buffer.allocUnsafe(4)
       n.writeInt32BE(value.length)
       put(n)
-      for(const entry of value)write(entry)
+      for(const entry of value)write(entry,depth+1)
     }
   }
   head(root.type,name)

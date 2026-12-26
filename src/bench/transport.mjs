@@ -64,19 +64,20 @@ export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs
       job.reject(fault(code,hints[code]??code,{op:job.op,...response.error}))
     }else job.resolve(response.result)
   })
-  function request(op,args){
+  function request(op,args,deadline){
     if(closed)throw fault('session_closed','连接已关闭',{sent:false})
     const frame=JSON.stringify({id:id+1,op,args})+'\n'
     if(Buffer.byteLength(frame)>4*1024*1024)throw fault('request_too_large','请求超过 4 MiB',{sent:false})
     id++
     return new Promise((resolve,reject)=>{
-      pending={id,op,resolve,reject,timer:setTimeout(()=>close('response_timeout'),Number(timeoutMs))}
+      pending={id,op,resolve,reject,timer:setTimeout(()=>close('response_timeout'),deadline)}
       socket.write(frame)
     })
   }
-  function call(op,args={}){
+  function call(op,args={},options={}){
+    const deadline=integer(options.timeoutMs??timeoutMs,'timeoutMs',1,300000)
     const payload=structuredClone(args)
-    const result=tail.then(()=>request(op,payload))
+    const result=tail.then(()=>request(op,payload,deadline))
     tail=result.catch(()=>{})
     return result
   }

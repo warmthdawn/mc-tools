@@ -8,6 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {spawn} from 'node:child_process'
 import {root,minecraftHome,dependency,jdk} from '../src/java/runtime.mjs'
 import {compileJava} from '../scripts/host.mjs'
+import {mcbench} from 'mc-tools'
 import {openTransport} from '../src/bench/transport.mjs'
 
 test('private Host accepts independent clients and queues operations without replaying input',async t=>{
@@ -39,4 +40,11 @@ test('private Host accepts independent clients and queues operations without rep
   const events=b.call('events.read',{after:cursor,stream,wait:4000})
   await a.call('publish',{x:3})
   assert.equal((await events).rows[0].data.x,3)
+  const host=await mcbench.connect({session:dir})
+  t.after(()=>host.close())
+  const mark=await host.watch.mark()
+  const waiting=host.watch.read({after:mark,wait:3000})
+  await host.query.session()
+  await a.call('publish',{x:4})
+  assert.equal((await waiting).rows[0].data.x,4)
 })
