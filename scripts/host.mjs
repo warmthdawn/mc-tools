@@ -58,13 +58,13 @@ function compileInputs(pack,selected){
     const matches=inventory.rows.filter(row=>Object.hasOwn(row.ids,id))
     if(matches.length!==1)fail('mod_jar_required','需要唯一的 '+id+' 模组声明，请用 mcenv mods --id '+id+' 核对',
       {files:matches.map(r=>r.file)})
-    files.set(id,join(pack,matches[0].file))
+    files.set(id,{path:join(pack,matches[0].file),version:matches[0].ids[id]})
   }
   return files
 }
 function buildExtension(mod,files,classes,cp,temp){
-  const {requires:dependencies,side,compileBundled=[]}=extensions[mod]
-  const inputs=[...new Set(Object.keys(dependencies).map(id=>files.get(id)))]
+  const {requires:dependencies,side,compileBundled=[],optionalClient}=extensions[mod]
+  const inputs=[...new Set(Object.keys(dependencies).map(id=>files.get(id).path))]
   const deps=[classes,...cp,...inputs]
   if(compileBundled.length){
     let budget=128*MiB
@@ -77,14 +77,34 @@ function buildExtension(mod,files,classes,cp,temp){
     }
   }
   const dir=join(temp,mod)
-  compileJava(sources(join(host,'extensions',mod)),deps,dir)
+  const src=join(host,'extensions',mod)
+  const optional=optionalClient&&join(src,optionalClient)
+  compileJava(sources(src).filter(f=>f!==optional),deps,dir)
+  if(optional){
+    // Never publish half-compiled client classes with the independent reader.
+    const client=join(temp,mod+'-client')
+    try{
+      compileJava([optional],[dir,...deps],client)
+      cpSync(client,dir,{recursive:true})
+    }catch(error){
+      if(error.code!=='process_failed'||error.detail?.exitCode!==1)throw error
+      console.error(mod+' 跳过可选客户端功能 '+optionalClient+'，保留独立读取器。\n'+error.message)
+    }
+  }
   const meta=join(dir,'META-INF/mods.toml')
   mkdirSync(dirname(meta))
   const id='mcbench_'+mod
   const toml=['modLoader="javafml"','loaderVersion="[47,48)"','license="All Rights Reserved"',
     '[[mods]]','modId="'+id+'"','version="0.1.0"','displayName="MC Bench '+mod+'"','displayTest="IGNORE_ALL_VERSION"']
   const requires=[['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],...Object.entries(dependencies)]
-  for(const [key,v] of requires){
+  for(const [key,range] of requires){
+    let v=range
+    if(range==='installed'){
+      const version=files.get(key).version
+      if(typeof version!=='string'||!/^[a-zA-Z0-9._+-]{1,128}$/.test(version))
+        fail('mod_version_required','需要可写入扩展依赖范围的目标模组版本',{id:key,version})
+      v='['+version+']'
+    }
     toml.push('[[dependencies.'+id+']]','modId="'+key+'"','mandatory=true','versionRange="'+v+'"',
       'ordering="AFTER"','side="'+side+'"')
   }

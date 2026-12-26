@@ -83,6 +83,11 @@ def run():
             create = origin/"mods/create-1.20.1-6.0.8.jar"
             if create.is_symlink() or not create.is_file():
                 raise RuntimeError("Expected a trusted Create 6.0.8 JAR")
+            with zipfile.ZipFile(ROOT/"build/mcbench-create.jar") as extension:
+                for part in ("CreateAdapter", "CreateHud"):
+                    extension.getinfo("dev/mcbenchcreate/"+part+".class")
+                if b'versionRange="[6.0.8]"' not in extension.read("META-INF/mods.toml"):
+                    raise AssertionError("Build the Create extension for the selected test instance")
             dest = game/"mods"/create.name
             shutil.copyfile(create,dest)
             with zipfile.ZipFile(dest) as archive:

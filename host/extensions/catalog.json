@@ -29,7 +29,8 @@
   },
   "create": {
     "side": "BOTH",
-    "requires": {"create": "[6.0.8]"},
+    "requires": {"create": "installed"},
+    "optionalClient": "CreateHud.java",
     "compileBundled": ["Ponder-", "Registrate-", "flywheel-"]
   }
 }
