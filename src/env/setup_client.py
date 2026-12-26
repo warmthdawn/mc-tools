@@ -10,9 +10,8 @@ import shutil
 import tempfile
 
 from common import Problem, canonical, file_hash, instance, lock, require
-from env import client, setup_server
+from env import client, mods, setup_server
 from common import declarations
-from get import workspace
 
 PROJECT = Path(__file__).resolve().parents[2]
 BUILD = PROJECT / "build"
@@ -128,26 +127,20 @@ def initialize(root, opts):
     return {"directory":str(root), "copied":sorted(set(opts.copy)), **profile}
 
 
-def check_extensions(root, target, paths):
-    if len(paths) == 1:
-        return []
-    if target["side"] == "server":
-        client_only = [p.name for p, _ in paths if p.stem != "mcbench" and
-                       EXTENSIONS[p.stem.removeprefix("mcbench-")]["side"] == "CLIENT"]
-        require(not client_only, "client_extension_on_server", files=client_only)
-    # Reuse the same declaration and range handling as mcget. Only validate edges
-    # involving the selected Host modules. Unrelated pack issues do not block them.
-    current = workspace.Workspace(root, target)
-    rows = []
-    for source, dest in paths:
-        desc = declarations.read(source, target)
-        require(source.stem.replace("-", "_") in desc["ids"], "invalid_host_build", file=source.name)
-        rows.append({"desc": desc, "path": "mods/"+dest.name, "sha512": file_hash(source)})
-    notices = current.verify(rows, final=True)
-    missing = sorted({r["requires"] for r in notices if r["code"]=="unresolved_mod_id"})
-    require(not missing, "extension_dependencies_missing", missing=missing,
-            hint="Install enabled matching mods in this copy before installing extensions.")
-    return notices
+def host_files(root, target):
+    files, issues = mods.scan(root, target)
+    keys = {"mcbench", *("mcbench_"+k for k in EXTENSIONS)}
+    found = {k: [] for k in keys}
+    for name, desc in files.items():
+        if desc["active"]:
+            for key in keys.intersection(desc["ids"]):
+                found[key].append(root/name)
+    return files, found, issues
+
+
+def unique_host(found):
+    for key, paths in found.items():
+        require(len(paths) < 2, "duplicate_mod_id", id=key, files=[p.name for p in paths])
 
 
 def host(root, opts):
@@ -155,22 +148,49 @@ def host(root, opts):
     require(all(name in EXTENSIONS and re.fullmatch(r"[a-z][a-z0-9_]*",name) for name in opts.extension),
             "unknown_extension")
     names = ["mcbench"] + ["mcbench-"+key for key in dict.fromkeys(opts.extension)]
-    paths = [(BUILD/(name+".jar"), root/"mods"/(name+".jar")) for name in names]
-    existing = sorted(p.name for p in (root/"mods").glob("mcbench*.jar"))
+    sources = [BUILD/(name+".jar") for name in names]
     if not opts.install:
-        return {"directory":str(root), "installed":existing, "extensions":sorted(EXTENSIONS), "built":[str(p) for p,_ in paths if p.is_file()]}
-    target = instance.inspect(root, partial=True)
-    require(target["mc"] == "1.20.1" and target["loader"] == "forge",
-            "host_requires_forge_1_20_1", target=target)
+        _, found, issues = host_files(root, instance.inspect(root, partial=True))
+        return {"directory":str(root), "installed":sorted({p.name for paths in found.values() for p in paths}),
+                "extensions":sorted(EXTENSIONS), "built":[str(p) for p in sources if p.is_file()], "issues":issues}
     with lock(root):
-        for source, dest in paths:
+        target = instance.inspect(root, partial=True)
+        require(target["mc"] == "1.20.1" and target["loader"] == "forge",
+                "host_requires_forge_1_20_1", target=target)
+        if target["side"] == "server":
+            client_only = [f"mcbench-{k}.jar" for k in opts.extension if EXTENSIONS[k]["side"] == "CLIENT"]
+            require(not client_only, "client_extension_on_server", files=client_only)
+        files, found, _ = host_files(root, target)
+        unique_host(found)
+        active = {k:v for k,v in files.items() if v["active"]}
+        paths, touched = [], set()
+        for source in sources:
             require(source.is_file(), "host_build_required", file=str(source))
+            key = source.stem.replace("-", "_")
+            desc = declarations.read(source, target)
+            require(key in desc["ids"], "invalid_host_build", file=source.name)
+            installed = found[key]
+            dest = installed[0] if installed else root/"mods"/source.name
             require(not dest.is_symlink() and (not dest.exists() or
                     (dest.is_file() and file_hash(dest) == file_hash(source))),
-                    "host_file_conflict", file=str(dest))
-        require(not [x for x in existing if re.match(r"^mcbench(?:-[a-z_][a-z0-9_]*)?-\d", x)],
-                "check_existing_host", installed=existing)
-        notices = check_extensions(root, target, paths)
+                    "host_file_conflict", file=str(dest), id=key)
+            disabled = [k for k,v in files.items() if v["disabled"] and key in v["ids"]]
+            require(installed or not disabled, "disabled_by_instance", id=key, files=disabled)
+            path = "mods/"+dest.name
+            touched.add(path)
+            active[path] = {**desc, "active": True}
+            paths.append((source,dest))
+        missing, notices = [], []
+        for status, _, info in declarations.affected_issues(active, target, touched):
+            if status == "missing":
+                missing.append(info["requires"])
+            elif status == "unknown":
+                notices.append({"code":"unverified_range", **info})
+            else:
+                raise Problem("version_constraint" if status == "mismatch" else "declared_incompatible", **info)
+        require(not missing, "extension_dependencies_missing", missing=sorted(set(missing)),
+                hint="Install enabled matching mods in this copy before installing extensions.")
+        require(not notices, "extension_dependencies_unverified", notices=notices)
         (root/"mods").mkdir(exist_ok=True)
         added = []
         with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -202,7 +222,10 @@ def configure(root, opts):
     if not opts.bench:
         return None
     require(os.name=="posix", "unix_socket_required")
-    require((root/"mods/mcbench.jar").is_file(), "host_not_installed", hint="mcenv host --install")
+    require(not (root/"mods").is_symlink(), "invalid_instance")
+    _, found, _ = host_files(root, instance.inspect(root, partial=True))
+    unique_host(found)
+    require(found["mcbench"], "host_not_installed", hint="mcenv host --install")
     require(not any(v.startswith("-Dmcbench.dir=") for v in opts.jvm), "duplicate_host_directory")
     # The Host atomically creates this private directory. Keep UNIX socket paths short on macOS.
     path = "/tmp/mcb-" + secrets.token_hex(16)

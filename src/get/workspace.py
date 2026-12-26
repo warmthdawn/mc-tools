@@ -119,60 +119,39 @@ class Workspace:
             active[path] = {**desc, "active": True}
             if desc["format"] in ("unknown", "quilt-id-only"):
                 notices.append({"code": "limited_metadata", "file": path})
-        index = declarations.dependency_index(active, self.target)
         loader = self.target["loader"]
         loader_key = {"fabric": "fabricloader", "quilt": "quilt_loader"}.get(loader, loader)
         value = self.target["loaderVersion"]
-        for key, entries in index.items():
-            direct = [r.get("file", "target") for r in entries if not r.get("bundled")]
-            if len(direct) > 1 and touched.intersection(direct):
-                raise Problem("duplicate_mod_id", id=key, files=direct)
-        for path, desc in active.items():
-            for rule in desc["rules"]:
-                key = rule["id"]
-                entries = index.get(key, [])
-                if path not in touched and not any(r.get("file") in touched for r in entries):
-                    continue
-                status = declarations.dependency_status(rule, entries)
-                if status in ("ok", "absent"):
-                    continue
-                info = {"file": path, "requires": key, "range": rule["spec"]}
-                if "rawRange" in rule:
-                    info.update(rawRange=rule["rawRange"], rangeKind=rule["rangeKind"])
-                if status == "missing":
-                    if final:
-                        notices.append({"code": "unresolved_mod_id", **info})
-                    continue
-                info.update(found=[r["version"] for r in entries],
-                            providedBy=[r.get("file", "target") for r in entries])
-                if status == "unknown":
-                    if final:
-                        notices.append({"code": "unverified_range", **info})
-                    continue
-                # A locked publication and the game's own declared range disagree.
-                # The loader can apply an additional compatibility matrix. Do not
-                # rewrite a pinned pack or infer a runtime failure from this alone.
-                if (
-                    key == "minecraft"
-                    and not rule["breaks"]
-                    and any(
-                        fact["source"] == "--from" and self.target["mc"] in fact["minecraft"]
-                        for fact in self.target["evidence"]
+        for status, rule, info in declarations.affected_issues(active, self.target, touched):
+            if status in ("missing", "unknown"):
+                if final:
+                    code = "unresolved_mod_id" if status == "missing" else "unverified_range"
+                    notices.append({"code": code, **info})
+                continue
+            # A locked publication and the game's own declared range disagree.
+            # The loader can apply an additional compatibility matrix. Do not
+            # rewrite a pinned pack or infer a runtime failure from this alone.
+            if (
+                rule["id"] == "minecraft"
+                and not rule["breaks"]
+                and any(
+                    fact["source"] == "--from" and self.target["mc"] in fact["minecraft"]
+                    for fact in self.target["evidence"]
+                )
+            ):
+                if final:
+                    notices.append(
+                        {
+                            "code": "manifest_range_disagreement",
+                            **info,
+                            "loader": loader,
+                            "loaderVersion": value,
+                        }
                     )
-                ):
-                    if final:
-                        notices.append(
-                            {
-                                "code": "manifest_range_disagreement",
-                                **info,
-                                "loader": loader,
-                                "loaderVersion": value,
-                            }
-                        )
-                    continue
-                if rule["breaks"]:
-                    raise Problem("declared_incompatible", **info)
-                raise Problem("version_constraint", **info)
+                continue
+            if rule["breaks"]:
+                raise Problem("declared_incompatible", **info)
+            raise Problem("version_constraint", **info)
         unknown = [n for n in notices if n.get("requires") == loader_key and n.get("found") == [None]]
         if unknown:
             notices = [n for n in notices if n not in unknown]

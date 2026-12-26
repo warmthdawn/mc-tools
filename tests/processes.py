@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"src"))
 import mcenv
 from common import Problem
-from env import diagnostics, jvm, setup_server, supervisor
+from env import diagnostics, jvm, setup_client, setup_server, supervisor
 
 
 class Processes(unittest.TestCase):
@@ -73,6 +73,33 @@ class Processes(unittest.TestCase):
             with self.assertRaisesRegex(Problem,"host_file_conflict"):
                 self.cli(*args)
             self.assertEqual((mods/"mcbench.jar").read_bytes(),b"changed")
+
+    def test_host_install_and_launch_find_renamed_id(self):
+        from argparse import Namespace
+        build = self.game.parent/"build"
+        build.mkdir()
+        mods = self.game/"mods"
+        mods.mkdir()
+        (self.game/".mcenv.json").write_text('{"minecraftVersion":"1.20.1","dependencies":{"forge":"47.4.20"}}')
+        with zipfile.ZipFile(build/"mcbench.jar","w") as z:
+            z.writestr("META-INF/mods.toml", '[[mods]]\nmodId="mcbench"\nversion="0.1.0"')
+        renamed = mods/"renamed.jar"
+        renamed.write_bytes((build/"mcbench.jar").read_bytes())
+        args = ["host","-C",self.game]
+        with patch("env.setup_client.BUILD",build):
+            self.assertEqual(self.cli(*args)["installed"], ["renamed.jar"])
+            self.assertEqual(self.cli(*args,"--install")["added"], [])
+            self.assertFalse((mods/"mcbench.jar").exists())
+            if os.name == "posix":
+                self.assertTrue(setup_client.configure(self.game,Namespace(bench=True,jvm=[])))
+            with zipfile.ZipFile(renamed, "a") as z:
+                z.writestr("extra", "different build")
+            with self.assertRaisesRegex(Problem, "host_file_conflict"):
+                self.cli(*args,"--install")
+            (mods/"other.jar").write_bytes(renamed.read_bytes())
+            with self.assertRaisesRegex(Problem, "duplicate_mod_id"):
+                self.cli(*args,"--install")
+            self.assertFalse((mods/"mcbench.jar").exists())
 
     def test_supervisor(self):
         program = """import sys

@@ -386,3 +386,28 @@ def dependency_status(rule, entries, *, incomplete=False):
     if kind in ("incompatible", "conflicts"):
         return "conflict" if True in states else "ok"
     return "ok" if True in states else "mismatch"
+
+
+def affected_issues(active_files, target, touched):
+    """Check both directions, leaving unrelated pre-existing issues out of an install."""
+    index = dependency_index(active_files, target)
+    for key, entries in index.items():
+        direct = [r.get("file", "target") for r in entries if not r.get("bundled")]
+        if len(direct) > 1 and touched.intersection(direct):
+            raise Problem("duplicate_mod_id", id=key, files=direct)
+    for path, desc in active_files.items():
+        for rule in desc["rules"]:
+            key = rule["id"]
+            entries = index.get(key, [])
+            if path not in touched and not any(r.get("file") in touched for r in entries):
+                continue
+            status = dependency_status(rule, entries)
+            if status in ("ok", "absent"):
+                continue
+            info = {"file": path, "requires": key, "range": rule["spec"]}
+            if "rawRange" in rule:
+                info.update(rawRange=rule["rawRange"], rangeKind=rule["rangeKind"])
+            if entries:
+                info.update(found=[r["version"] for r in entries],
+                            providedBy=[r.get("file", "target") for r in entries])
+            yield status, rule, info
