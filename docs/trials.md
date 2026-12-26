@@ -47,6 +47,23 @@ mcrg -t recipe --nested --json --stats --ref minecraft:iron_ingot --ref minecraf
 
 原版的 `--input minecraft:netherite_ingot --recipe-type minecraft:smithing_transform` 从漏查改为命中 9 份声明。GregTech Leisure 的 `toolbelt:belt_via_sewing` 在 `/recipes/0/recipe/materials/2/ingredient/item` 写有铁锭，`--ref` 保留位置和 unknown。后三个优化包样本的 mods 归档均没有配方文档。以上对照限于六个 ID 的显式引用，未校验所有角色判断、脚本计算结果或实际机器行为。
 
+## 运行时检索
+
+以下检查在隔离环境中完成，未读取玩家存档。先用 `node scripts/test-host.mjs --data-only` 复现配方管理器和动态注册表的结果。完整命令行和 SDK 分页测试用 `node scripts/test-host.mjs`。
+
+| 检查 | 观察 |
+| --- | --- |
+| 仅在内存中创建配方 | 同一 ID 从铁锭产物替换为钻石后立即读到新值，移除后没有命中，全程没有配方文件 |
+| 原版 1.20.1 加一条临时配方 | 橡木木板反查在 1,175 份配方中命中 49 份。无法读取原料的配方从 38 降到 13，待查列表保留 ID 和实现类 |
+| 锻造槽位 | 下界合金锭作为添加物命中 9 份升级和 16 份纹饰配方。纹饰使用注册表提供的预览装备，不能据此推断实际加工结果 |
+| Forge 隔离加载 | 流体筛选查到 250 mB 液态巧克力压成 1 根巧克力棒。砂砾粉碎中燧石 10% 改到 25% 的候选通过检查，回读仍为 10%。本地改成 90% 时示例拒绝生成候选 |
+
+```sh
+mcquery server recipe --input minecraft:oak_planks --limit 128
+mcquery server recipe --input minecraft:oak_planks --unresolved opaque_ingredients
+mcquery server recipe --input minecraft:netherite_ingot --type minecraft:smithing --limit 128
+```
+
 ## 运行时范围
 
 另用临时的原版 1.20.1 注册表和配方管理器检查资源选择、重载、标签失配和 CLI / SDK 连接。Forge 47.4.20 在隔离的数据生成环境中加载所选扩展，检查 MixinMerged 标记、KubeJS 编译、CraftTweaker 解析、查看器注册和 Create 的副产物。具体复现命令见 [Host 集成测试](host.md#集成测试)。没有启动上述五个完整游戏实例，没有真人或图形界面的试用结论。

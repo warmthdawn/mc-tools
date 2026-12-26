@@ -9,9 +9,9 @@
 | `await mcenv.inspect({directory})` | 与命令行同形的实例声明 |
 | `await mcenv.mods({why:'create', tree:true})` | 本地直接与间接依赖方 |
 | `await mcenv.session({directory,runId})` | 受管进程的私有会话目录 |
-| `await mcrg.search({pack,ref:['minecraft:iron_ingot','minecraft:gold_ingot'],type:'recipe',nested:true})` | 逐位置返回 path、location、record.ref、part 和角色线索，保留 unknown |
-| `await mcrg.search({pack,input:'minecraft:iron_ingot',ids:true})` | 直接声明的 ID。先检查 complete、scanComplete、unresolved 与 examples |
-| `await mcrg.search({pack,id,type:'recipe',field:['result','results/*']})` | rows、complete、errors、limited、issues 和统计 |
+| `await host.query.server.recipe({output:'minecraft:stick',details:true})` | 当前途径、各原料槽的候选、产物与覆盖范围 |
+| `await host.query.server.recipe({input:'minecraft:oak_planks'})` | 当前用途、首个命中槽、展示产物和未判定原因 |
+| `await mcrg.search({pack,ref:['minecraft:iron_ingot','minecraft:gold_ingot'],type:'loot',nested:true})` | 文件中显式写出的引用与位置 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |
 | `mcdecomp.read(path,{method:symbol})` | 带来源的 files 数组和 code |
@@ -48,18 +48,18 @@ try {
 
 ## 可直接运行的示例
 
-- [recipe.ts](../examples/recipe.ts) 用 `ref:'*'` 从已知配方提取全部显式 ID，按来源列出位置、用途线索和已识别的数量或概率。有 MCBENCH_DIR 时对照服务端配方。
+- [recipe.ts](../examples/recipe.ts) 直接向 Host 查已加载的配方。第一个参数为配方 ID，可选第二个参数为待核实的原料。未连接 Host 时明确报错，不扫描本地目录。
 - [replace-recipe.ts](../examples/replace-recipe.ts) 从一份明确的原始配方生成 KubeJS 替换候选，只调整燧石概率。
 - [inspect.mjs](../examples/inspect.mjs) 对比当前手持和默认样本，查同一 ID 的标签。
 - [kubejs.ts](../examples/kubejs.ts) 定位配方构造器、事件方法，检查内存中的候选脚本，不改实例。
 
 ```sh
-node examples/recipe.ts create:crushing/gravel
+node examples/recipe.ts minecraft:netherite_sword_smithing minecraft:diamond_sword
 node examples/inspect.mjs
 node examples/kubejs.ts create:mixing
 ```
 
 ### 从真实配方生成替换候选
 
-`node examples/replace-recipe.ts 0.25` 读取 Create 的碎石配方，确认文件来源和燧石产物都唯一，仅替换它的 chance，保留配方 ID、原料、时间和其他产物。输出里的 code 就是准备给 KubeJS 的脚本文本。临时 JSON 仅用于调用配方反序列化检查。两份候选都留在内存，不会同时安装两种改写。没有 Host 时预览仍会输出，检查未完成会退出 3。详见 [replace-recipe.ts](../examples/replace-recipe.ts)。
+`node examples/replace-recipe.ts 0.25` 有 Host 时先读当前砂砾粉碎配方，再定位唯一声明并核对原料、产物、数量、概率和加工时间。两者不同则停止。确认燧石产物唯一后，仅替换它的 chance，保留配方 ID、原料、时间和其他产物。输出里的 code 就是准备给 KubeJS 的脚本文本。临时 JSON 仅用于调用配方反序列化检查。两份候选都留在内存，不会同时安装两种改写。没有 Host 时只能预览原始文件的变更，结果标记为 file，检查未完成会退出 3。详见 [replace-recipe.ts](../examples/replace-recipe.ts)。
 

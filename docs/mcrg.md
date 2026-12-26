@@ -1,12 +1,14 @@
 # mcrg
 
+定位脚本、配置、资源、标签、翻译和归档内的声明。查「现在有哪些配方能产出或消耗这个物品」时，先用 [mcquery server recipe](mcquery.md#服务端配方)。拿到 ID 后再回到这里追查出处和编辑点。
+
 ```sh
 export MC_PACK="/path/to/game"
 mcrg -F -C2 -t script 'ae2:quartz_fiber'
-mcrg --id minecraft:bread --field result --field 'results/*' --json
-mcrg --id create:crushing/gravel --field 'results/*/chance' --json --stats
-mcrg --ref minecraft:iron_ingot -t recipe --nested --json --stats
-mcrg --input minecraft:gravel --output minecraft:flint --recipe-type create:crushing
+mcrg -t config -i -C2 'blacklist|whitelist'
+mcrg --ref minecraft:iron_ingot -t loot --nested --json --stats
+mcrg -t lang -g '**/zh_cn.json' --field '**' '铜锭'
+mcrg -t model --field 'textures/*' 'block/iron'
 mcrg --id '#forge:ingots/copper'
 mcrg --files -t lang -g '**/zh_cn.json'
 mcrg --cat 'mods/demo.jar!/assets/demo/lang/zh_cn.json'
@@ -19,29 +21,22 @@ mcrg -t class -F 'bottomless/allow' mods
 
 文本结果可用管道继续筛选，`--json` 每行一条命中，`--stats` 向 stderr 写统计。退出码 0 命中，1 在指定范围内没有命中，2 参数无效、读取不完整或配方引用的用途待查。命中上限和读取问题分别保留为 limited 和 errors。单个文件最多读取 32 MiB，一次扫描总计 1 GiB。
 
-## 从引用找用途
+## 定位显式引用
 
 ```sh
-mcrg --ref minecraft:iron_ingot -t recipe --nested --stats
-mcrg --ref minecraft:iron_ingot -t recipe --nested -e ' unknown$' --json
-mcrg --ref forge:ingots/iron --ref '#forge:ingots/iron' -t recipe --ids
-mcrg --input minecraft:netherite_ingot --recipe-type minecraft:smithing_transform --stats
-mcrg --id minecraft:netherite_axe_smithing -t recipe --ref '*' --json
+mcrg --ref minecraft:iron_ingot -t loot --stats
+mcrg --ref minecraft:iron_ingot --ref minecraft:gold_ingot -t tag --ids
+mcrg --id minecraft:chests/simple_dungeon -t loot --ref '*' --json
 ```
 
-- **先找位置。** `--ref` 遍历选定的 JSON、JSONL、NDJSON 和 mcmeta，精确比较解码后的键名和字符串值。可重复传多个 ID，命中任一个即返回。只知道文件 ID 时，结合 `--id` 和 `--ref '*'` 列出文档里的所有完整 ID。无需预先知道模组、字段名或嵌套层级。默认不限制目录结构，可用 `-t recipe` 限定配方。每处返回 path、location 和 record。record.part 区分 key 与 value，record.ref 保留原值。JSON Pointer 的 / 和 ~ 分别转为 ~1 和 ~0。
-- **再看用途。** 位于配方路径时附加配方 id 和 role。input、output 表示直接槽位线索，type 表示顶层序列化器，unknown 表示用途待查。改变角色规则不会改变 `--ref` 的命中集合。示例第二行只取未知位置。限定序列化器可用 `--recipe-type`。只需要文件 ID 时用 `--ids`，这会把范围缩小到能从路径取得资源 ID 的文件。
-- **筛选直接声明。** `--input`、`--output` 和 `--recipe-type` 同时给出时要求同一文档满足全部条件。输出只含相应槽位的声明，保留原字段、位置、数量和概率。仅凭出现位置不能确定用途的引用不计入槽位、ID 或分组。统计中的 unresolved 是含待查引用的文档数，examples 至多列出三个样本。要看所有引用，改用 `--ref`。同一份文档可以既有直接槽位又有其他用途待查的引用。
-- **解释空结果。** scanComplete 只反映是否读完指定范围。待查引用会使槽位筛选 complete 为 false 并返回 2，哪怕 errors 为 0。重复键、无效 JSON、非 UTF-8 或超出读取上限会报告错误。默认略过嵌套包，统计中的 nested 记录跳过数。加 `--nested` 最多进入四层归档，超过会报读取不完整。
-
-范围只含写出的完整 ID。标签在 `--ref` 中按原文匹配，例如 `{"tag":"forge:ingots/iron"}` 用不含 # 的 ID。筛选原料标签用 `--input '#forge:ingots/iron'`。字符串中的片段和脚本正文用 `mcrg -F`。省略命名空间、间接标签成员、拼接或动态生成的 ID 均不能据静态零结果排除。用 [mcquery](mcquery.md) 查已加载的注册表和配方，再按任务核对实际行为。
+`--ref` 遍历选定的 JSON、JSONL、NDJSON 和 mcmeta，精确比较解码后的键名和字符串值。可重复传多个 ID，命中任一个即返回。只知道文件 ID 时，结合 `--id` 和 `--ref '*'` 列出文档里的所有完整 ID。无需预先知道模组、字段名或嵌套层级。默认不限制目录结构，可用 `-t loot` 限定战利品表。每处返回 path、location 和 record。record.part 区分 key 与 value，record.ref 保留原值。JSON Pointer 的 / 和 ~ 分别转为 ~1 和 ~0。
+范围仅含完整 ID。标签按原文匹配，`{"tag":"forge:ingots/iron"}` 用不带 # 的 ID。字符串中的片段和脚本正文用 `mcrg -F`。
 
 ## 降低结果体积
 
 ```sh
-mcrg --input minecraft:iron_ingot --ids
-mcrg --input minecraft:iron_ingot --group-by type --stats
-mcrg --files -t recipe --group-by namespace
+mcrg --ref minecraft:iron_ingot -t tag --ids
+mcrg --files -t loot --group-by namespace
 mcrg --group-by archive -t script -F 'minecraft:iron_ingot'
 mcrg -f terms.txt --iglob '*.JS' -G '*test*' --count-matches --include-zero
 mcrg -U --multiline-dotall -t script 'remove\(.{0,120}?output' -o
@@ -53,3 +48,17 @@ mcrg -d 2 --max-filesize 1M -t script --files-without-match 'event'
 -f 的模式文件相对命令执行目录，一行一个模式。-f - 从标准输入读模式。-G 等同于取反路径规则。-d 分别用于文件系统目录与归档内部目录，--max-filesize 按文档解压后的字节数筛选。-c 计命中行，--count-matches 计非重叠匹配，--include-zero 保留零结果。-b 给出从文件起点计算的字节偏移，--trim 去掉结果行前导空白。
 
 -U 在每份原始文本内跨行，--multiline-dotall 同时允许点号匹配换行。JSON 输出跨行命中带 endLine。批量多行检索使用私有临时目录和生成的数字文件名，每批完成后清理。字段、配方和常量按独立记录查找，不支持跨记录正则。
+
+## 离线核对配方声明
+
+适用于审阅归档、查看原始字段、对照变更前后的文件。结论仅限于声明，无法反映重载、覆盖、脚本计算或标签展开。无论是否找到文件，都需要查询运行时才能确认当前注册情况。
+
+```sh
+mcrg --id minecraft:netherite_axe_smithing -t recipe --ref '*' --json
+mcrg --ref minecraft:iron_ingot -t recipe --nested -e ' unknown$' --json
+mcrg --input minecraft:netherite_ingot --recipe-type minecraft:smithing_transform --stats
+```
+
+- **声明位置。** 位于配方路径时附加配方 id 和 role。input、output 表示直接槽位线索，type 表示顶层序列化器，unknown 表示用途待查。改变角色规则不会改变 `--ref` 的命中集合。示例第二行只取未知位置。限定序列化器可用 `--recipe-type`。只需要文件 ID 时用 `--ids`，这会把范围缩小到能从路径取得资源 ID 的文件。
+- **筛选直接声明。** `--input`、`--output` 和 `--recipe-type` 同时给出时要求同一文档满足全部条件。输出只含相应槽位的声明，保留原字段、位置、数量和概率。仅凭出现位置不能确定用途的引用不计入槽位、ID 或分组。统计中的 unresolved 是含待查引用的文档数，examples 至多列出三个样本。要看所有引用，改用 `--ref`。同一份文档可以既有直接槽位又有其他用途待查的引用。
+- **解释空结果。** scanComplete 只反映是否读完指定范围。待查引用会使槽位筛选 complete 为 false 并返回 2，哪怕 errors 为 0。重复键、无效 JSON、非 UTF-8 或超出读取上限会报告错误。默认略过嵌套包，统计中的 nested 记录跳过数。加 `--nested` 最多进入四层归档，超过会报读取不完整。

@@ -4,15 +4,14 @@ import { parseArgs } from 'node:util'
 import { matcher } from './match.mjs'
 import { projectAll } from './project.mjs'
 import { sources,typeList,rg } from './sources.mjs'
-const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery，Java 符号请用 mcjava。
+const help=`mcrg  查脚本、配置、资源和归档。当前配方用 mcquery server recipe，Java 符号用 mcjava。
 
   mcrg [选项] PATTERN [PATH ...]           路径可为目录、文件、JAR、ZIP、包内路径或 -
   mcrg --files [-g GLOB] [-t TYPE] [PATH ...]
-  mcrg --id create:crushing/gravel [PATH ...]  由 ID 查数据或资源文件，#ID 只查标签
-  mcrg --ref ID [-t recipe] [PATH ...]   精确搜 JSON 键和字符串值，可重复，不限字段或配方格式
-  mcrg --id demo:gear --ref '*' -t recipe   列出这份配方里写出的完整 ID
+  mcrg --id demo:item/gear [PATH ...]  由 ID 查数据或资源文件，#ID 只查标签
+  mcrg --ref ID [PATH ...]   精确搜 JSON 键和字符串值，可重复，不限字段
+  mcrg --id demo:chests/ruin --ref '*' -t loot   列出战利品表中的完整 ID
   mcrg --cat 'mods/example.jar!/data/example/recipes/gear.json'
-  mcrg [--input ID] [--output ID] [--recipe-type ID] [PATH ...]
 
   -f FILE 从文件逐行读模式   -U 跨行   --multiline-dotall 让 . 匹配换行\n  -e REGEX 可重复   -F 字面量   -i 忽略大小写   -S 智能大小写   -s 区分大小写
   -w 整词   -x 整行   -v 反选   -o 只显示匹配   -P PCRE2   -n 行号（默认）
@@ -27,6 +26,7 @@ const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery
   mcrg -C2 -g '*.js' 'ae2:quartz_fiber'
   mcrg --id ae2:item/quartz_fiber -t model --field 'textures/*'
   mcrg -t loot --field '**/condition' random_chance
+  离线核对配方文件可用 --input、--output、--recipe-type，仅匹配直接声明。
 退出码 0 命中，1 未命中，2 参数错误、读取不完整或有用途待查的引用。详见 docs/mcrg.md`
 
 const resourceId = /^#?[a-z0-9_.-]+:[a-z0-9_./-]+$/

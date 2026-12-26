@@ -6,7 +6,7 @@
 | --- | --- |
 | [mcget](docs/mcget.md) | 项目、链接、版本、依赖和内容下载 |
 | [mcenv](docs/mcenv.md) | 实例与本地模组、启动参数、进程和 Host 会话 |
-| [mcrg](docs/mcrg.md) | 本地文件、JAR、ZIP、资源和字节码常量搜索 |
+| [mcrg](docs/mcrg.md) | 定位脚本、配置、资源、声明来源和归档内的引用 |
 | [mcjava](docs/mcjava.md) | 按类、成员和签名定位 Java 定义和引用 |
 | [mcdecomp](docs/mcdecomp.md) | 读取选定的源码、反编译实现或字节码 |
 | [mcnbt](docs/mcnbt.md) | NBT、SNBT 和区域文件 |
@@ -15,6 +15,10 @@
 | [mcwatch](docs/mcwatch.md) | 订阅和回看 Host 捕获的事件 |
 | [mcctl](docs/mcctl.md) | 游戏时间、命令和重载 |
 | [mcdev](docs/mcdev.md) | 使用目标环境检查候选文件 |
+
+## 配方从运行时查起
+
+已连接目标 Host 时，从 `mcquery server recipe` 查当前加载的配方。用 `--output` 找获取途径，用 `--input` 找用途，配合 `--details` 展开原料和产物。脚本动态注册的配方可能没有任何对应文件。需要追踪来源、排查删除或定位编辑点时，再用 `mcrg` 查脚本、配置和资源。没有 Host 时只能报告文件证据。
 
 ## 快速开始
 
@@ -27,12 +31,10 @@ export MC_PACK="$MC_HOME/versions/pack-name"
 export MCTOOLS_CACHE="$PWD/.cache"
 mcenv inspect
 mcenv mods --why create
-mcrg --ref minecraft:iron_ingot -t recipe --nested --stats
-mcrg --id create:crushing/gravel -t recipe --ref '*' --json
-node examples/recipe.ts
+mcrg -F -t script -C2 'minecraft:iron_ingot'
+mcrg --files -t config
+mcrg --ref minecraft:iron_ingot -t loot --nested --stats
 ```
-
-示例接受任意配方 ID，可用 `node examples/recipe.ts ae2:network/blocks/controller` 查看各来源的完整 ID 引用。role 只描述声明位置，unknown 需查看上下文。直接产物未声明的 chance 在脚本输出中显示为 null。参见 [只调整燧石概率的完整候选示例](examples/replace-recipe.ts)。
 
 MC_HOME 指共享的游戏库根目录，MC_PACK 指要读的实例。下载缓存和进程状态目录必须位于实例之外。若 Python 或 Java 不在 PATH 中，用 MCTOOLS_PYTHON 或 JAVA_HOME 显式指定。仓库根目录的 build 和缓存不纳入 Git。
 
@@ -49,13 +51,18 @@ export MCBENCH_DIR="/tmp/.../session"
 mcquery session
 mcquery server item --tag demo:test
 mcquery server tag --registry item --entry minecraft:quartz
-mcquery server recipe --id demo:iron_from_stone --details
+mcquery server recipe --output minecraft:stick --details
+mcquery server recipe --input minecraft:oak_planks --limit 5
+mcquery server recipe --input minecraft:oak_planks --unresolved opaque_ingredients
+node examples/recipe.ts minecraft:netherite_sword_smithing minecraft:diamond_sword
 printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfunction
 ```
 
+检索结果检查 nextOffset、partial 和 unresolved。原料缺少公开列表时，按返回的原因单独列出待查的 ID 和实现类。展示产物不代表实际执行结果。见 [配方查询](docs/mcquery.md#服务端配方) 和 [修改概率的候选示例](examples/replace-recipe.ts)。
+
 上例有意包含一行无效命令，mcdev 将报告第 2 行并退出 1。检查候选时请读 ok 和 status。退出码 3 表示 partial 或 unsupported，即使 errors 为 0 也有检查未完成。临时 Host 不含玩家、模组和脚本引擎。
 
-要直接试用脚本接口，可用 [限时 Forge 测试会话](docs/host.md#限时脚本会话) 加载所选的真实脚本引擎与一条 Create 配方，无需登录。会话只代表明确载入的测试数据。
+要直接试用脚本接口，可用 [限时 Forge 测试会话](docs/host.md#限时脚本会话) 加载所选的真实脚本引擎与少量 Create 配方，无需登录。会话只代表明确载入的测试数据。
 
 真实环境按 [Host 构建和安装](docs/host.md) 单独准备测试副本。选择需要的扩展，使用 mcenv 的 --bench 启动，具体登录和服务端条款见 [mcenv](docs/mcenv.md)。本地会话使用 Unix 套接字。玩家输入面向未对外开放的单人世界，专服提供服务器侧的环境查询与现场诊断。
 
@@ -63,8 +70,8 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 
 仓库内的 [minecraft-modpack Skill](.agents/skills/minecraft-modpack/SKILL.md) 说明如何选择证据、排查缺失与确认修改。命令和 SDK 可以单独使用。
 
-1. 用 mcenv 确认实例与本地依赖，mcget 查发布项目与版本，mcrg 查文件中的定义。Java 行为不明时，先用 mcjava 找符号，选中方法再交给 mcdecomp。
-2. 用 mcquery 查目标实例的真实注册表、脚本阶段、回调方法和构造器重载。将未保存的候选交给 mcdev。缺少引擎时查看 skipped。
+1. 用 mcenv 确认实例与本地依赖，mcget 查发布项目与版本。先用 mcquery 核对 Host 和当前已加载的配方、注册表。
+2. 拿实际 ID 用 mcrg 追查声明和脚本。查 Java 实现用 mcjava 定位后交给 mcdecomp。按需用 mcquery 查脚本阶段、回调和构造器。将候选交给 mcdev，检查 skipped。
 3. 用普通编辑器和 Git 保存改动。在隔离副本中按内容选择 mcctl 重载或 mcenv 重启。先取 mcwatch 游标，再用 mcplay 做玩家操作并读取现场。
 4. 需要重复的流程直接用 [JS / TS SDK](docs/sdk.md) 组合。工具返回来源、诊断和结果，脚本负责判断是否达到魔改目标。
 
