@@ -4,17 +4,58 @@
 
 | 入口 | 职责 |
 | --- | --- |
-| mcget | 项目、链接、版本、依赖和内容下载 |
-| mcenv | 准备实例、启动参数、进程和 Host 会话 |
-| mcrg | 本地文件、JAR、ZIP、资源和字节码常量搜索 |
-| mcjava | 按类、成员和签名定位 Java 定义和引用 |
-| mcdecomp | 读取选定的源码、反编译实现或字节码 |
-| mcnbt | NBT、SNBT 和区域文件 |
-| mcquery | 已加载的注册表、配方、模组、资源与脚本 API |
-| mcplay | 玩家、当前世界、界面、操作和输入 |
-| mcwatch | 订阅和回看 Host 捕获的事件 |
-| mcctl | 游戏时间、命令和重载 |
-| mcdev | 使用目标环境检查候选文件 |
+| [mcget](docs/mcget.md) | 项目、链接、版本、依赖和内容下载 |
+| [mcenv](docs/mcenv.md) | 准备实例、启动参数、进程和 Host 会话 |
+| [mcrg](docs/mcrg.md) | 本地文件、JAR、ZIP、资源和字节码常量搜索 |
+| [mcjava](docs/mcjava.md) | 按类、成员和签名定位 Java 定义和引用 |
+| [mcdecomp](docs/mcdecomp.md) | 读取选定的源码、反编译实现或字节码 |
+| [mcnbt](docs/mcnbt.md) | NBT、SNBT 和区域文件 |
+| [mcquery](docs/mcquery.md) | 已加载的注册表、配方、模组、资源与脚本 API |
+| [mcplay](docs/mcplay.md) | 玩家、当前世界、界面、操作和输入 |
+| [mcwatch](docs/mcwatch.md) | 订阅和回看 Host 捕获的事件 |
+| [mcctl](docs/mcctl.md) | 游戏时间、命令和重载 |
+| [mcdev](docs/mcdev.md) | 使用目标环境检查候选文件 |
+
+## 快速开始
+
+项目使用 Node.js 24.12+，不需要 npm 安装。mcget 和 mcenv 另需 Python 3.11+。mcrg 使用 PATH 中的 rg。Java 导航、反编译和 Host 构建需要 JDK 17 或 21。保留日常的 Git、rg、jq 和编辑工具。下面的命令从当前仓库根目录运行。
+
+```sh
+export PATH="$PWD/bin:$PATH"
+export MC_HOME="/path/to/.minecraft"
+export MC_PACK="$MC_HOME/versions/pack-name"
+export MCTOOLS_CACHE="$PWD/.cache"
+mcget inspect --offline
+mcrg --id create:crushing/gravel --field 'results/*/chance' --json
+node examples/recipe.ts
+```
+
+MC_HOME 指共享的游戏库根目录，MC_PACK 指要读的实例。下载缓存和进程状态目录必须位于实例之外。若 Python 或 Java 不在 PATH 中，用 MCTOOLS_PYTHON 或 JAVA_HOME 显式指定。仓库根目录的 build 和缓存不纳入 Git。
+
+```sh
+node scripts/deps.mjs --mc-home "$MC_HOME"
+node scripts/host.mjs --forge 47.4.20
+node scripts/test-host.mjs --serve 300
+```
+
+deps 优先从本机游戏库与 Gradle 缓存读取固定版本的 ASM、SrgUtils、Gson 和 Vineflower。缺失时可加 --fetch 从 Maven 下载并核对 SHA-256。host 和 test-host 需要本地已有完整 Forge 1.20.1 共享库。--serve 在临时目录启动短时只读测试，用原版注册表和配方管理器加载 demo 数据。它不启动世界。复制输出里的 MCBENCH_DIR 到另一个终端，使用相同的 PATH。
+
+```sh
+export MCBENCH_DIR="/tmp/.../session"
+mcquery session
+mcquery server item --tag demo:test
+mcquery server recipe --id demo:iron_from_stone --details
+printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfunction
+```
+
+真实环境按 [Host 构建和安装](docs/host.md) 单独准备测试副本。选择需要的扩展，使用 mcenv 的 --bench 启动，具体登录和服务端条款见 [mcenv](docs/mcenv.md)。本地会话使用 Unix 套接字。玩家输入面向未对外开放的单人世界，专服提供服务器侧的环境查询与现场诊断。
+
+## 一条魔改路径
+
+1. 用 mcget 确认实例与依赖，mcrg 查文件中的定义。Java 行为不明时，先用 mcjava 找符号，选中方法再交给 mcdecomp。
+2. 用 mcquery 查目标实例的真实注册表、脚本阶段、回调方法和构造器重载。将未保存的候选交给 mcdev。缺少引擎时查看 skipped。
+3. 用普通编辑器和 Git 保存改动。在隔离副本中按内容选择 mcctl 重载或 mcenv 重启。先取 mcwatch 游标，再用 mcplay 做玩家操作并读取现场。
+4. 需要重复的流程直接用 [JS / TS SDK](docs/sdk.md) 组合。工具返回来源、诊断和结果，脚本负责判断是否达到魔改目标。
 
 ## 开发约定
 

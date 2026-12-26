@@ -95,7 +95,9 @@ public final class RuntimeSmoke {
         output.println(details);
         if (args.length==1 && args[0].equals("--data-only")) return;
         Wire.listen(Path.of(args[0]),()->(op,a)->switch (op) {
-            case "session.describe" -> obj("source","headless-vanilla","operations",List.of("runtime.find","server.recipe"));
+            case "session.describe" -> obj("source","headless-vanilla","minecraft","1.20.1",
+                "protocol",VERSION,"mode","test-runtime","operations",List.of("runtime.find","server.recipe",
+                "dev.recipe","dev.tag","dev.pack","dev.function","events.mark","events.read"));
             case "runtime.find" -> {
                 var r=RuntimeSearch.find(access,recipes,a);
                 r.addProperty("source","headless-vanilla");

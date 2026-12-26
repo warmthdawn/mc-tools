@@ -7,12 +7,12 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { minecraftHome,build,root,execute,jdk } from '../src/java/runtime.mjs'
 import { libraries,compileJava } from './host.mjs'
-import { parse } from '../src/common/cli.mjs'
+import { integer,parse } from '../src/common/cli.mjs'
 import { openTransport } from '../src/bench/transport.mjs'
 import { devClient } from '../src/dev/check.mjs'
 import { queryClient } from '../src/bench/query.mjs'
 
-const {values:o}=parse(process.argv.slice(2),['mc-home','forge'],['data-only'])
+const {values:o}=parse(process.argv.slice(2),['mc-home','forge','serve'],['data-only'])
 const deps=libraries(minecraftHome(o),o.forge)
 const tmp=mkdtempDisposableSync(join(process.platform==='darwin'?'/tmp':tmpdir(),'bench-real-'))
 const dir=join(tmp.path,'session')
@@ -48,6 +48,17 @@ try{
       assert.deepEqual(checks.files.map(x=>x.status),['passed','failed','passed'])
       assert.equal(checks.files[1].diagnostics[0].line,2)
       console.log('OK: real 1.20.1 registries, tags, RecipeManager, CLI and SDK')
+      if(o.serve){
+        const seconds=integer(o.serve,'--serve',1,3600)
+        console.log('MCBENCH_DIR='+dir+'  ('+seconds+'s, Ctrl-C to close)')
+        await new Promise(resolve=>{
+          const timer=setTimeout(resolve,seconds*1000)
+          const stop=()=>{clearTimeout(timer);resolve()}
+          process.once('SIGINT',stop)
+          process.once('SIGTERM',stop)
+          child.once('exit',stop)
+        })
+      }
     }finally{transport.close()}
   }
 }finally{
