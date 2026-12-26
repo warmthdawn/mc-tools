@@ -3,7 +3,7 @@
     "side": "BOTH",
     "requires": {"kubejs": "[2001.6.5,2001.7)", "rhino": "[2001.2.2-build.1,2001.3)", "architectury": "[9.1.12,)"},
     "script": {
-      "suffix": ".js", "root": "kubejs", "defaultStage": "server",
+      "suffix": ".js", "checker": true, "root": "kubejs", "defaultStage": "server",
       "stages": ["startup", "server", "client"], "stageDirectory": "_scripts",
       "clientStages": ["client"], "localStages": ["startup"], "compileOnClient": true,
       "topics": ["events", "globals", "scripts", "members", "recipe"], "unstaged": ["recipe"]

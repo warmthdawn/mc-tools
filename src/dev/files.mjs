@@ -1,9 +1,13 @@
 import {lstatSync,readFileSync,readdirSync} from 'node:fs'
 import {basename,join,relative,resolve} from 'node:path'
 import {fail} from '../common/cli.mjs'
+import extensions from '../../host/extensions/catalog.json' with {type:'json'}
+
+export const scripts=Object.fromEntries(Object.entries(extensions).filter(([,v])=>v.script).map(([k,v])=>[k,v.script]))
+export const builtinTypes=['mcfunction','png','resource','data','json','unknown']
 
 const MAX=524288
-const pattern=/\.(?:mcfunction|js|zs|json|mcmeta|png)$/i
+const pattern=/\.(?:mcfunction|json|mcmeta|png)$/i
 function logical(name){
   const normalized=name.replaceAll('\\','/').replace(/^(?:\.\/)+/,'')
   if(!normalized||normalized.length>1024||normalized.startsWith('/')||/^[a-z]:/i.test(normalized)||
@@ -11,11 +15,16 @@ function logical(name){
     fail('invalid_path','需要相对于整合包或数据包的候选路径',{path:name})
   return normalized
 }
-function diskName(abs,base){
+function diskName(abs,base,roots){
   const path=abs.replaceAll('\\','/')
-  return path.match(/(?:^|\/)((?:kubejs|scripts|data|assets)\/.+)$/)?.[1]??(base?relative(base,abs):basename(abs))
+  const parts=path.split('/')
+  const i=parts.findIndex(n=>roots.has(n))
+  return i>=0?parts.slice(i).join('/'):base?relative(base,abs):basename(abs)
 }
-export function candidates({files,paths,path,content,type,stage}={}){
+export function candidates({files,paths,path,content,type,stage,pack}={},engines=scripts){
+  const profiles=Object.entries(engines)
+  const scriptFor=name=>profiles.find(([,v])=>v.suffix&&name.endsWith(v.suffix))?.[0]
+  const roots=new Set(['assets','data',...Object.values(engines).map(v=>v.root).filter(Boolean)])
   const records=[],seen=new Set()
   let total=0
   function add(raw,value){
@@ -32,15 +41,16 @@ export function candidates({files,paths,path,content,type,stage}={}){
       else try{source=new TextDecoder('utf-8',{fatal:true}).decode(value)}
       catch{fail('invalid_utf8','文本需要 UTF-8',{path:name})}
     }
-    const kind=type??(name.endsWith('.js')?'kubejs':name.endsWith('.zs')?'crt':
+    const kind=type??scriptFor(name)??(
       name.endsWith('.mcfunction')?'mcfunction':name.endsWith('.png')?'png':
       name.endsWith('.mcmeta')||/(^|\/)assets\//.test(name)?'resource':/(^|\/)data\//.test(name)?'data':
       name.endsWith('.json')?'json':'unknown')
-    if(!['kubejs','crt','mcfunction','png','resource','data','json','unknown'].includes(kind))
-      fail('bad_type','未知类型 '+kind)
-    const scriptStage=kind==='kubejs'?(stage??name.match(/(?:^|\/)(startup|client|server)_scripts\//)?.[1]??'server'):
-      kind==='crt'?(stage??'crafttweaker'):undefined
-    if(kind==='kubejs'&&!['startup','client','server'].includes(scriptStage))fail('bad_stage','脚本阶段无效')
+    const script=Object.hasOwn(engines,kind)?engines[kind]:undefined
+    if(!script&&!builtinTypes.includes(kind))fail('bad_type','未知类型 '+kind)
+    const directories=name.split('/').slice(0,-1)
+    const inferred=script?.stageDirectory&&script.stages?.find(key=>directories.includes(key+script.stageDirectory))
+    const scriptStage=script?stage??inferred??script.defaultStage:undefined
+    if(script?.stages&&!script.stages.includes(scriptStage))fail('bad_stage','脚本阶段无效')
     const address=name.match(/(?:^|\/)(assets|data)\/([^/]+)\/(.+)$/)
     const asset=address&&{side:address[1]==='data'?'server':'client',ns:address[2],file:address[3],id:address[2]+':'+address[3]}
     records.push({path:name,content:source,type:kind,stage:scriptStage,asset})
@@ -56,9 +66,9 @@ export function candidates({files,paths,path,content,type,stage}={}){
         if(!name.startsWith('.')&&name!=='node_modules')walk(join(abs,name),root??abs)
       }
     }else if(stat.isFile()){
-      if(root&&!pattern.test(abs))return
+      if(root&&!pattern.test(abs)&&!scriptFor(abs))return
       if(stat.size>(abs.endsWith('.png')?8*1024*1024:MAX))fail('candidate_too_large','请缩小单个文件',{path:abs})
-      add(path??diskName(abs,root),readFileSync(abs))
+      add(path??diskName(abs,root,roots),readFileSync(abs))
     }else fail('invalid_file','候选必须是普通文件',{path:abs})
   }
   if([files!==undefined,paths!==undefined,content!==undefined].filter(Boolean).length!==1)
@@ -71,7 +81,7 @@ export function candidates({files,paths,path,content,type,stage}={}){
     add(path,content)
   }else{
     if(!Array.isArray(paths)||path&&paths.length!==1)fail('usage','指定 --path 时只接受一个文件')
-    for(const item of paths)walk(resolve(item))
+    for(const item of paths)walk(resolve(pack??'.',item))
   }
   if(!records.length)fail('empty_candidate','没有可检查的候选文件')
   return records

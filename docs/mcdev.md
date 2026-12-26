@@ -10,7 +10,10 @@ mcdev check assets data pack.mcmeta
 printf '%s\n' 'ServerEvents.recipes(e => { e.remove({id:"demo:old"}) })' |
   mcdev check - --path kubejs/server_scripts/example.js
 mcdev check --offline pack.mcmeta
+mcdev check --pack "$MC_PACK" --details scripts/example.zs
 ```
+
+默认 CLI 汇总每个文件的已通过检查和引用数量，保留错误、提示、跳过项和检查限制。--details 展开引用与内联配方的坐标。SDK 默认保留详细记录，传 details:false 可获得紧凑结果。--pack 改变磁盘候选的读取根目录，默认使用当前工作目录。对 Host 已注册的其他脚本引擎，可用 --type 引擎名 显式选择。扩展声明只能用于选择已注册检查，不会让工具从整合包加载本地检查代码。
 
 提供 MCBENCH_DIR 或 `--session DIR` 连接运行时。无需先落盘即可传入多文件候选。
 

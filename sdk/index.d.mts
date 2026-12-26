@@ -197,7 +197,7 @@ export interface Control {
   withPaused<T>(run:(control:Held)=>T|Promise<T>,options?:{seconds?:number}):Async<T>
 }
 export type Candidate=({path:string,content:string|Uint8Array}|{paths:string[],path?:string}|{files:Record<string,string|Uint8Array>}) & {
-  stage?:string,type?:'kubejs'|'crt'|'mcfunction'|'data'|'resource'|'png'|'json'
+  stage?:string,type?:string,pack?:string,details?:boolean
 }
 type Lookup={source:string,topic:string,args?:Data,id?:string}
 export type Diagnostic=Data & {

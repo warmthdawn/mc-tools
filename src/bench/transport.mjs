@@ -13,7 +13,7 @@ const hints={
   unbalanced_input:'同一输入序列中的 down 与 up 必须配对',
   no_local_world:'客户端还没有进入本地单人世界',
   not_private_singleplayer:'需要未向局域网开放的本地单人世界',
-  script_adapter_unavailable:'缺少脚本适配器，请为当前测试实例构建并安装对应的 kubejs 或 crt 扩展',
+  script_adapter_unavailable:'缺少脚本适配器，请用 mcquery session 检查当前 Host 注册的脚本引擎',
   script_scope_unavailable:'脚本阶段还没有可用的运行时作用域',
   unknown_script_symbol:'请使用当前阶段的已注册名称，可从 events、globals 或 classes 的结果继续查 membersOf',
   viewer_unavailable:'当前客户端没有所选查看器或对应 Host 扩展',

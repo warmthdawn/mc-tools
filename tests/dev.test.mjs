@@ -132,3 +132,28 @@ test('an object-only overload can accept a literal but never runs dynamic values
   assert.equal(result.status,'partial')
   assert.equal(result.files[0].skipped[0].reason,'dynamic_recipe')
 })
+
+test('newly registered script languages work without a built-in checker',async()=>{
+  const seen=[]
+  const job=await checkCandidates({type:'sample',path:'scripts/start.sample',content:'source'},async (op,args)=>{
+    if(op==='session.describe')return {operations:['dev.sample'],scripts:{
+      sample:{suffix:'.sample',defaultStage:'init',topics:['events'],checker:true}
+    }}
+    seen.push([op,args.stage])
+    return {source:'custom.compiler',stage:'compile',diagnostics:[]}
+  })
+  assert.equal(job.status,'passed')
+  assert.deepEqual(seen,[['dev.sample','init']])
+})
+
+test('compact check results retain diagnostics and coverage but omit successful references',async()=>{
+  const check=async details=>checkCandidates({details,path:'x.js',content:'example'},async op=>op==='dev.kubejs'
+    ?{source:'compiler',stage:'compile',limits:['no_execution'],references:Array.from({length:8},(_,i)=>({
+      lookup:{source:'kubejs',topic:'events',args:{id:'some.event'}},arity:1,line:i+1,column:2}))}
+    :{rows:[{extra:'none'}]})
+  const compact=await check(false),full=await check(true)
+  assert.deepEqual(compact.files[0].diagnostics,full.files[0].diagnostics)
+  assert.equal(compact.files[0].checks[0].references,8)
+  assert.deepEqual(compact.files[0].checks[0].limits,['no_execution'])
+  assert.ok(JSON.stringify(compact).length<JSON.stringify(full).length/2)
+})
