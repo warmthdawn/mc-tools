@@ -96,3 +96,39 @@ test('member arities preserve fixed overloads and variable lower bounds',async()
   assert.equal(d.variadicFrom,2)
   assert.equal(d.arity,0)
 })
+
+test('inline custom recipes use the serializer once, preserve the id and omit the literal from results',async()=>{
+  const ref={lookup:{source:'kubejs',topic:'members',args:{id:'custom',of:'ServerEvents.recipes'}},
+    arity:1,line:2,column:8,inlineRecipe:{type:'demo:bad',secret:'do-not-echo'},recipeId:'demo:new'}
+  const ops=[]
+  const result=await checkCandidates({path:'one.js',content:'sample'},async(op,args)=>{
+    ops.push(op)
+    if(op==='dev.kubejs')return {stage:'compile',references:[ref]}
+    if(op==='kubejs.members')return {rows:[{kind:'method',parameters:[{}]}]}
+    assert.equal(args.id,'demo:new')
+    assert.equal(JSON.parse(args.content).type,'demo:bad')
+    return {stage:'decode',diagnostics:[{code:'json_decode',message:'bad type'}]}
+  })
+  assert.deepEqual(ops,['dev.kubejs','kubejs.members','dev.recipe'])
+  assert.equal(result.status,'partial')
+  assert.equal(result.files[0].checks[1].syntheticId,false)
+  assert.equal(result.files[0].diagnostics[0].line,2)
+  assert.ok(!JSON.stringify(result).includes('do-not-echo'))
+})
+test('an object-only overload can accept a literal but never runs dynamic values',async()=>{
+  const lookup={source:'kubejs',topic:'recipe',args:{id:'create:crushing'}}
+  let decoded=0
+  const dev=devClient(async(op,args)=>{
+    if(op==='dev.kubejs')return {stage:'compile',references:[
+      {lookup,arity:1,inlineRecipe:{results:[]}},{lookup,arity:1,dynamicRecipe:true}]}
+    if(op==='kubejs.recipe')return {rows:[{overloads:[{arity:0},{arity:1,kind:'json'}]}]}
+    decoded++
+    assert.equal(op,'dev.recipe')
+    assert.equal(JSON.parse(args.content).type,'create:crushing')
+    return {stage:'decode',diagnostics:[]}
+  })
+  const result=await dev.check({path:'one.js',content:'example'})
+  assert.equal(decoded,1)
+  assert.equal(result.status,'partial')
+  assert.equal(result.files[0].skipped[0].reason,'dynamic_recipe')
+})

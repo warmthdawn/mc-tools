@@ -46,6 +46,13 @@ public final class ScriptSmoke {
         var calls=nested.getAsJsonArray("references");
         if(calls.size()!=3||!calls.get(2).toString().contains("ServerEvents.recipes/custom")||
            !calls.get(2).toString().contains("idd"))throw new AssertionError(nested);
+        var literal=kube.check("r.js","ServerEvents.recipes(e=>{ e.custom({type:'a:b', values:[-2, true, null, {x: 0.1}]}).id('a:id'); e.custom({type:compute()}) })","server");
+        var refs=literal.getAsJsonArray("references");
+        var custom=refs.get(1).getAsJsonObject();
+        if(!custom.has("inlineRecipe")||!str(custom,"recipeId").equals("a:id")||
+            custom.getAsJsonObject("inlineRecipe").getAsJsonArray("values").size()!=4||
+            !refs.get(3).getAsJsonObject().has("dynamicRecipe"))throw new AssertionError(literal);
+        System.out.println("Literal recipe extracted, dynamic recipe left untouched");
         var many=kube.check("sample.js","ServerEvents.recipes(e => { "+"e.remove({});".repeat(66)+"})","server");
         if(!many.has("referencesTruncated")||many.getAsJsonArray("references").size()!=64)throw new AssertionError(many);
         check(kube.check("one.js","throw Error('never run')","server"),true);

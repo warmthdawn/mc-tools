@@ -101,7 +101,7 @@ type ScriptOptions=Filter & {stage?:Stage}
 type ZenOptions=Filter & {stage?:string}
 type ScriptEntry=Data & Id & {membersOf?:string}
 type Signature=ScriptEntry & {kind:string,parameters?:{name:string|null,type:string,varargs:boolean}[],returns?:string,java?:string,owner?:string}
-type Schema=ScriptEntry & {call:string,overloads?:{arity:number,parameters:string[]}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
+type Schema=ScriptEntry & {call:string,mode?:'json'|'schema',overloads?:{arity:number,parameters:string[],kind?:'json'}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
 type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[]}
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>

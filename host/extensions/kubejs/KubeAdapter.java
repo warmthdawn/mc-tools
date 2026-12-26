@@ -176,11 +176,15 @@ public final class KubeAdapter implements Scripts.Adapter {
                 if(page.exact()&&page.matches(id)){
                     var schema=type.schema;
                     var overloads=new ArrayList<JsonObject>();
+                    row.addProperty("mode",schema instanceof JsonRecipeSchema?"json":"schema");
                     var constructors=schema.constructors();
                     for(int arity:constructors.keySet().intStream().sorted().toArray()){
                         var names=Arrays.stream(constructors.get(arity).keys()).map(k->k.name).toList();
                         overloads.add(data("arity",arity,"parameters",names));
                     }
+                    // RecipeTypeFunction accepts a single Map or JsonObject when no unary constructor exists.
+                    if(!constructors.containsKey(1))
+                        overloads.add(data("arity",1,"parameters",List.of("json"),"kind","json"));
                     row.addProperty("returns",schema.recipeType.getName());
                     row.add("fields",data("v",Arrays.stream(schema.keys).map(KubeAdapter::key).toList()).get("v"));
                     row.add("overloads",data("v",overloads).get("v"));

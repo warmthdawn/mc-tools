@@ -64,6 +64,14 @@ public final class BenchData extends ForgeClientLaunchHandler {
             var json=Class.forName("com.google.gson.JsonObject",true,loader);
             var call=scripts.getDeclaredMethod("dispatch",String.class,json);
             call.setAccessible(true);
+            if(Boolean.getBoolean("mcbench.test.create")){
+                var filter=json.getConstructor().newInstance();
+                json.getMethod("addProperty",String.class,String.class).invoke(filter,"id","create:crushing");
+                String schema=call.invoke(null,"kubejs.recipe",filter).toString();
+                if(!schema.contains("\"mode\":\"json\"")||!schema.contains("\"kind\":\"json\""))
+                    throw new AssertionError(schema);
+                System.out.println("MCBENCH default JSON recipe "+schema);
+            }
             for(String[] task:new String[][]{
                     {"kubejs.events","membersOf","id","ServerEvents.recipes"},
                     {"kubejs.members","parameters","of","ServerEvents.recipes","id","remove"},

@@ -24,12 +24,8 @@ const code=[
 ].join('\n')
 const host=process.env.MCBENCH_DIR?await mcbench.connect():undefined
 try{
-  const files={
-    'kubejs/server_scripts/change_gravel.js':code,
-    'data/create/recipes/crushing/gravel.json':JSON.stringify(candidate)
-  }
-  // The JSON file here exercises the serializer. Only the JS would be installed.
-  const result=await (host?.dev??mcdev).check({files})
+  // mcdev also sends the literal in event.custom to the loaded serializer.
+  const result=await (host?.dev??mcdev).check({path:'kubejs/server_scripts/change_gravel.js',content:code})
   console.log(JSON.stringify({id,path,item,before,after:desired,outputs:candidate.results,code,result}))
   if(!result.ok)process.exitCode=result.errors?1:3
 }finally{host?.close()}

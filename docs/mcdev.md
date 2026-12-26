@@ -41,6 +41,8 @@ for (const file of report.files) {
 
 例如 `event.custom({...}).idd("demo:new")` 可定位到 `ServerEvents.recipes/custom` 返回值上的成员。遇到拼写错误时，diagnostics 保留原始 lookup，并在 suggestions 中给出可以直接交回 query 的候选。参数数量不匹配时可读 arity、arities 和 variadicFrom。只分析能直接识别的调用，每个候选最多保留 64 个引用，每批最多 64 种查找。引用提取失败、超限或重载结果未读完时，会在 skipped 中标记。不会依据建议自动修改代码。
 
+在服务端配方回调中，`event.custom({...}).id("demo:new")` 的纯字面量对象会直接交给当前 Host 的配方反序列化器，结果放进同一文件的 checks，context 为 kubejs。通用 JSON 配方函数的单对象写法也可检查。检查不执行候选或后续链式改动。省略字面量 ID 时使用临时 ID，并返回 syntheticId。反序列化不通过会给出调用位置和 warning，整体为 partial。变量、函数调用、访问器、重复键或超出提取范围的对象会标为 dynamic_recipe。每批最多检查 64 条内联配方。
+
 按目录或文件后缀推断类型。用 `--path` 指定相对逻辑路径，用 `--type` 覆盖类型。脚本阶段从目录推断，默认 server 或 crafttweaker。一个批次支持 128 个文件，总计 16 MiB，文本单文件 512 KiB，PNG 8 MiB。目录检查跳过隐藏文件和无关后缀，不跟随符号链接。新增贴图和模型优先在同批 assets 中解析，其他引用查加载中的客户端。数据和脚本的动态加载顺序不会重演。
 
 只有 status 为 passed 时 ok 才为 true。顶层 skipped 汇总跳过的检查数量。files 中逐个给出 checks、diagnostics、skipped 和各项限制。行列从 1 开始，上游未报告的位置可以为空。脚本静态引用不匹配会产生 warning 并使整体成为 partial，动态扩展可能提供额外写法。这时即使 errors 和 skipped 都是零，也要先检查 diagnostics。passed 表示列出的检查已通过，失败返回 1，调用错误返回 2，无法完整执行检查的 partial 或 unsupported 返回 3。缺少 Host 时只做本地可执行的检查。

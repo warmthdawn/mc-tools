@@ -16,6 +16,7 @@ export async function checkCandidates(options,call){
   const overlay=new Map()
   const cached=new Map()
   const symbols=new Map()
+  let inlineDecodes=0
   const query=call&&queryClient(call)
   for(const f of files)if(f.asset){
     const key=f.asset.side+':'+f.asset.id
@@ -33,7 +34,45 @@ export async function checkCandidates(options,call){
       diagnostics.push({path,severity:'error',code,message,...(extra.pointer?location(extra.pointer):{}),...extra})
     }
     const failed=()=>diagnostics.some(d=>d.severity==='error')
+    async function checkRecipe(ref,body,type){
+      const {line,column,lookup}=ref
+      if(!body){
+        skipped.push({check:'dev.recipe',reason:'dynamic_recipe',line,column})
+        return
+      }
+      if(inlineDecodes>=64){
+        skipped.push({check:'dev.recipe',reason:'inline_recipe_limit',line,column})
+        return
+      }
+      inlineDecodes++
+      const explicit=ref.recipeId
+      const id=explicit===undefined?'mcbench:candidate_'+inlineDecodes:
+        explicit.includes(':')?explicit:'minecraft:'+explicit
+      if(id.length>512||!validId(id)||id.includes('..')){
+        report('recipe_id','无法使用指定的配方 ID '+id,{line,column,lookup,stage:'resolve',severity:'warning'})
+        return
+      }
+      // The JSON serializer tests a literal snapshot, before possible later script transformations.
+      const text=JSON.stringify(type?{...body,type}:body)
+      if(Buffer.byteLength(text)>524288){
+        skipped.push({check:'dev.recipe',reason:'inline_recipe_too_large',line,column})
+        return
+      }
+      try{
+        const {diagnostics:issues=[],...meta}=await call('dev.recipe',{path,id,content:text})
+        checks.push({...meta,context:'kubejs',line,column,id,syntheticId:explicit===undefined})
+        for(const issue of issues)report('inline_recipe',issue.message,{
+          line,column,lookup,stage:'resolve',severity:'warning',cause:issue.code,recipeId:id})
+      }catch(e){
+        if(!unavailable.has(e.code))throw e
+        skipped.push({check:'dev.recipe',reason:e.code,line,column})
+      }
+    }
     async function resolveScript(refs){
+      const bodies=new Map()
+      for(const ref of refs){
+        if(ref.inlineRecipe){bodies.set(ref,ref.inlineRecipe);delete ref.inlineRecipe}
+      }
       for(const ref of refs){
         const {lookup,arity,line,column}=ref
         const {source,topic,args}=lookup
@@ -69,11 +108,15 @@ export async function checkCandidates(options,call){
         if(topic==='events'&&rows[0].extra==='required'&&arity<2)
           report('event_selector','此事件还需要一个选择参数',detail)
         if(topic==='recipe'){
+          if(arity===1&&rows[0].overloads?.some(v=>v.kind==='json'))
+            await checkRecipe(ref,bodies.get(ref),args.id)
           const arities=rows[0].overloads?.map(v=>v.arity)??[]
           if(arities.length&&!arities.includes(arity))
             report('recipe_arity','该构造器登记的参数数量为 '+arities.join(', ')+'，实际收到 '+arity,{...detail,arities,arity})
         }
         if(topic==='members'){
+          if(args.of==='ServerEvents.recipes'&&args.id==='custom'&&arity===1)
+            await checkRecipe(ref,bodies.get(ref))
           const methods=rows.filter(m=>m.kind==='method')
           if(methods.length&&!methods.some(m=>m.parameters.length===arity||
               m.parameters.at(-1)?.varargs&&arity>=m.parameters.length-1)){
