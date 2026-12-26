@@ -35,6 +35,8 @@ export async function checkCandidates(options,call){
     const {path,type,stage,asset,content}=f
     const diagnostics=[],checks=[],skipped=[]
     const result={path,type,stage,checks,skipped,diagnostics}
+    if(f.diskPath)result.diskPath=f.diskPath
+    if(asset)result.resourceId=asset.id
     let location=()=>({})
     function report(code,message,extra={}){
       if(diagnostics.length>=64){result.truncated=true;return}

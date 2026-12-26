@@ -224,7 +224,7 @@ export type Diagnostic=Data & {
 type CheckStatus='passed'|'failed'|'partial'|'unsupported'
 export type CheckResult={
   ok:boolean,status:CheckStatus,skipped:number,errors:number,warnings:number
-  files:{path:string,type:string,stage?:string,status:CheckStatus,checks:Data[],skipped:Data[],diagnostics:Diagnostic[],truncated?:boolean}[]
+  files:{path:string,diskPath?:string,resourceId?:string,type:string,stage?:string,status:CheckStatus,checks:Data[],skipped:Data[],diagnostics:Diagnostic[],truncated?:boolean}[]
 }
 export type Dev={check(candidate:Candidate):Async<CheckResult>}
 export const mcdev:Dev

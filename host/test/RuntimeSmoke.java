@@ -224,6 +224,10 @@ public final class RuntimeSmoke {
         output.println("OK: runtime-only recipe add/replace/remove, smithing roles, tags and unresolved ingredients");
         var trial=Candidates.json("dev.recipe",obj("id","demo:iron_from_stone","content",Files.readString(recipe)));
         if(!trial.getAsJsonArray("diagnostics").isEmpty())throw new AssertionError(trial);
+        var singular=Candidates.json("dev.recipe",obj("id","demo:iron_from_stone","content",Files.readString(recipe),
+            "path","data/demo/recipe/iron_from_stone.json"));
+        if(!str(singular.getAsJsonArray("diagnostics").get(0).getAsJsonObject(),"code").equals("recipe_layout"))
+            throw new AssertionError(singular);
         var bad=Candidates.json("dev.recipe",obj("id","demo:bad","content","{\"type\":\"demo:unknown\"}"));
         if(bad.getAsJsonArray("diagnostics").isEmpty())throw new AssertionError(bad);
         var commands=new com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>();

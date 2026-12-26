@@ -50,6 +50,8 @@ final class Candidates {
             switch(op){
                 case "dev.recipe" -> {
                     var id=GameQueries.id(a,"id");
+                    if(a.has("path")&&str(a,"path").endsWith("data/"+id.toString().replace(":","/recipe/")+".json"))
+                        problems.add(problem("recipe_layout","Minecraft 1.20.1 loads data/<namespace>/recipes/.",0,0));
                     if(RecipeManager.m_44045_(id,object)==null)throw new IllegalArgumentException("Recipe not decoded");
                 }
                 case "dev.tag" -> {

@@ -1,4 +1,7 @@
 import {test} from 'node:test'
+import {mkdtempDisposableSync,mkdirSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
 import assert from 'node:assert/strict'
 import {checkCandidates,devClient} from '../src/dev/check.mjs'
 
@@ -156,4 +159,38 @@ test('compact check results retain diagnostics and coverage but omit successful 
   assert.equal(compact.files[0].checks[0].references,8)
   assert.deepEqual(compact.files[0].checks[0].limits,['no_execution'])
   assert.ok(JSON.stringify(compact).length<JSON.stringify(full).length/2)
+})
+
+test('disk candidates use MC_PACK or its override and ignore similarly named ancestors',async t=>{
+  const tmp=mkdtempDisposableSync(join(tmpdir(),'dev-pack-'))
+  const old=process.env.MC_PACK
+  t.after(()=>{if(old===undefined)delete process.env.MC_PACK;else process.env.MC_PACK=old;tmp.remove()})
+  const file='data/test/recipes/iron.json'
+  process.env.MC_PACK=join(tmp.path,'data','lab')
+  const override=join(tmp.path,'assets','target')
+  for(const pack of [process.env.MC_PACK,override]){
+    mkdirSync(join(pack,'data/test/recipes'),{recursive:true})
+    writeFileSync(join(pack,file),'{}')
+  }
+  for(const pack of [undefined,override]){
+    const result=await checkCandidates({pack,paths:[file]})
+    assert.equal(result.status,'failed')
+    assert.equal(result.files[0].diskPath,join(pack??process.env.MC_PACK,file))
+    assert.equal(result.files[0].path,file)
+    assert.equal(result.files[0].diagnostics[0].code,'recipe_type')
+  }
+})
+test('nested data packs and singular recipe folders never pass with only a JSON check',async()=>{
+  for(const folder of ['recipe','recipes']){
+    const path='config/loader/data/lab/data/demo/'+folder+'/data/sample.json'
+    const good={path,content:'{"type":"demo:custom"}'}
+    assert.equal((await checkCandidates({path,content:'{}'})).status,'failed')
+    assert.equal((await checkCandidates(good)).status,'partial')
+    const result=await checkCandidates(good,async(op,a)=>{
+      assert.equal(op,'dev.recipe')
+      assert.equal(a.id,'demo:data/sample')
+      return {stage:'decode',diagnostics:[]}
+    })
+    assert.equal(result.files[0].resourceId,'demo:'+folder+'/data/sample.json')
+  }
 })

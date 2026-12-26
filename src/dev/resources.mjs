@@ -65,9 +65,10 @@ export function describeJson(file,obj,report){
     if(Array.isArray(obj.multipart))obj.multipart.forEach((v,i)=>models(v?.apply,'/multipart/'+i+'/apply'))
     else if(obj.multipart!==undefined)report('bad_multipart','multipart 需要数组')
   }
-  if(leaf.startsWith('recipes/')){
+  const recipe=asset.side==='server'&&leaf.match(/^recipes?\/(.+)\.json$/)
+  if(recipe){
     if(typeof obj.type!=='string')report('recipe_type','缺少配方 type')
-    return {op:'recipe',id:asset.ns+':'+leaf.slice(8,-5),refs}
+    return {op:'recipe',id:asset.ns+':'+recipe[1],refs}
   }
   if(leaf.startsWith('tags/')){
     if(!Array.isArray(obj.values))report('tag_values','标签的 values 必须是数组')

@@ -21,7 +21,7 @@ export async function main(args){
       'mcdev check scripts/example.zs --stage crafttweaker',
       'mcdev check assets data pack.mcmeta',
       '类型  kubejs crt mcfunction resource data json png 或 Host 注册的脚本引擎名',
-      '--pack DIR 以该目录为候选文件根目录   --details 展开通过的检查与引用',
+      '--pack DIR 指定读取根目录，默认 MC_PACK 或当前目录   --details 展开通过的检查与引用',
       '检查只读候选。退出码 0 通过，1 有错误，2 调用失败，3 部分检查或当前不支持。'
     ].join('\n'))
     return
