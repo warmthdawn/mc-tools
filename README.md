@@ -53,6 +53,8 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 
 上例有意包含一行无效命令，mcdev 将报告第 2 行并退出 1。检查候选时请读 ok 和 status。退出码 3 表示 partial 或 unsupported，即使 errors 为 0 也有检查未完成。临时 Host 不含玩家、模组和脚本引擎。
 
+要直接试用脚本接口，可用 [限时 Forge 测试会话](docs/host.md#限时脚本会话) 加载所选的真实脚本引擎与一条 Create 配方，无需登录。会话只代表明确载入的测试数据。
+
 真实环境按 [Host 构建和安装](docs/host.md) 单独准备测试副本。选择需要的扩展，使用 mcenv 的 --bench 启动，具体登录和服务端条款见 [mcenv](docs/mcenv.md)。本地会话使用 Unix 套接字。玩家输入面向未对外开放的单人世界，专服提供服务器侧的环境查询与现场诊断。
 
 ## 一条魔改路径

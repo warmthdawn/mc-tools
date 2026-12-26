@@ -1,5 +1,11 @@
 package dev.mcbenchtest;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
 import cpw.mods.modlauncher.api.ServiceRunner;
 import net.minecraftforge.fml.loading.targets.ForgeClientLaunchHandler;
 
@@ -85,11 +91,15 @@ public final class BenchData extends ForgeClientLaunchHandler {
             if(!java.util.List.of("emi","jei").equals(registered))throw new AssertionError(registered);
             System.out.println("MCBENCH registered client readers "+registered);
         }
-        if(Boolean.getBoolean("mcbench.test.create"))verifyProcessing(loader);
+        Endpoint recipe=Boolean.getBoolean("mcbench.test.create")?verifyProcessing(loader):null;
         System.out.println("MCBENCH-DATA-OK Host and ServerLevel hook are present");
+        int seconds=Integer.getInteger("mcbench.test.seconds",0);
+        if(seconds>0)serve(loader,recipe,seconds);
     }
 
-    private static void verifyProcessing(ClassLoader loader)throws Exception{
+    private interface Endpoint {Object call(Object args)throws Exception;}
+
+    private static Endpoint verifyProcessing(ClassLoader loader)throws Exception{
         var manager=loader.loadClass("net.minecraft.world.item.crafting.RecipeManager");
         var access=loader.loadClass("net.minecraft.core.RegistryAccess");
         var key=loader.loadClass("net.minecraft.resources.ResourceLocation");
@@ -110,5 +120,63 @@ public final class BenchData extends ForgeClientLaunchHandler {
             var report=detail.invoke(null,recipes,lookup,args).toString();
             System.out.println("MCBENCH Create "+report);
         }
+        var baseline=fromJson.invoke(null,id,parse.invoke(null,java.nio.file.Files.readString(Path.of("gravel.json"))));
+        manager.getMethod("m_44024_",Iterable.class).invoke(recipes,java.util.List.of(baseline));
+        return a->detail.invoke(null,recipes,lookup,a);
+    }
+
+    // The test launch service and the production Host occupy different module layers.
+    // Allow only these read-only handlers and marshal every request back to the data thread.
+    private static void serve(ClassLoader loader,Endpoint recipe,int seconds)throws Exception{
+        var actions=new TreeMap<String,Endpoint>();
+        var json=loader.loadClass("com.google.gson.JsonObject");
+        var scripts=loader.loadClass("dev.mcbench.Scripts");
+        var ops=scripts.getDeclaredMethod("operations");
+        var script=scripts.getDeclaredMethod("dispatch",String.class,json);
+        var candidate=loader.loadClass("dev.mcbench.Candidates").getDeclaredMethod("json",String.class,json);
+        var mods=loader.loadClass("dev.mcbench.GameQueries").getDeclaredMethod("mods",json,String.class);
+        var wire=loader.loadClass("dev.mcbench.Wire");
+        var session=loader.loadClass("dev.mcbench.Wire$Session");
+        var listen=wire.getDeclaredMethod("listen",Path.class,Supplier.class);
+        var obj=wire.getDeclaredMethod("obj",Object[].class);
+        var fail=wire.getDeclaredMethod("fail",String.class);
+        for(var method:List.of(ops,script,candidate,mods,listen,obj,fail))method.setAccessible(true);
+        for(Object item:(List<?>)ops.invoke(null)){
+            String op=item.toString();
+            actions.put(op,a->script.invoke(null,op,a));
+        }
+        for(String op:List.of("dev.recipe","dev.tag","dev.pack"))
+            actions.put(op,a->candidate.invoke(null,op,a));
+        if(recipe!=null)actions.put("server.recipe",recipe);
+        actions.put("server.mods",a->mods.invoke(null,a,"forge-test"));
+        actions.put("session.describe",a->obj.invoke(null,(Object)new Object[]{
+            "mode","test-forge-data","protocol",1,"minecraft","1.20.1","operations",actions.keySet()}));
+        var tasks=new ArrayBlockingQueue<FutureTask<Object>>(16);
+        var handler=Proxy.newProxyInstance(loader,new Class<?>[]{session},(proxy,method,args)->{
+            var endpoint=actions.get((String)args[0]);
+            if(endpoint==null)throw (RuntimeException)fail.invoke(null,"unsupported");
+            var task=new FutureTask<Object>(()->endpoint.call(args[1]));
+            if(!tasks.offer(task))throw (RuntimeException)fail.invoke(null,"busy");
+            try{return task.get(12,TimeUnit.SECONDS);}
+            catch(ExecutionException e){
+                if(e.getCause() instanceof InvocationTargetException error)throw error.getCause();
+                throw e.getCause();
+            }catch(TimeoutException e){task.cancel(false);throw (RuntimeException)fail.invoke(null,"thread_timeout");}
+        });
+        var socket=new FutureTask<Void>(()->{
+            listen.invoke(null,Path.of("session").toAbsolutePath(),(Supplier<Object>)()->handler);
+            return null;
+        });
+        var thread=new Thread(socket,"mcbench-data-listener");
+        thread.setDaemon(true);
+        thread.start();
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);
+        try{
+            while(System.nanoTime()<deadline){
+                if(socket.isDone()){socket.get();break;}
+                var task=tasks.poll(100,TimeUnit.MILLISECONDS);
+                if(task!=null)task.run();
+            }
+        }finally{thread.interrupt();thread.join(2000);}
     }
 }

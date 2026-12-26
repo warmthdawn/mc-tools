@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -23,13 +24,16 @@ def run():
     p.add_argument("--scripts", action="store_true", help="load the trusted KubeJS and CraftTweaker mods in isolation")
     p.add_argument("--create", action="store_true", help="load Create and check real processing outputs")
     p.add_argument("--viewers", action="store_true", help="check JEI and EMI adapter registration")
+    p.add_argument("--serve", type=int, metavar="SECONDS", help="serve these test data for up to 3600 seconds")
     args = p.parse_args()
+    if args.serve is not None and not 1 <= args.serve <= 3600:
+        p.error("--serve must be within 1..3600")
     if not args.pack:
         p.error("set MC_PACK or pass --pack")
     source = argparse.Namespace(directory=args.pack,root=None,version=None)
     origin, home, layers = client.profile_chain(source)
     version = layers[-1][0]
-    with tempfile.TemporaryDirectory(prefix="forge-data-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="forge-data-",dir="/tmp" if args.serve and sys.platform=="darwin" else None) as scratch:
         game = Path(scratch).resolve()
         if game == origin or origin in game.parents:
             raise AssertionError("Expected an isolated test directory")
@@ -97,6 +101,8 @@ def run():
         for flag in ["--fml.forgeVersion","--fml.mcVersion","--fml.forgeGroup","--fml.mcpVersion"]:
             forge.extend([flag,argv[argv.index(flag)+1]])
         flags = argv[:klass]
+        if args.serve:
+            flags.append("-Dmcbench.test.seconds="+str(args.serve))
         if args.scripts:
             # CraftTweaker otherwise attempts to fetch a list of patrons at startup.
             flags.extend(["-Dmcbench.test.scripts=true","-Dhttps.proxyHost=127.0.0.1","-Dhttps.proxyPort=1"])
@@ -109,8 +115,30 @@ def run():
                           "-javaagent:"+str(ROOT/"build/mcbench-input.jar")])
         cmd = [java,*flags,"-Djava.awt.headless=true",result["mainClass"],"--launchTarget","mcbenchdata",
                *forge,"--gameDir",str(game),"--mod","mcbench","--all","--output",str(game/"output")]
-        proc = subprocess.run(cmd,cwd=game,env=jvm.clean_env(),capture_output=True,text=True,timeout=120)
-        log = proc.stdout+proc.stderr
+        with tempfile.TemporaryFile(mode="w+b",dir=game) as log_file:
+            with subprocess.Popen(cmd,cwd=game,env=jvm.clean_env(),stdin=subprocess.DEVNULL,
+                                  stdout=log_file,stderr=subprocess.STDOUT) as proc:
+                try:
+                    if args.serve:
+                        start = time.monotonic()
+                        while not (game/"session/ready").is_file() and proc.poll() is None:
+                            if time.monotonic()-start>120:
+                                raise RuntimeError("Timed out waiting for the test Host")
+                            time.sleep(0.1)
+                        if proc.poll() is None:
+                            print(f"MCBENCH_DIR={game/'session'}  ({args.serve}s, Ctrl-C to close)", flush=True)
+                    proc.wait(timeout=120+(args.serve or 0))
+                except KeyboardInterrupt:
+                    return
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+            log_file.seek(0)
+            log = log_file.read().decode(errors="replace")
         if proc.returncode or "ERROR" in log or "MCBENCH-DATA-OK" not in log:
             print(log[-4600:],file=sys.stderr)
             raise SystemExit(1)

@@ -64,7 +64,7 @@ mcquery crt loaders
 mcquery crt brackets
 mcquery crt globals
 mcquery crt classes --text IItemStack
-mcquery crt members --of crafttweaker.api.item.IItemStack --text count
+mcquery crt members --of crafttweaker.api.item.IItemStack --id amount
 ```
 
 CraftTweaker 的 stage 对应 loader，默认 crafttweaker。类与扩展从目标环境的 ZenClassRegistry 读取，成员按 ZenCode 注解展示。

@@ -44,3 +44,26 @@ python3 -EBs scripts/test-forge.py --virtual --scripts --create --viewers
 - --create 将加载阶段限定在 Forge 初始化模组、建立注册表之后，避免触发开发映射专用的 Registrate 数据生成器。使用 Create 6.0.8 自带的砂砾配方，先后放入原始和单项修改的 JSON，核对全部产物及加工时间。
 
 这些检查不复制用户脚本、账号、存档或配置，也不启动游戏世界。界面操作、实际机器产出、完整重载和查看器索引需要在真实测试实例中另行确认。
+
+### 限时脚本会话
+
+构建好 kubejs、crt 和 create 扩展后运行下列命令。测试会话使用本机 Unix 套接字，保留 1 到 3600 秒，Ctrl-C 可以提前结束。处理请求的是 Forge 数据加载线程。命令只在测试期间开放。
+
+```sh
+python3 -EBs scripts/test-forge.py --scripts --create --serve 300
+```
+
+另开终端并设置相同的 MC_PACK、PATH 等变量，将 MCBENCH_DIR 设成上一步打印的目录。
+
+```sh
+export MCBENCH_DIR="/tmp/.../session"
+mcquery session
+mcquery server mods --id kubejs
+mcquery kubejs members --of ServerEvents.recipes --id remvoe
+mcquery kubejs members --of ServerEvents.recipes/custom --id id
+mcquery crt members --of crafttweaker.api.item.IItemStack --id amount
+node examples/replace-recipe.ts 0.25
+mcquery server recipe --id create:crushing/gravel --details
+```
+
+mode 为 test-forge-data。remvoe 用来演示未命中时的拼写建议。--scripts 只包含所选引擎、它们的必要依赖和 Host 脚本扩展。--create 只加载砂砾粉碎这条示例配方，启动会话前恢复 10% 的燧石基准。候选检查可以读到 25% 的新值，最后一次查询仍然是 10%。测试没有读取整合包中其他附属模组或运行用户脚本，不能据此判定完整整合包的最终状态。会话结束时删除临时实例和连接目录。
