@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+import os
+import shutil
+import tempfile
+import time
 from pathlib import Path
 
 from common import Problem, atomic, cache_root, canonical, fingerprint, read_json, require
@@ -17,13 +21,15 @@ HEADER = re.compile(
     r"^(?:\[[^]\n]{1,64}]\s*){0,2}(?:\[[^]\n]{0,128}/(?:INFO|WARN|DEBUG|TRACE|ERROR|FATAL)]"
     r"|\[(?:INFO|WARN|DEBUG|TRACE|ERROR|FATAL)]|(?:INFO|WARN|DEBUG|TRACE|ERROR|FATAL)\b)"
 )
+STAMP = re.compile(r"^\[\d{2}:\d{2}:\d{2}(?:[.,]\d{1,9})?]")
 # Oversize evidence is returned as a private complete file, never a clipped stack.
 INLINE = 2 * 1024 * 1024
 
 
 def clean(text, secrets=()):
     for value in secrets:
-        text = text.replace(value, "<redacted>")
+        if value:
+            text = text.replace(value, "<redacted>")
     return jvm.redact(text)
 
 
@@ -86,6 +92,7 @@ def live(root, box):
 def finish(root, box, state, secrets):
     """Freeze run-specific evidence before another launch can rotate the instance logs."""
     sources, issues = {}, []
+    heartbeat = time.monotonic()
     try:
         for name, path, offset in live(root, box):
             dest = box / (fingerprint(name) + ".txt")
@@ -93,6 +100,9 @@ def finish(root, box, state, secrets):
                 with path.open("rb") as source, dest.open("xb") as out:
                     source.seek(offset)
                     for line in source:
+                        if time.monotonic() - heartbeat >= 2:
+                            os.utime(box.parent / "state.json")
+                            heartbeat = time.monotonic()
                         out.write(clean(line.decode("utf-8", "replace"), secrets).encode())
                 sources[name] = {"path": dest.name, "offset": offset}
             except OSError as exc:
@@ -102,24 +112,82 @@ def finish(root, box, state, secrets):
     atomic(box / "result.json", canonical({"state": state, "sources": sources, "issues": issues}))
 
 
-def blocks(text, full):
-    if not text:
-        return []
-    if full:
-        return [{"line": 1, "text": text}]
-    result, group, start = [], [], 1
-    for number, line in enumerate(text.splitlines(keepends=True), 1):
-        if HEADER.search(line):
-            if group:
-                result.append({"line": start, "text": "".join(group)})
-            group = []
-        if group or ERROR.search(line):
-            if not group:
-                start = number
+def spill(stream):
+    folder = cache_root() / "diagnostics"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stream.seek(0)
+    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    dest = folder / (digest + ".txt")
+    stream.seek(0)
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as out:
+        try:
+            shutil.copyfileobj(stream, out)
+            out.close()
+            os.replace(out.name, dest)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+    return dest
+
+
+def collapse(parts):
+    """Retain every location and literal timestamp. Never normalize message or stack text."""
+    unique = {}
+    for block in parts:
+        text = block["text"]
+        match = STAMP.match(text)
+        stamp = match[0] if match else ""
+        key = (bool(stamp), text[len(stamp):])
+        first = unique.setdefault(key, block)
+        if first is not block:
+            first.setdefault("repeats", []).append([block["line"], stamp])
+    return list(unique.values())
+
+
+def evidence(name, path, skip, offset, budget, *, full, failed, frozen):
+    """Keep just the selected blocks in memory and stream large redacted files."""
+    entire = full or name == "stderr" or name.startswith(("crash-reports/", "hs_err_pid"))
+    fallback = not entire and failed and name == "stdout"
+    row = {"source": name, "startByte": offset, "lines": 0}
+    parts, group, start, used = [], None, 1, 0
+    with path.open("rb") as f, tempfile.SpooledTemporaryFile(max_size=INLINE) as copy:
+        f.seek(skip)
+        for number, raw in enumerate(f, 1):
+            row["lines"] = number
+            line = raw.decode("utf-8", "replace")
+            if not frozen:
+                line = clean(line)
+                copy.write(line.encode("utf-8"))
+            if used > budget:
+                continue
+            if group is not None and not entire and HEADER.search(line):
+                parts.append({"line": start, "text": "".join(group)})
+                group = None
+            if group is None:
+                if not entire and not ERROR.search(line):
+                    continue
+                group, start = [], number
+                used += 20
+            used += len(line)
             group.append(line)
-    if group:
-        result.append({"line": start, "text": "".join(group)})
-    return result
+        if group is not None:
+            parts.append({"line": start, "text": "".join(group)})
+        size = f.tell() - skip if frozen else copy.tell()
+        if fallback and not parts and size:
+            used = size
+            if size <= budget:
+                original = f if frozen else copy
+                original.seek(skip if frozen else 0)
+                parts = [{"line": 1, "text": original.read().decode("utf-8", "replace")}]
+        if parts and used <= budget:
+            if len(parts) > 1:
+                parts = collapse(parts)
+            used = len(canonical(parts))
+        if used > budget:
+            row.update(file=str(path if frozen else spill(copy)), bytes=size, inline=False)
+            row["firstLine"] = parts[0]["line"] if parts else 1
+            return row, budget
+        row["blocks"] = parts
+        return row, budget - used
 
 
 def report(root, box=None, *, full=False, select=None, failed=False):
@@ -152,29 +220,9 @@ def report(root, box=None, *, full=False, select=None, failed=False):
         if select and name != select:
             continue
         try:
-            with path.open("rb") as f:
-                f.seek(skip)
-                text = f.read().decode("utf-8", "replace")
-            if not frozen:
-                text = clean(text)
+            row, budget = evidence(name, path, skip, offset, budget, full=full, failed=failed, frozen=frozen)
+            rows.append(row)
         except OSError as exc:
             issues.append({"source": name, "code": "read_failed", "errno": exc.errno})
-            continue
-        entire = full or name == "stderr" or name.startswith(("crash-reports/", "hs_err_pid"))
-        parts = blocks(text, entire)
-        if failed and name == "stdout" and not parts and text:
-            parts = blocks(text, True)
-        row = {"source": name, "startByte": offset, "lines": len(text.splitlines()),
-               "blocks": parts}
-        size = len(canonical(parts))
-        if size > budget:
-            raw = text.encode("utf-8")
-            dest = cache_root() / "diagnostics" / (hashlib.sha256(raw).hexdigest() + ".txt")
-            atomic(dest, raw)
-            del row["blocks"]
-            row.update(file=str(dest), bytes=len(raw), inline=False)
-        else:
-            budget -= size
-        rows.append(row)
     return {"scope": "run" if box else "local-files", "mode": "full" if full else "errors",
             "sources": rows, "issues": issues, "complete": not issues and bool(rows)}

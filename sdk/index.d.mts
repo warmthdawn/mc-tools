@@ -25,8 +25,8 @@ type Launch = Directory & {java?:string, memory?:string, minMemory?:string, jvm?
 type Client = Launch & {root?:string, version?:string, resolution?:string, join?:string, joinLocal?:string, serverRunId?:string, world?:string, virtual?:boolean}
 type Server = Launch & {jar?:string, argsFile?:string, port?:number, world?:string, safeMode?:boolean}
 type RunDiagnostic = {scope:'run'|'local-files',mode:'errors'|'full',complete:boolean,issues:Data[],
-  sources:Array<{source:string,startByte:number,lines:number,blocks?:{line:number,text:string}[],
-    file?:string,bytes?:number,inline?:false}>}
+  sources:Array<{source:string,startByte:number,lines:number,blocks?:{line:number,text:string,repeats?:[line:number,stamp:string][]}[],
+    file?:string,bytes?:number,inline?:false,firstLine?:number}>}
 type Run = Data & {diagnostic?:RunDiagnostic,runId:string, session:string|null, status:string, directory:string, hostReady:boolean}
 export interface ClientAuth {auth:{name:string,uuid:string,accessToken:string,clientId?:string,xuid?:string}}
 interface Lifecycle<T,Credentials={}> {

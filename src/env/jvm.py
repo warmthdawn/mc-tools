@@ -11,7 +11,7 @@ from pathlib import Path
 from common import Problem, require
 
 PRIVATE = re.compile(
-    r"token|password|passwd|secret|api[-_.]?key|session(?:id)?|clientid|xuid|uuid|username|auth(?:lib)?[._-]",
+    r"token|password|passwd|secret|api[-_.]?key|session(?:[-_.]?id)?|client[-_.]?id|xuid|uuid|username|auth(?:lib)?[._-]",
     re.I,
 )
 JAVA_ENV = ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH")
@@ -65,7 +65,7 @@ def clean_env():
 
 _SECRET_VALUE = re.compile(
     r"(?i)((?:--|-D)?(?:[\w-]{1,64}[.-])?(?:access[-_]?token|refresh[-_]?token|password|passwd|secret|"
-    r"api[-_.]?key|sessionid|clientid|xuid|uuid|username|token)\b[\"']?(?:[ \t]*[:=,][ \t]*|[ \t]+))"
+    r"api[-_.]?key|session[-_.]?id|client[-_.]?id|xuid|uuid|username|token)\b[\"']?(?:[ \t]*[:=,][ \t]*|[ \t]+))"
     r"(?:\"(?:\\.|[^\\\"\r\n])*\"|'(?:\\.|[^\\'\r\n])*'|[^\s,;\]}]+)"
 )
 
@@ -74,6 +74,7 @@ def redact(value):
     """Filter account flags, bearer values, signed URLs and JVM properties before output."""
     if PRIVATE.search(value):
         value = _SECRET_VALUE.sub(r"\1<redacted>", value)
+    value = re.sub(r"(?i)(https?://)[^/\s@]+:[^/\s@]+@", r"\1<redacted>@", value)
     value = re.sub(r"(?i)(Bearer[ \t]+)\S+", r"\1<redacted>", value)
     value = re.sub(r"(https?://[^\s?]+)\?\S+", r"\1?<redacted>", value)
     return re.sub(r"\beyJ[\w-]+\.[\w-]+\.[\w-]+\b", "<redacted>", value)

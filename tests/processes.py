@@ -158,6 +158,37 @@ sys.exit(4)"""
         self.assertEqual(len(err.exception.detail["diagnostic"]["console"]),90018)
         self.assertNotIn("secret material",jvm.redact('{"accessToken":"secret material"}'))
 
+    def test_large_evidence_does_not_lose_the_tail(self):
+        (self.game/"logs").mkdir()
+        log = self.game/"logs/latest.log"
+        log.write_text("[main/INFO] normal\n"*5000 + "[main/ERROR] fail\n" +
+                       "at demo.method(a.java:99)\n"*300 + "Caused by: nested --client_id secretId\n")
+        with patch.object(diagnostics, "INLINE", 1024):
+            row = diagnostics.report(self.game)["sources"][0]
+            self.assertEqual(row["firstLine"], 5001)
+            self.assertEqual(row["lines"], 5302)
+            content = Path(row["file"]).read_bytes()
+            self.assertEqual(len(content), row["bytes"])
+            self.assertNotIn(b"secretId", content)
+            self.assertTrue(content.endswith(b"Caused by: nested --client_id <redacted>\n"))
+            log.write_text("[main/INFO] normal\n"*5000 + "[main/ERROR] small\n")
+            part = diagnostics.report(self.game)["sources"][0]["blocks"][0]
+            self.assertEqual(part, {"line":5001,"text":"[main/ERROR] small\n"})
+        self.assertNotIn("secretId", jvm.redact('session_id="secretId"'))
+        self.assertNotIn("secretId", jvm.redact("https://user:secretId@example.com"))
+        self.assertEqual(diagnostics.clean("normal", [""]), "normal")
+
+    def test_repeated_error_evidence(self):
+        (self.game/"logs").mkdir()
+        body = " [main/ERROR] msg\n  at demo.method(Demo.java:1)\n"
+        text = "[12:00:00]" + body + "[12:00:01]" + body + "[12:00:02]" + body.replace(":1)",":2)")
+        (self.game/"logs/latest.log").write_text(text)
+        blocks = diagnostics.report(self.game)["sources"][0]["blocks"]
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(blocks[0]["repeats"], [[3,"[12:00:01]"]])
+        self.assertEqual(blocks[1]["line"], 5)
+        self.assertEqual(diagnostics.report(self.game, full=True)["sources"][0]["blocks"][0]["text"], text)
+
     def test_properties(self):
         p = self.game / "server.properties"
         p.write_text("# untouched\nserver-port=25565\nmotd=hello\n")
