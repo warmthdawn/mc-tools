@@ -56,7 +56,22 @@ mcenv server stop -C "$SERVER" --run-id "$RUN"
 
 `server command` 只向自己托管的专服标准输入发送一行，`sent` 表示送达。需要游戏内命令结果时用 mcctl。客户端也支持 status、wait、stop 和 restart。stop 与 restart 必须指定 runId，避免操作被替换的进程。restart 使用本次参数与保存的偏好，须重新指定目标和临时参数。客户端停止用 SIGTERM，专服发送 stop。默认等待退出 60 秒，超时不强杀。
 
-`list --all` 还列出每个目录最后一次已退出的记录。用返回的 stdout、stderr 文件路径配合 rg 或 tail。状态与运行目录在同一份 `MCTOOLS_CACHE` 下，进程运行时请保留。
+`list --all` 还列出每个目录最后一次已退出的记录。状态与运行目录在同一份 `MCTOOLS_CACHE` 下，进程运行时请保留。
+
+## 获取本轮报错
+
+~~~sh
+mcenv diagnose -C "$LAB"
+mcenv diagnose -C "$LAB" --run-id "$RUN" --source stderr
+mcenv diagnose -C "$LAB" --run-id "$RUN" --source logs/latest.log --full
+mcenv diagnose -C "$OTHER" --local --source logs/latest.log
+~~~
+
+启动、等待、重启和停止遇到进程失败时，读 error.current.diagnostic。查询失败状态时直接读 diagnostic。每个 source 的 blocks 保留起始行和连续正文，标准错误、崩溃报告和 JVM 致命错误文件保留全文。其他流默认按错误标记和后续堆栈分段。需要排查没有常见错误标记的内容时用 --full 读取所有行。大型正文超出内联预算会给出 inline=false 及脱敏全文的 file，按文件读取即可。出错的 JVM 参数预检、服务端初始化和安装器返回 error.diagnostic。
+
+托管进程只纳入本轮 stdout、stderr 和实例 logs 下第一、二层 .log、crash-reports 下 .txt 与 hs_err_pid 日志的新增内容。startByte 表示从原文件哪个字节开始，行号相对本轮起点。退出时在缓存里保留脱敏副本，下一次启动后仍可按 runId 读取。自动脱敏按已知凭据模式处理，自定义模组可能会输出其他敏感信息，分享前请检查。原始 stdout、stderr 文件请保留在本机。
+
+--local 显式查看非托管实例，默认纳入当前日志及各类最新崩溃文件。各文件可能属于不同轮次，结果标记为 local-files。--source 接受输出里列出的来源名，不能传任意路径。SDK 用 mcenv.diagnose({runId, full:true})。
 
 ## 虚拟输入启动
 

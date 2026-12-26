@@ -63,14 +63,18 @@ def clean_env():
     }
 
 
+_SECRET_VALUE = re.compile(
+    r"(?i)((?:--|-D)?(?:[\w-]{1,64}[.-])?(?:access[-_]?token|refresh[-_]?token|password|passwd|secret|"
+    r"api[-_.]?key|sessionid|clientid|xuid|uuid|username|token)\b[\"']?(?:[ \t]*[:=,][ \t]*|[ \t]+))"
+    r"(?:\"(?:\\.|[^\\\"\r\n])*\"|'(?:\\.|[^\\'\r\n])*'|[^\s,;\]}]+)"
+)
+
+
 def redact(value):
     """Filter account flags, bearer values, signed URLs and JVM properties before output."""
-    value = re.sub(r"(?i)(Bearer\s+)\S+", r"\1<redacted>", value)
-    value = re.sub(
-        r"(?i)((?:--|-D)?[^\s=]*?(?:accessToken|refreshToken|password|passwd|secret|api[-_.]?key|sessionid|clientid|xuid|uuid|username|token)\b[\"']?[:=\s]+)[\"']?[^\s,;\]\}]+",
-        r"\1<redacted>",
-        value,
-    )
+    if PRIVATE.search(value):
+        value = _SECRET_VALUE.sub(r"\1<redacted>", value)
+    value = re.sub(r"(?i)(Bearer[ \t]+)\S+", r"\1<redacted>", value)
     value = re.sub(r"(https?://[^\s?]+)\?\S+", r"\1?<redacted>", value)
     return re.sub(r"\beyJ[\w-]+\.[\w-]+\.[\w-]+\b", "<redacted>", value)
 
@@ -272,13 +276,10 @@ def dry_run(java, args, cwd, *, prefix_length=None):
             capture_output=True,
             timeout=40,
         )
-    except subprocess.TimeoutExpired:
-        raise Problem("jvm_check_timeout") from None
-    tail = (p.stderr or p.stdout).decode(errors="replace").splitlines()[-4:]
-    require(
-        p.returncode == 0,
-        "jvm_check_failed",
-        exitCode=p.returncode,
-        diagnostic=[redact(s[:400]) for s in tail],
-    )
+    except subprocess.TimeoutExpired as exc:
+        from env.diagnostics import capture
+        raise Problem("jvm_check_timeout", diagnostic=capture(exc.stdout, exc.stderr)) from None
+    if p.returncode:
+        from env.diagnostics import capture
+        raise Problem("jvm_check_failed", exitCode=p.returncode, diagnostic=capture(p.stdout, p.stderr))
     return {"exitCode": p.returncode, "mode": "java --dry-run", "mainInvoked": False}

@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"src"))
 import mcenv
 from common import Problem
-from env import supervisor
+from env import diagnostics, jvm, setup_server, supervisor
 
 
 class Processes(unittest.TestCase):
@@ -98,6 +98,65 @@ for line in sys.stdin:
         self.assertIn("list\nstop",Path(result["stdout"]).read_text())
         self.assertFalse(self.cli("list")["runs"])
         self.assertNotIn("argv",self.cli("list","--all")["runs"][0])
+
+    def test_managed_diagnostics(self):
+        (self.game/"logs").mkdir()
+        log = self.game/"logs/latest.log"
+        log.write_text("[old/ERROR] obsolete\n")
+        (self.game/"crash-reports").mkdir()
+        (self.game/"crash-reports/old.txt").write_text("old crash\n")
+        program = """from pathlib import Path
+import sys
+print('[main/INFO] setup')
+print('[main/ERROR] first error accessToken=hidden')
+print('Caused by: IllegalStateException: details')
+for n in range(300): print('  at demo.method(Demo.java:%s)' % n)
+print('[main/INFO] shutting down')
+print('warning followed by fatal\\nlast stderr --password "two words"',file=sys.stderr)
+with open('logs/latest.log','a') as f: f.write('[main/ERROR] appended\\n  Suppressed: nested\\n')
+Path('crash-reports/new.txt').write_text('report start\\ncontext\\nreport end')
+sys.exit(4)"""
+        state = supervisor.spawn(self.game,[sys.executable,"-u","-c",program],{})
+        args = ["-C",self.game,"--run-id",state["runId"]]
+        with self.assertRaises(Problem) as err:
+            self.cli("server","wait",*args,"--timeout","5")
+        details = err.exception.detail["current"]["diagnostic"]
+        self.assertTrue(details["complete"])
+        self.assertEqual(details, self.cli("server","status",*args)["diagnostic"])
+        messages = {s["source"]:"".join(b["text"] for b in s["blocks"]) for s in details["sources"]}
+        self.assertNotIn("old crash",str(details))
+        self.assertNotIn("obsolete",str(details))
+        self.assertNotIn("two words",str(details))
+        self.assertNotIn("hidden",str(details))
+        self.assertIn("first error",messages["stdout"])
+        self.assertIn("Caused by",messages["stdout"])
+        self.assertIn("Demo.java:299",messages["stdout"])
+        self.assertIn("last stderr",messages["stderr"])
+        self.assertIn("Suppressed: nested",messages["logs/latest.log"])
+        self.assertIn("report end",messages["crash-reports/new.txt"])
+        self.assertNotIn("shutting down",messages["stdout"])
+        log.write_text("rotated")
+        later = supervisor.spawn(self.game,[sys.executable,"-c","print('different')"],{})
+        supervisor.wait(supervisor.directory(self.game),later["runId"],5)
+        self.assertEqual(details,self.cli("diagnose",*args)["diagnostic"])
+        full = self.cli("diagnose",*args,"--full","--source","stdout")
+        self.assertIn("shutting down",str(full))
+        with self.assertRaisesRegex(Problem,"unknown_diagnostic_source"):
+            self.cli("diagnose",*args,"--source","../state.json")
+
+    def test_diagnostic_evidence(self):
+        (self.game/"logs").mkdir()
+        log = self.game/"logs/latest.log"
+        log.write_text('first\n[main/ERROR] --accessToken, private\nlast')
+        (self.game/"logs/bad.log").symlink_to(log)
+        with patch.object(diagnostics, "INLINE", 8):
+            d = self.cli("diagnose","-C",self.game,"--local","--full")["diagnostic"]
+        self.assertEqual(len(d["sources"]),1)
+        self.assertEqual(Path(d["sources"][0]["file"]).read_text(),'first\n[main/ERROR] --accessToken, <redacted>\nlast')
+        with self.assertRaisesRegex(Problem,"installer_failed") as err:
+            setup_server.installer_failure("forge",1,["start", "Reason: "+"x"*90000, "end"])
+        self.assertEqual(len(err.exception.detail["diagnostic"]["console"]),90018)
+        self.assertNotIn("secret material",jvm.redact('{"accessToken":"secret material"}'))
 
     def test_properties(self):
         p = self.game / "server.properties"

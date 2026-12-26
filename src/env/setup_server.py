@@ -203,7 +203,7 @@ def installer_failure(loader, code, lines):
         stage="installer",
         loader=loader,
         exitCode=code,
-        diagnostic=[jvm.redact(s[:220]) for s in (reasons or lines)[-5:]],
+        diagnostic={"console": jvm.redact("\n".join(lines))},
     )
 
 
@@ -248,12 +248,13 @@ def modded(spec, root, loader, rev, java):
                     env=jvm.clean_env(),
                 )
                 if result.returncode:
-                    stream.seek(max(0, stream.tell() - 65536))
+                    stream.seek(0)
                     installer_failure(
                         loader, result.returncode, stream.read().decode(errors="replace").splitlines()
                     )
         except subprocess.TimeoutExpired:
-            raise Problem("installer_timeout", loader=loader) from None
+            raise Problem("installer_timeout", loader=loader,
+                          diagnostic={"console": jvm.redact((Path(work)/"setup.log").read_text(errors="replace"))}) from None
         checked = check_install(stage, spec, loader, rev)
         require(not root.exists() or not any(root.iterdir()), "server_install_target_changed")
         if root.exists():

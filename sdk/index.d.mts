@@ -24,7 +24,10 @@ type ProcessRef = Directory & {runId:string}
 type Launch = Directory & {java?:string, memory?:string, minMemory?:string, jvm?:SetOf<string>, gameArg?:SetOf<string>, ignoreSaved?:boolean, bench?:boolean}
 type Client = Launch & {root?:string, version?:string, resolution?:string, join?:string, joinLocal?:string, serverRunId?:string, world?:string, virtual?:boolean}
 type Server = Launch & {jar?:string, argsFile?:string, port?:number, world?:string, safeMode?:boolean}
-type Run = Data & {runId:string, session:string|null, status:string, directory:string, hostReady:boolean}
+type RunDiagnostic = {scope:'run'|'local-files',mode:'errors'|'full',complete:boolean,issues:Data[],
+  sources:Array<{source:string,startByte:number,lines:number,blocks?:{line:number,text:string}[],
+    file?:string,bytes?:number,inline?:false}>}
+type Run = Data & {diagnostic?:RunDiagnostic,runId:string, session:string|null, status:string, directory:string, hostReady:boolean}
 export interface ClientAuth {auth:{name:string,uuid:string,accessToken:string,clientId?:string,xuid?:string}}
 interface Lifecycle<T,Credentials={}> {
   plan(options?:T & {save?:boolean,details?:boolean,check?:boolean}):Async
@@ -49,6 +52,8 @@ export const mcenv: {
   mods(options:ModView & {optional?:boolean,issues:true}):Async<ModPage<ModEdge|{id:string,status:'duplicate',found:ModSource[]}>>
   mods(options:ModView & {optional?:boolean,tree?:boolean} & ({deps:string}|{why:string})):Async<ModPage<ModEdge>>
   mods(options?:ModView & {all?:boolean,id?:SetOf<string>,text?:string}):Async<ModPage<LocalMod>>
+  diagnose(options?:Directory & {runId?:string,local?:boolean,source?:string,full?:boolean}):Async<{
+    directory:string,runId:string|null,status:string|null,diagnostic:RunDiagnostic}>
   list(options?:{all?:boolean}):Async<{runs:Run[]}>
   session(options?:Directory & {runId?:string}):Async<ProcessRef & {session:string, pid:number}>
   host(options?:Directory & {install?:boolean,extension?:SetOf<'jei'|'emi'|'create'|'kubejs'|'crt'>}):Async

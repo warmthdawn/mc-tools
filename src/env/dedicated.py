@@ -105,14 +105,16 @@ def initialize(root, opts):
             capture_output=True,
             timeout=120,
         )
-    except subprocess.TimeoutExpired:
-        raise Problem("init_timeout") from None
+    except subprocess.TimeoutExpired as exc:
+        from env.diagnostics import capture
+        raise Problem("init_timeout", diagnostic=capture(exc.stdout, exc.stderr)) from None
+    from env.diagnostics import capture
     require(
         result.returncode == 0
         and (root / "server.properties").is_file()
         and (root / "eula.txt").is_file(),
         "server_init_failed",
-        exitCode=result.returncode,
+        exitCode=result.returncode, diagnostic=capture(result.stdout, result.stderr),
     )
     settings = ["server-ip=127.0.0.1"]
     if opts.port is not None:

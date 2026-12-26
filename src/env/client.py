@@ -362,7 +362,7 @@ def build(opts, chain):
         "classpathEntries": len(classpath),
         "target": {"server": opts.join, "world": opts.world, "resolution": opts.resolution},
         "missingCount": len(missing),
-        "missing": missing[:8],
+        "missing": missing,
         "status": "missing_files" if missing else "planned",
         "launchTarget": game_args[game_args.index("--launchTarget") + 1]
         if "--launchTarget" in game_args
@@ -485,7 +485,16 @@ def launch(opts, chain, session_dir=None):
         if getattr(opts, "virtual_agent", None):
             result["check"]["excluded"] = ["mcbench-input"]
         if os.name == "posix" and Path("/dev/fd").is_dir():
-            pipe_start(java, args, game, check=True)
+            import tempfile
+            from env.diagnostics import capture
+            with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+                try:
+                    pipe_start(java, args, game, check=True, stdout=out, stderr=err)
+                except Problem as exc:
+                    out.seek(0)
+                    err.seek(0)
+                    exc.detail["diagnostic"] = capture(out.read(), err.read())
+                    raise
             result["check"]["privateArgumentPipe"] = True
         result["status"] = "checked"
     else:

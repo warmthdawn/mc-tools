@@ -67,6 +67,7 @@ const lifecycle=['init','plan','start','status','wait','stop','restart']
 const envMethods=(side,more=[])=>Object.fromEntries([...lifecycle,...more].map(op=>[op,o=>python('mcenv',[side,op],o)]))
 export const mcenv={
   inspect:o=>python('mcenv',['inspect'],o),mods:o=>python('mcenv',['mods'],o),
+  diagnose:o=>python('mcenv',['diagnose'],o),
   list:o=>python('mcenv',['list'],o),session:o=>python('mcenv',['session'],o),host:o=>python('mcenv',['host'],o),
   client:envMethods('client'),
   server:{...envMethods('server',['install','config']),command:(line,o)=>python('mcenv',['server','command'],o,[line])}

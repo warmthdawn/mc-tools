@@ -12,10 +12,11 @@ import subprocess
 import sys
 import time
 import threading
+import traceback
 from pathlib import Path
 
 from common import lock
-from env import jvm
+from env import diagnostics, jvm
 from common import (
     Problem,
     atomic,
@@ -71,6 +72,34 @@ def ready(folder):
 def summary(state):
     return dict(state, hostReady=bool(state.get("session") and state.get("status") in ("ready","starting")
                                       and ready(state["session"])))
+
+
+def with_report(state, *, failed=True):
+    row = summary(state)
+    if "runId" in state:
+        root = Path(state["directory"])
+        try:
+            row["diagnostic"] = diagnostics.report(root, directory(root)/state["runId"], failed=failed)
+        except (OSError, Problem) as exc:
+            row["diagnostic"] = {"complete": False, "issues": [{"code": "read_failed", "message": str(exc)}]}
+    return row
+
+
+def diagnose(root, opts):
+    require(not (opts.local and opts.run_id), "local_has_no_run_id")
+    home = directory(root)
+    state = snapshot(home) if not opts.local else {}
+    if opts.run_id and opts.run_id != state.get("runId"):
+        require(re.fullmatch("[0-9a-f]{20}", opts.run_id), "invalid_run_id")
+        saved = home / opts.run_id / "result.json"
+        require(saved.is_file() and not saved.is_symlink(), "unknown_run_id")
+        state = read_json(saved)["state"]
+    rid = state.get("runId")
+    require(rid or opts.local, "not_managed", hint="mcenv diagnose --local")
+    box = home / rid if rid else None
+    return {"directory": str(root), "runId": rid, "status": state.get("status"),
+            "diagnostic": diagnostics.report(root, box, full=opts.full, select=opts.source,
+                                             failed=state.get("status") == "failed")}
 
 
 def publish(home, state):
@@ -147,7 +176,10 @@ def worker(data):
     if data.get("server"):
         state["server"] = data["server"]
     proc = None
+    secrets = [data["argv"][i+1] for i, v in enumerate(data["argv"][:-1])
+               if is_client and v in ("--accessToken", "--uuid", "--clientId", "--xuid")]
     try:
+        atomic(box/"before.json", canonical(diagnostics.snapshot(root)))
         with open(state["stdout"], "xb") as out, open(state["stderr"], "xb") as err:
             if is_client:
                 proc = client.pipe_start(data["java"], data["argv"], root, stdout=out, stderr=err)
@@ -195,7 +227,8 @@ def worker(data):
         else:
             state.update(status="failed", failure=state.get("failure", "exited_before_ready"))
     except Exception as error:
-        state.update(status="failed", failure="worker_error", error=type(error).__name__)
+        state.update(status="failed", failure="worker_error", error=type(error).__name__,
+                     message=diagnostics.clean(traceback.format_exc(), secrets))
         if proc and proc.poll() is None:
             with contextlib.suppress(OSError):
                 if is_client:
@@ -207,6 +240,11 @@ def worker(data):
             state["status"] = "orphaned"
     finally:
         state["endedAt"] = time.time()
+        if state["status"] != "orphaned":
+            try:
+                diagnostics.finish(root, box, state, secrets)
+            except (OSError, Problem) as exc:
+                state["diagnosticIssue"] = {"code": "snapshot_failed", "message": str(exc)}
         publish(home,state)
 
 
@@ -260,7 +298,7 @@ def wait(home, run_id, timeout, stop=False):
         if state["status"] in FINAL or (not stop and state["status"] == "ready"):
             return state
         if time.monotonic() >= deadline:
-            raise Problem("process_timeout", current=summary(state))
+            raise Problem("process_timeout", current=with_report(state, failed=False))
         time.sleep(0.2)
 
 
@@ -325,9 +363,10 @@ def start(root, opts, argv, settings, server=None, session=None, java=None):
         state = spawn(root, argv, settings, server, session, java)
     if opts.wait:
         state = wait(home, state["runId"], opts.wait)
-        require(state["status"] == "ready", state.get("failure", "process_not_ready"), current=summary(state))
-    require(state["status"] not in ("failed", "orphaned"),
-            state.get("failure", "process_failed"), current=summary(state))
+        if state["status"] != "ready":
+            raise Problem(state.get("failure", "process_not_ready"), current=with_report(state))
+    if state["status"] in ("failed", "orphaned"):
+        raise Problem(state.get("failure", "process_failed"), current=with_report(state))
     return summary(state)
 
 
@@ -336,18 +375,18 @@ def manage(root, opts):
     state = snapshot(home, opts.run_id)
     require(state.get("kind", opts.op) == opts.op, "wrong_process_kind", current=summary(state))
     if opts.action == "status":
-        return summary(state)
+        return with_report(state) if state["status"] in ("failed", "orphaned") else summary(state)
     require("runId" in state, "not_managed")
     if opts.action == "wait":
         state = wait(home, state["runId"], opts.timeout)
-        require(state["status"] == "ready", state.get("failure", "process_not_ready"),
-                current=summary(state))
+        if state["status"] != "ready":
+            raise Problem(state.get("failure", "process_not_ready"), current=with_report(state))
     if opts.action == "command":
         require(opts.line.strip().lstrip("/").lower() != "stop", "use_server_stop")
         send(home, state, opts.line)
         return {"sent":True, "runId":state["runId"], "stdout":state["stdout"]}
     if opts.action == "stop":
         state = stop(home, state, opts.timeout)
-    require(state["status"] not in ("failed", "orphaned"),
-            state.get("failure", "process_failed"), current=summary(state))
+    if state["status"] in ("failed", "orphaned"):
+        raise Problem(state.get("failure", "process_failed"), current=with_report(state))
     return summary(state)

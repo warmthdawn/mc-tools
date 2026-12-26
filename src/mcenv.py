@@ -75,6 +75,11 @@ def parse():
         p.add_argument("--side", choices=("client", "server"))
     mods.options(inventory)
     sub.add_parser("list", help="list managed clients and servers").add_argument("--all", action="store_true")
+    diag = directory(sub.add_parser("diagnose", help="read complete redacted exceptions, console and crash reports"))
+    diag.add_argument("--run-id", help="managed run, defaults to the current or last run")
+    diag.add_argument("--local", action="store_true", help="read unmanaged instance logs without claiming a run")
+    diag.add_argument("--source", help="one source, e.g. stderr or logs/latest.log")
+    diag.add_argument("--full", action="store_true", help="include non-error lines as well")
     session = directory(sub.add_parser("session", help="locate the Host socket of one managed run"))
     session.add_argument("--run-id")
     host = directory(sub.add_parser("host", help="inspect Host installation or add built artifacts"))
@@ -127,6 +132,9 @@ def run(args):
         return mods.run(args)
     root = Path(args.directory).expanduser().resolve()
     instance.outside_instance(root)
+    if args.op == "diagnose":
+        require(root.is_dir(), "instance_not_found", directory=str(root))
+        return supervisor.diagnose(root, args)
     if args.op == "session":
         return supervisor.session(root, args.run_id)
     if args.op == "host":
