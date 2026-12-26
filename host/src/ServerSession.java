@@ -17,6 +17,7 @@ final class ServerSession implements Wire.Session {
     static List<String> operations(){
         var all=new ArrayList<>(OPS);
         all.addAll(GameQueries.SERVER);
+        all.addAll(Events.OPS);
         all.addAll(Scene.OPS);
         return all;
     }

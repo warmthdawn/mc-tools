@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+import { runtimeCLI } from '../src/bench/args.mjs'
+import { main } from '../src/bench/watch.mjs'
+await runtimeCLI('mcwatch',main)

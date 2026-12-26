@@ -67,7 +67,7 @@ final class Wire {
                     result=obj("version",VERSION);
                 } else {
                     if (session==null) throw fail("no_session");
-                    result=session.call(op,args);
+                    result=Events.OPS.contains(op)?Events.live.call(op,args):session.call(op,args);
                 }
                 response=obj("id",id,"result",result);
             } catch (Fault e) {

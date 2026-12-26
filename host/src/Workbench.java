@@ -41,12 +41,21 @@ public final class Workbench {
         private final Minecraft mc;
         private volatile GameSession current;
         private static Client host;
+        private Object screen;
         Client(Minecraft mc){this.mc=mc;}
 
         @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
             if(!enabled() || event.phase!=TickEvent.Phase.END)return;
             if(host==null){host=new Client(Minecraft.m_91087_());start(host);}
             if(host.mc.f_91073_==null)host.current=null;
+            var server=host.mc.m_91092_();
+            var current=host.mc.f_91080_;
+            if(current!=host.screen && server!=null && !server.m_6992_()){
+                Events.live.add("screen.change","client","tick.sample",obj(
+                    "before",host.screen==null?null:host.screen.getClass().getName(),
+                    "after",current==null?null:current.getClass().getName()));
+            }
+            host.screen=current;
         }
 
         @Override public JsonElement call(String op, JsonObject args){
@@ -71,6 +80,7 @@ public final class Workbench {
                     if(!op.equals("session.describe") || !f.getMessage().equals("no_local_world"))throw f;
                     var operations=new java.util.ArrayList<>(ClientQueries.OPS);
                     operations.add("session.describe");
+                    operations.addAll(Events.OPS);
                     return obj("mode","client","protocol",VERSION,"minecraft","1.20.1","operations",operations);
                 }
             }

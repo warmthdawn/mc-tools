@@ -15,7 +15,7 @@ test('private Host accepts independent clients and queues operations without rep
   const dir=join(tmp.path,'session')
   t.after(()=>tmp.remove())
   const gson=dependency('gson',minecraftHome())
-  compileJava(['host/src/Wire.java','host/test/WireSmoke.java'].map(p=>join(root,p)),[gson],tmp.path)
+  compileJava(['host/src/Wire.java','host/src/Events.java','host/test/WireSmoke.java'].map(p=>join(root,p)),[gson],tmp.path)
   const child=spawn(jdk(),['-cp',[tmp.path,gson].join(delimiter),'dev.mcbench.WireSmoke',dir],{cwd:tmp.path})
   let errors='', ready=false
   child.stdout.on('data',b=>{if(b.toString().includes('listening'))ready=true})
@@ -35,4 +35,8 @@ test('private Host accepts independent clients and queues operations without rep
   await assert.rejects(a.call('uncertain'),e=>e.detail.sent===true)
   await assert.rejects(a.call('nope'),{code:'unsupported'})
   assert.equal((await a.call('session.describe')).calls,2)
+  const {cursor,stream}=await b.call('events.mark')
+  const events=b.call('events.read',{after:cursor,stream,wait:4000})
+  await a.call('publish',{x:3})
+  assert.equal((await events).rows[0].data.x,3)
 })

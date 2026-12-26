@@ -35,6 +35,7 @@ final class GameSession implements Wire.Session {
     final ClientUI ui;
     final MenuActions menu;
     private volatile boolean sent;
+    private String operation;
     private volatile boolean closed;
     static final List<String> OPERATIONS=List.of(
         "session.describe","observe","player.turn","player.attack","player.respawn","player.read","player.select","player.lookAt","player.inventory","player.use",
@@ -50,6 +51,7 @@ final class GameSession implements Wire.Session {
         var all=new ArrayList<>(OPERATIONS);
         all.addAll(ClientQueries.OPS);
         all.addAll(GameQueries.SERVER);
+        all.addAll(Events.OPS);
         all.addAll(Scene.OPS);
         return all;
     }
@@ -106,6 +108,7 @@ final class GameSession implements Wire.Session {
         if (closed) throw fail("session_closed");
         if (!mc.m_91302_() && mc.f_91067_.m_91600_()) throw fail("background_cursor_captured");
         if (mc.m_91265_()!=null) throw fail("overlay_busy");
+        Events.live.add("input.sent","client","host",obj("operation",operation));
         sent=true;
     }
     private record Hit(BlockPos pos,PointTarget.Hit point,UUID entity,String entityType) {}
@@ -291,6 +294,7 @@ final class GameSession implements Wire.Session {
     }
     @Override public JsonElement call(String op,JsonObject a) {
         sent=false;
+        operation=op;
         try {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
