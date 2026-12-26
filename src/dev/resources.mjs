@@ -1,4 +1,4 @@
-import {pointerPart} from './json.mjs'
+import {pointerPart} from '../common/json.mjs'
 import {crc32} from 'node:zlib'
 
 export function checkPng(bytes){

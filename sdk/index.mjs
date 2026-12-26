@@ -77,7 +77,7 @@ export const mcrg={
   async search({paths=[],pattern,...opts}={}){
     const rows=[]
     let stats
-    if(!pattern&&!opts.file&&!opts.ids&&opts.groupBy!=='type'&&!opts.id&&!opts.files&&!opts.regexp&&!opts.field&&!opts.input&&!opts.output&&!opts.recipeType)
+    if(!pattern&&!opts.file&&!opts.ids&&opts.groupBy!=='type'&&!opts.id&&!opts.ref&&!opts.files&&!opts.regexp&&!opts.field&&!opts.input&&!opts.output&&!opts.recipeType)
       fail('usage','请指定搜索条件')
     const inputs=array(paths)
     const fieldOnly=opts.field&&!opts.id&&!pattern&&!opts.file&&!opts.regexp&&inputs.length>0&&inputs[0]!=='-'

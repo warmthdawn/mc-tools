@@ -1,11 +1,11 @@
-import { directRecipes } from './recipes.mjs'
+import { parseLocated, pointerPart } from '../common/json.mjs'
+import { recipePath, selectRecipe, slot } from './recipes.mjs'
 
 // One row per observation, not a fabricated line number in a source file.
 export function document(path,source,rows,meta) {
   const data=Buffer.from(rows.map(r=>r.text.replace(/[\r\n]/g,c=>c==='\n'?'\\n':'\\r')+'\n').join(''))
   return {path,source,data,rows,meta}
 }
-const escape=s=>s.replaceAll('~','~0').replaceAll('/','~1')
 export function fields(object,field) {
   // Each pointer gets a range of states. Visit a location just once even if
   // several selectors (or several paths through a recursive wildcard) match.
@@ -30,7 +30,7 @@ export function fields(object,field) {
     }
     if(!branch)return
     for(const key of Object.keys(value)){
-      const name=escape(key),next=new Set()
+      const name=pointerPart(key),next=new Set()
       for(const n of states){
         if(parts[n]==='**')next.add(n)
         else if(parts[n]==='*'||parts[n]===name)next.add(n+1)
@@ -41,30 +41,57 @@ export function fields(object,field) {
   walk(object,'',starts,0)
   return rows
 }
-function recipe(d,value,o) {
-  if(!value || typeof value!=='object' || Array.isArray(value)) throw Error('需要配方 JSON 对象')
-  const path=d.logical.match(/(?:^|\/)data\/([^/]+)\/recipes?\/(.+)\.json$/)
-  if(!path)return
-  const id=path[1]+':'+path[2]
-  const [row]=Object.keys(o.recipe).length?directRecipes([{kind:'recipe',obj:value,source:d.path,id}],o.recipe)
-    :[{id,type:value.type,matches:[],omitted:0,conditional:value.conditions!==undefined}]
+function recipe(d,obj,refs,o,state,id) {
+  const row=selectRecipe(obj,refs,o.recipe)
   if(!row)return
-  const {matches,type,omitted,conditional}=row
+  if(row.unresolved.length){
+    state.unresolved++
+    if(state.examples.length<3)state.examples.push({path:d.path,id,...row.unresolved[0]})
+  }
+  if(!row.matched)return
+  const {matches,omitted}=row,type=obj.type,conditional=obj.conditions!==undefined
   const text=[id,type,...matches.map(m=>m.field+'='+JSON.stringify(m.value)+(m.count==null?'':' count='+m.count)),
     omitted?'…+'+omitted:'',conditional?'[conditional]':''].filter(Boolean).join(' ')
   return document(d.path,'recipe',[{text,record:{id,type,matches,conditional,omitted}}])
 }
+
+function decode(raw,o,state,path){
+  if(!o.refs.size&&!o.recipe)return {obj:JSON.parse(raw)}
+  const refs=[]
+  let chars=0
+  const {object:obj}=parseLocated(raw,(code,message,pos)=>{
+    if(code==='duplicate_key')state.warn(path+':'+pos.line+' '+message)
+    else throw Error(message+' (line '+pos.line+')')
+  },{track:false,onString(ref,location,part){
+    if(!o.refs.has(ref))return
+    chars+=location.length+ref.length
+    if(refs.length>=100000||chars>16*1024*1024)throw Error('JSON 引用过多，请缩小范围')
+    refs.push({ref,location,part})
+  }})
+  return {obj,refs}
+}
+
+function refRows({obj,refs},id){
+  return refs.map(hit=>{
+    const {part,ref,location}=hit
+    const role=id?(part==='value'&&location==='/type'?'type':slot(obj,hit)?.role??'unknown'):undefined
+    return {loc:location,text:[part,ref,role].filter(Boolean).join(' '),record:{ref,part,id,role}}
+  })
+}
+
 function project(d,o,state) {
   const source=d.archive?'archive':d.path==='<stdin>'?'stdin':'file'
-  if(d.name.endsWith('.class'))return document(d.path,'class',constants(d.data))
-  if(o.field===undefined && !o.recipe)return {path:d.path,source,data:d.data}
+  if(d.name.endsWith('.class')){
+    if(o.field||o.ref)throw Error('JSON 查询不能用于字节码，请用 -t class')
+    return document(d.path,'class',constants(d.data))
+  }
+  if(!o.field&&!o.ref&&!o.recipe)return {path:d.path,source,data:d.data}
   const raw=d.data.toString().replace(/^\uFEFF/,'')
-  let value
-  let lines=o.field!==undefined && /\.(jsonl|ndjson)$/i.test(d.name)
+  let data,lines=(o.field||o.ref)&&/\.(jsonl|ndjson)$/i.test(d.name)
   if(!lines) {
-    try{value=JSON.parse(raw)}
+    try{data=decode(raw,o,state,d.path)}
     catch(e){
-      if(d.path!=='<stdin>' || o.field===undefined || !raw.trim().includes('\n'))throw e
+      if(d.path!=='<stdin>' || !(o.field||o.ref) || !raw.trim().includes('\n'))throw e
       lines=true
     }
   }
@@ -73,13 +100,24 @@ function project(d,o,state) {
     for(const [i,line] of raw.split('\n').entries()) {
       if(!line.trim())continue
       try{
-        for(const r of fields(JSON.parse(line),o.field))rows.push({...r,loc:'L'+(i+1)+r.loc})
+        const item=decode(line,o,state,d.path+':'+(i+1))
+        const selected=o.ref?refRows(item):fields(item.obj,o.field)
+        for(const r of selected)rows.push({...r,loc:'L'+(i+1)+r.loc})
       }catch(e){state.warn(d.path+':'+(i+1)+' '+e.message)}
     }
     return document(d.path,source,rows)
   }
-  if(o.recipe)return recipe(d,value,o)
-  return document(d.path,source,fields(value,o.field))
+  if(o.field)return document(d.path,source,fields(data.obj,o.field))
+  const path=d.logical.match(recipePath)
+  const id=path?path[1]+':'+path[3]:undefined
+  const {obj,refs}=data
+  if(o.recipe&&(!o.ref||o.recipe.type)){
+    if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('需要配方 JSON 对象')
+    if(o.recipe.type&&obj.type!==o.recipe.type)return
+  }
+  const result=o.ref?document(d.path,source,refRows(data,id)):recipe(d,obj,refs,o,state,id)
+  if(result&&id)result.recipeType=obj?.type
+  return result
 }
 export function* projectAll(docs,o,state) {
   for (const d of docs) {

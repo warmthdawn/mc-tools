@@ -109,6 +109,17 @@ function* multiHits(data,docs,each){
   }
 }
 
+// A projection without an additional regex already consists of the matches.
+// An empty rg pattern would count every byte with -o or --count-matches.
+function* projected(docs){
+  for(const [index,doc] of docs.entries()){
+    for(const [i,row] of doc.rows.entries()){
+      const text=row.text.replace(/[\r\n]/g,c=>c==='\n'?'\\n':'\\r')
+      yield {index,line:i+1,col:1,text}
+    }
+  }
+}
+
 export function matcher(o,state,collect) {
   const args=['--text','--no-encoding','--crlf','--color=never']
   const each=o['only-matching']||o['count-matches']
@@ -123,12 +134,12 @@ export function matcher(o,state,collect) {
   for(const file of o.file||[])args.push('-f',file)
   for(const pattern of o.patterns)args.push('-e',pattern)
   // Validate first, even when a file glob selects nothing.
-  rg([...args,'-'],Buffer.alloc(0))
+  if(!o.projected)rg([...args,'-'],Buffer.alloc(0))
   const end=o.null?'\0':'\n'
   const {before,after}=o
   function output(doc,{line,text,col,offset,endLine},context=false) {
     const entry=doc.rows?.[line-1],loc=entry?.loc
-    const path=doc.path+(loc?'#'+loc:'')
+    const path=doc.path+(loc?'#'+loc.replace(/[\x00-\x1f\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')):'')
     const showLine=!doc.rows && !o['no-line-number']
     if(o.trim)text=text.trimStart()
     if(o.json)state.write(JSON.stringify({path:doc.path,source:doc.source,kind:context?'context':'match',
@@ -178,7 +189,7 @@ export function matcher(o,state,collect) {
   return async function search(documents) {
     for(const batch of batches(documents)){
       const {input,docs}=batch
-      const results=o.multiline?multiHits(await multiline(args,docs),docs,each)
+      const results=o.projected?projected(docs):o.multiline?multiHits(await multiline(args,docs),docs,each)
         :single(await runBatch([...args,'-'],input),batch,o['invert-match'])
       let index=0,hits=[],last=-1,fileCount=0
       function flush(){

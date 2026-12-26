@@ -9,6 +9,8 @@
 | `await mcenv.inspect({directory})` | 与命令行同形的实例声明 |
 | `await mcenv.mods({why:'create', tree:true})` | 本地直接与间接依赖方 |
 | `await mcenv.session({directory,runId})` | 受管进程的私有会话目录 |
+| `await mcrg.search({pack,ref:['minecraft:iron_ingot','minecraft:gold_ingot'],type:'recipe',nested:true})` | 逐位置返回 path、location、record.ref、part 和角色线索，保留 unknown |
+| `await mcrg.search({pack,input:'minecraft:iron_ingot',ids:true})` | 直接声明的 ID。先检查 complete、scanComplete、unresolved 与 examples |
 | `await mcrg.search({pack,id,type:'recipe',field:['result','results/*']})` | rows、complete、errors、limited、issues 和统计 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |

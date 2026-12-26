@@ -1,4 +1,4 @@
-import {parseLocated} from './json.mjs'
+import {parseLocated} from '../common/json.mjs'
 import {candidates,builtinTypes,scripts} from './files.mjs'
 import {describeJson,checkPng,validId} from './resources.mjs'
 import extensions from '../../host/extensions/catalog.json' with {type:'json'}

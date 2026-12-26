@@ -27,6 +27,7 @@ export MC_PACK="$MC_HOME/versions/pack-name"
 export MCTOOLS_CACHE="$PWD/.cache"
 mcenv inspect
 mcenv mods --why create
+mcrg --ref minecraft:iron_ingot -t recipe --nested --stats
 mcrg --id create:crushing/gravel -t recipe --field result --field 'results/*' --json
 node examples/recipe.ts
 ```

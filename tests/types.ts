@@ -1,7 +1,12 @@
-import {mcbench,mcdev,mcjava,mcnbt,mcenv} from 'mc-tools'
+import {mcbench,mcrg,mcdev,mcjava,mcnbt,mcenv} from 'mc-tools'
 import type {Host} from 'mc-tools'
 
 async function declarations(host:Host){
+  const references=await mcrg.search({ref:['demo:a','demo:b'],type:'recipe'})
+  references.rows[0]?.record.role
+  references.rows[0]?.location
+  const filtered=await mcrg.search({input:'demo:a',ids:true})
+  filtered.examples?.[0]?.part
   const pack=await mcenv.inspect()
   const mods=await mcenv.mods({directory:pack.directory,id:'example'})
   if(mods.rows.length)await mcenv.mods({directory:pack.directory,jar:mods.rows[0].file})

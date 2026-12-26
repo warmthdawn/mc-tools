@@ -73,7 +73,7 @@ export const mcenv: {
 
 export interface Search {
   pack?:string, paths?:SetOf<string>, pattern?:SetOf<string>, glob?:SetOf<string>, type?:SetOf<string>, typeNot?:SetOf<string>
-  id?:string, input?:string, output?:string, recipeType?:string, field?:SetOf<string>, files?:boolean, nested?:boolean
+  id?:string, ref?:SetOf<string>, input?:string, output?:string, recipeType?:string, field?:SetOf<string>, files?:boolean, nested?:boolean
   file?:SetOf<string>, iglob?:SetOf<string>,globNot?:SetOf<string>,globCaseInsensitive?:boolean
   multiline?:boolean,multilineDotall?:boolean,trim?:boolean,byteOffset?:boolean,maxDepth?:number,maxFilesize?:number|string
   ids?:boolean,groupBy?:'type'|'namespace'|'archive',filesWithoutMatch?:boolean,countMatches?:boolean,includeZero?:boolean
@@ -82,11 +82,15 @@ export interface Search {
   invertMatch?:boolean, onlyMatching?:boolean, filesWithMatches?:boolean, count?:boolean, pcre2?:boolean, hidden?:boolean, noIgnore?:boolean
 }
 export type Match = Data & {path:string,kind:string,line?:number|null,endLine?:number,column?:number,offset?:number,id?:string,count?:number,text?:string,location?:string,record?:Data|unknown[]|string|number|boolean|null,resource?:Data}
+type ReferenceMatch=Match & {location:string,record:{ref:string,part:'key'|'value',id?:string,role?:'input'|'output'|'type'|'unknown'}}
 type Results<T> = {rows:T[],code:number,complete:boolean,limited:boolean,errors:number,issues:string[],ms:number,
-  matches:number,matchedFiles:number,scope?:string,groups?:number}
+  documents:number,archives:number,bytes:number,nested:number,binary:number,
+  matches:number,matchedFiles:number,scope?:string,groups?:number,scanComplete?:boolean,unresolved?:number,
+  examples?:{path:string,id:string,role:'input'|'output',ref:string,location:string,part:'key'|'value'}[]}
 export const mcrg:{
   search(options:Search & {groupBy:'type'|'namespace'|'archive'}):Async<Results<{kind:'group',by:string,key:string,count:number,complete:boolean}>>
   search(options:Search & {ids:true}):Async<Results<Match & {kind:'id',id:string}>>
+  search(options:Search & {ref:SetOf<string>,count?:false,countMatches?:false,filesWithMatches?:false,filesWithoutMatch?:false}):Async<Results<ReferenceMatch>>
   search(options:Search):Async<Results<Match>>
   cat(path:string,options?:{pack?:string}):Async<string>
 }

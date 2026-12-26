@@ -3,7 +3,9 @@ const quoted=/"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"/y
 const literal=/(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/y
 const white=/[ \r\n\t]*/y
 export const pointerPart=value=>String(value).replaceAll('~','~0').replaceAll('/','~1')
-export function parseLocated(source,report){
+// A streaming visitor sees every decoded name and string, including duplicates
+// that JSON.parse alone would silently overwrite. Callers decide what to index.
+export function parseLocated(source,report,{onString,track=true}={}){
   const locations=new Map()
   const lines=[0]
   for(const match of source.matchAll(/\r\n?|\n/g))lines.push(match.index+match[0].length)
@@ -31,8 +33,13 @@ export function parseLocated(source,report){
   function value(path,depth){
     if(depth>128)throw Error('JSON 嵌套超过 128 层')
     match(white)
-    if(locations.size<65536)locations.set(path,i)
-    if(match(literal)||match(quoted))return
+    if(track&&locations.size<65536)locations.set(path,i)
+    if(match(literal))return
+    const token=match(quoted)
+    if(token){
+      if(onString)onString(JSON.parse(token),path,'value')
+      return
+    }
     const start=source[i]
     if(start!=='['&&start!=='{')throw Error('需要有效 JSON 值')
     const object=start==='{',end=object?'}':']',keys=object?new Set():null
@@ -50,7 +57,9 @@ export function parseLocated(source,report){
         keys.add(key)
         expect(':')
       }
-      value(path+'/'+pointerPart(key),depth+1)
+      const child=path+'/'+pointerPart(key)
+      if(object)onString?.(key,child,'key')
+      value(child,depth+1)
       match(white)
       if(source[i]===end){i++;return}
       expect(',')

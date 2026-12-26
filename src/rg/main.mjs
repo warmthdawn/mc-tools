@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { directRecipes } from './recipes.mjs'
+import { referenceTerms } from './recipes.mjs'
 import { matcher } from './match.mjs'
 import { projectAll } from './project.mjs'
 import { sources,typeList,rg } from './sources.mjs'
@@ -10,6 +10,7 @@ const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery
   mcrg [选项] PATTERN [PATH ...]           路径可为目录、文件、JAR、ZIP、包内路径或 -
   mcrg --files [-g GLOB] [-t TYPE] [PATH ...]
   mcrg --id create:crushing/gravel [PATH ...]  由 ID 查数据或资源文件，#ID 只查标签
+  mcrg --ref ID [-t recipe] [PATH ...]   精确搜 JSON 键和字符串值，可重复，不限字段或配方格式
   mcrg --cat 'mods/example.jar!/data/example/recipes/gear.json'
   mcrg [--input ID] [--output ID] [--recipe-type ID] [PATH ...]
 
@@ -26,7 +27,7 @@ const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery
   mcrg -C2 -g '*.js' 'ae2:quartz_fiber'
   mcrg --id ae2:item/quartz_fiber -t model --field 'textures/*'
   mcrg -t loot --field '**/condition' random_chance
-退出码 0 命中，1 未命中，2 参数错误或读取不完整。详见 docs/mcrg.md`
+退出码 0 命中，1 未命中，2 参数错误、读取不完整或有用途待查的引用。详见 docs/mcrg.md`
 
 const options={}
 function flags(type,table,multiple=false) {
@@ -40,7 +41,7 @@ flags('boolean','no-heading no-config max-columns-preview multiline:U multiline-
 flags('boolean','count-matches include-zero files-without-match trim byte-offset:b ids')
 flags('boolean','files cat files-with-matches:l count:c null:0 quiet:q no-filename:I with-filename:H line-number:n no-line-number:N column json stats')
 flags('boolean','hidden no-ignore nested type-list')
-flags('string','field glob:g glob-not:G iglob file:f type:t type-not:T regexp:e',true)
+flags('string','ref field glob:g glob-not:G iglob file:f type:t type-not:T regexp:e',true)
 flags('string','pack limit max-count:m context:C after-context:A before-context:B max-columns:M color')
 flags('string','input output recipe-type id max-depth:d max-filesize group-by')
 
@@ -73,13 +74,13 @@ export function parse(args,env=process.env) {
   }
   if(o['multiline-dotall'])o.multiline=true
   if(o['group-by'] && !['type','namespace','archive'].includes(o['group-by']))reject('--group-by 需要 type、namespace 或 archive')
-  if(o.ids && !check('regexp','file','field','input','output','recipe-type'))o.files=true
+  if(o.ids && !check('regexp','file','field','ref','input','output','recipe-type'))o.files=true
   if(o.id) {
     if(!/^#?[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(o.id))reject('请用完整的 namespace:path 或 #namespace:path')
     if(o.cat)reject('--id 可用 -e 搜正文或 --field 查字段，不能和 --cat 合用')
     // Bare ID queries only visit directories. With an explicit projection
     // or pattern, filter filenames first and read only the selected bodies.
-    if(!check('regexp','file','field','input','output','recipe-type')&&o['group-by']!=='type')o.files=true
+    if(!check('regexp','file','field','ref','input','output','recipe-type')&&o['group-by']!=='type')o.files=true
   }
   const unique=(...keys)=>{if(keys.filter(k=>o[k]).length>1)reject('不能组合 '+keys.map(k=>'--'+k).join('、'))}
   unique('files','cat')
@@ -87,22 +88,23 @@ export function parse(args,env=process.env) {
   unique('count','count-matches','files-with-matches','files-without-match','only-matching','ids','group-by')
   unique('count-matches','invert-match')
   if(o['include-zero'] && !o.count && !o['count-matches'])reject('--include-zero 需要 -c 或 --count-matches')
-  if(o.multiline && (o.field||o.type?.includes('class')||check('input','output','recipe-type')||o['group-by']==='type'))reject('-U 只匹配原始文本，不跨越 JSON 字段、配方或类常量')
-  if(o['byte-offset'] && (o.field||o.type?.includes('class')||check('input','output','recipe-type')))reject('-b 需要原始文本')
+  if(o.multiline && (o.field||o.ref||o.type?.includes('class')||check('input','output','recipe-type')||o['group-by']==='type'))reject('-U 只匹配原始文本，不跨越 JSON 字段、配方或类常量')
+  if(o['byte-offset'] && (o.field||o.ref||o.type?.includes('class')||check('input','output','recipe-type')))reject('-b 需要原始文本')
   unique('no-filename','with-filename')
   unique('line-number','no-line-number')
   unique('invert-match','only-matching')
   if(o.color && o.color!=='never' && o.color!=='auto')reject('当前只支持无颜色输出')
   if(o.null && (!o.files && !o['files-with-matches'] && !o['files-without-match'] && !o.ids || o.json))reject('-0 仅用于路径或 ID 的文本输出')
   if(o.field && (o.files||o.cat))reject('--field 需要 JSON 文件')
+  if(o.ref && check('files','cat','field','input','output'))reject('--ref 独立查引用，可用 -t 或 --recipe-type 缩小范围')
   if(check('input','output','recipe-type') || o['group-by']==='type'){
     if(o.files||o.cat||o.field)reject('配方条件与当前模式不兼容')
     o.recipe={}
     if(o.input)o.recipe.input=o.input
     if(o.output)o.recipe.output=o.output
     if(o['recipe-type'])o.recipe.type=o['recipe-type']
-    if(Object.keys(o.recipe).length)directRecipes([],o.recipe)
   }
+  o.refs=referenceTerms(o.ref,o.recipe)
   const lineFlags=check('regexp','file','count-matches','files-without-match','multiline','byte-offset','context','after-context','before-context','fixed-strings','only-matching','column','invert-match','max-count')
   if((o.files||o.cat) && (lineFlags || o.count || o['files-with-matches']))reject('列路径或原文模式不接受行匹配选项')
   if(o.cat && (paths.length!==1 || check('json','glob','iglob','glob-not','type','type-not','quiet','limit','line-number','nested','max-depth','max-filesize','group-by','ids')))reject('--cat 只接受一个确切文本路径')
@@ -126,9 +128,12 @@ export function parse(args,env=process.env) {
     }
     const pipe=o.field && paths.length===1 && paths[0]==='-'
     const explicitField=o.field && paths.length && existsSync(resolve(o.pack||'.',paths[0].split('!/')[0]))
-    if(!o.patterns.length && !o.file?.length && !o.recipe && !o.id && paths.length && !pipe && !explicitField)o.patterns.push(paths.shift())
-    if(!o.patterns.length && !o.file?.length && (o.recipe || o.field))o.patterns.push('')
-    if(!o.patterns.length && !o.file?.length)reject('缺少搜索词，使用 mcrg --help 查看示例')
+    if(!o.patterns.length && !o.file?.length && !o.recipe && !o.ref && !o.id && paths.length && !pipe && !explicitField)o.patterns.push(paths.shift())
+    if(!o.patterns.length && !o.file?.length && (o.recipe||o.ref||o.field)){
+      if(o['invert-match'])reject('-v 需要明确的正文模式 -e 或 -f')
+      o.projected=true
+    }
+    if(!o.projected&&!o.patterns.length && !o.file?.length)reject('缺少搜索词，使用 mcrg --help 查看示例')
     if(o.patterns.some(s=>s.includes('\0') || !o.multiline && (/[\n\r]/.test(s) || !o['fixed-strings'] && /\\[Az]/.test(s))))reject('多行或文件首尾锚点请用 -U')
   }
   o.paths=paths.length?paths:['.']
@@ -144,6 +149,7 @@ export async function run(args,{write=s=>process.stdout.write(s),diagnose=s=>pro
     bytes:0,archives:0,documents:0,nested:0,binary:0,issues:[],matchedFiles:0,matches:0,errors:0,limited:false,write,
     warn(msg){this.errors++;if(this.errors<=20)this.issues.push(msg);if(this.errors<=6)diagnose('mcrg: '+msg+'\n')}
   }
+  if(o.input||o.output){state.unresolved=0;state.examples=[]}
   const groups=new Map()
   const collect=(doc)=>{
     if(o.ids){
@@ -152,7 +158,7 @@ export async function run(args,{write=s=>process.stdout.write(s),diagnose=s=>pro
       return true
     }
     if(!o['group-by'])return false
-    const recipeType=doc.rows?.[0]?.record?.type
+    const recipeType=doc.recipeType
     const key=o['group-by']==='type'?(typeof recipeType==='string'?recipeType:'(unknown)'):
       o['group-by']==='namespace'?doc.resource?.id?.replace(/^#/,'').split(':')[0]??'(unscoped)':
       doc.path.includes('!/')?doc.path.split('!/')[0]:'(loose)'
@@ -173,18 +179,27 @@ export async function run(args,{write=s=>process.stdout.write(s),diagnose=s=>pro
     const docs=projectAll(sources(o,o.paths,state),o,state)
     await search(docs)
   }
+  const scanComplete=!state.errors&&!state.limited
+  const complete=scanComplete&&!state.unresolved
   if(!o.quiet)for(const [key,count] of [...groups].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))){
-    write(o.json?JSON.stringify({kind:'group',by:o['group-by'],key,count,complete:!state.errors&&!state.limited})+'\n':key+'\t'+count+'\n')
+    write(o.json?JSON.stringify({kind:'group',by:o['group-by'],key,count,complete})+'\n':key+'\t'+count+'\n')
   }
   if(state.errors>6)diagnose('mcrg: 另有 '+(state.errors-6)+' 条读取错误\n')
   const {write:ignored,warn,...stats}=state
-  if(o.recipe)stats.scope='direct-recipe-declarations'
+  if(o.ref)stats.scope='json-references'
+  else if(o.recipe)stats.scope='direct-recipe-declarations'
+  if(o.ref||o.recipe)stats.scanComplete=scanComplete
+  if(state.unresolved&&!o.stats&&!o.quiet){
+    const example=state.examples[0]
+    diagnose('mcrg: '+state.unresolved+' 份配方含用途待查的引用，未计入对应槽位。用 -t recipe --ref '+example.ref+
+      ' 查看全部位置，例如 '+JSON.stringify(example.path+'#'+example.location)+'\n')
+  }
   if(o['group-by'])stats.groups=groups.size
   stats.ms=Math.round(performance.now()-begin)
-  stats.complete=!stats.errors && !stats.limited
+  stats.complete=complete
   report(stats)
   if(o.stats)diagnose(JSON.stringify(stats)+'\n')
-  return state.errors?2:state.matches?0:1
+  return state.errors||state.unresolved?2:state.matches?0:1
 }
 
 export async function main() {

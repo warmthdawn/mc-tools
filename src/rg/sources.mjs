@@ -2,8 +2,10 @@ import { spawnSync } from 'node:child_process'
 import { lstatSync, readFileSync, readSync } from 'node:fs'
 import { posix, resolve, sep } from 'node:path'
 import { isUtf8 } from 'node:buffer'
+import { recipePath } from './recipes.mjs'
 import { archive, MiB } from './archive.mjs'
 
+const maxArchiveDepth=4
 const zip=/\.(?:jar|zip|mrpack)$/i
 // New mods can ship text under any extension. Avoid inflating known binary
 // assets on a plain query. Inspect all other content for actual UTF-8 text.
@@ -17,7 +19,7 @@ const patterns={
   model:/(?:^|\/)assets\/[^/]+\/models\/.+\.json$/,
   blockstate:/(?:^|\/)assets\/[^/]+\/blockstates\/.+\.json$/,
   texture:/(?:^|\/)assets\/[^/]+\/textures\/.+\.png(?:\.mcmeta)?$/,
-  recipe:/(?:^|\/)data\/[^/]+\/recipes?\/.+\.json$/i,
+  recipe:recipePath,
   tag:/(?:^|\/)data\/[^/]+\/tags\/.+\.json$/i,
   loot:/(?:^|\/)data\/[^/]+\/loot_tables?\/.+\.json$/i,
   advancement:/(?:^|\/)data\/[^/]+\/advancements?\/.+\.json$/i,
@@ -37,6 +39,13 @@ export const typeList=Object.keys(patterns).sort().join(' ')
 // Accept full file IDs for arbitrary data and resource packs. Only strip
 // known asset prefixes. A model named item/x is not necessarily the item x.
 function resourceId(path,requested) {
+  const recipe=path.match(recipePath)
+  if(recipe){
+    const [,ns,domain,name]=recipe
+    const id=ns+':'+name,fileId=ns+':'+domain+'/'+name+'.json'
+    if(!requested||requested===id||requested===fileId)return {root:'data',id:requested??id,domain,fileId}
+    return
+  }
   const m=path.match(/^(?:.*\/)?(data|assets)\/([^/]+)\/(.+)$/)
   if(!m)return
   const [,root,ns,local]=m
@@ -104,7 +113,7 @@ function selector(o) {
       if(!d.resource && (o.id||o.ids))return false
     }
     if(o.recipe && !patterns.recipe.test(d.logical)) return false
-    if(o.field && !json.test(d.name) && !d.explicit) return false
+    if((o.field||o.ref) && !json.test(d.name) && !d.explicit) return false
     if(!o.files && !d.explicit){
       if (d.name.endsWith('.class') && !allowClasses) return false
       if (binary.test(d.name) && !forceText) return false
@@ -131,6 +140,7 @@ function stdin() {
 }
 export function* sources(o,paths,state) {
   const selected=selector(o),scope=resolve(o.pack||'.')
+  const root=unix(scope+sep)
   let budget=1024*MiB,entries=0
   function take(size,path) {
     if(size>32*MiB){state.warn(path+' 超过 32 MiB');return false}
@@ -144,7 +154,8 @@ export function* sources(o,paths,state) {
     if(depth && !explicit && !targets.length && inner.split('/').length>o.maxDepth)return
     const name=posix.basename(inner)
     if(/[\x00-\x1f\x7f]/.test(path)){state.warn('文件名中含控制字符 '+JSON.stringify(path));return}
-    const logical=depth?inner:unix(resolve(scope,path))
+    const absolute=depth?null:unix(resolve(scope,path))
+    const logical=depth?inner:absolute.startsWith(root)?absolute.slice(root.length):absolute
     const d={path,rel,inner,logical,name,size,explicit,archive:depth>0,containers}
     const container=zip.test(name)
     if(o.cat && container && !targets.length)throw Error('--cat 需要压缩包内的文件路径，请用 --files 列出')
@@ -155,7 +166,7 @@ export function* sources(o,paths,state) {
         try{data=read()}catch(err){state.warn(path+' '+err.message);return}
         if(!name.endsWith('.class') && (data.includes(0)||!isUtf8(data))) {
           state.binary++
-          if(explicit) state.warn(path+' 不是 UTF-8 文本')
+          if(explicit||o.recipe||o.ref||o.field) state.warn(path+' 不是 UTF-8 文本')
           return
         }
         if(data.length!==size) {state.warn(path+' 读取时大小发生变化');return}
@@ -167,7 +178,11 @@ export function* sources(o,paths,state) {
       if(targets.length) state.warn(path+' 不是可打开的压缩包')
       return
     }
-    if(depth && !targets.length && (!o.nested || depth>=3)) {state.nested++;return}
+    if(depth && !targets.length && (!o.nested || depth>=maxArchiveDepth)) {
+      state.nested++
+      if(o.nested)state.warn(path+' 超过 '+maxArchiveDepth+' 层自动嵌套限制')
+      return
+    }
     const warn=m=>state.warn(path+' '+m)
     const parents=[...containers,d]
     let found=false
@@ -199,7 +214,7 @@ export function* sources(o,paths,state) {
       continue
     }
     const [first,...targets]=unix(raw).split('!/')
-    if(targets.length>4 || targets.some(s=>!s)) throw Error('层级过深或成员路径为空 '+raw)
+    if(targets.length>maxArchiveDepth || targets.some(s=>!s)) throw Error('层级过深或成员路径为空 '+raw)
     const location=resolve(scope,first)
     let info
     try{info=lstatSync(location)}catch(e){state.warn(e.message);continue}

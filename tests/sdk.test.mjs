@@ -40,3 +40,24 @@ test('edited binary tags encode the edited value and validate child types',()=>{
   mcnbt.at(root,'/x/0').type=2
   assert.throws(()=>mcnbt.encode(root),{code:'invalid_nbt'})
 })
+
+test('SDK keeps exact references and incomplete role lookups distinct',async()=>{
+  const tmp=mkdtempDisposableSync(join(tmpdir(),'sdk refs '))
+  try{
+    const pack=tmp.path
+    mkdirSync(join(pack,'data/my/recipe'),{recursive:true})
+    const path='data/my/recipe/any.json'
+    writeFileSync(join(pack,path),'{"type":"other:form","odd":{"m:a":["m:b"]}}')
+    const refs=await mcrg.search({pack,ref:['m:a','m:b'],type:'recipe'})
+    assert.equal(refs.code,0)
+    assert.equal(refs.scope,'json-references')
+    assert.deepEqual(refs.rows.map(r=>[r.record.part,r.location]),[['key','/odd/m:a'],['value','/odd/m:a/0']])
+    const roles=await mcrg.search({pack,input:'m:b',ids:true})
+    assert.deepEqual(roles.rows,[])
+    assert.equal(roles.scanComplete,true)
+    assert.equal(roles.complete,false)
+    assert.equal(roles.code,2)
+    assert.equal(roles.unresolved,1)
+    assert.deepEqual(roles.examples,[{path,id:'my:any',role:'input',ref:'m:b',location:'/odd/m:a/0',part:'value'}])
+  }finally{tmp.remove()}
+})
