@@ -1,0 +1,48 @@
+import { join,delimiter } from 'node:path'
+import { mkdtempDisposableSync,existsSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+import { minecraftHome,build,root,execute,jdk } from '../src/java/runtime.mjs'
+import { libraries,compileJava } from './host.mjs'
+import { parse } from '../src/common/cli.mjs'
+import { openTransport } from '../src/bench/transport.mjs'
+import { queryClient } from '../src/bench/query.mjs'
+
+const {values:o}=parse(process.argv.slice(2),['mc-home','forge'],['data-only'])
+const deps=libraries(minecraftHome(o),o.forge)
+const tmp=mkdtempDisposableSync(join(process.platform==='darwin'?'/tmp':tmpdir(),'bench-real-'))
+const dir=join(tmp.path,'session')
+const cp=[tmp.path,join(build,'mcbench.jar'),...deps.vanilla]
+let processUnderTest
+try{
+  compileJava([join(root,'host/test/RuntimeSmoke.java')],cp,tmp.path)
+  const args=['-Xmx768m','-Djava.awt.headless=true','-cp',cp.join(delimiter),'dev.mcbench.RuntimeSmoke']
+  if(o['data-only']){
+    console.log(execute(jdk(),[...args,'--data-only'],{cwd:tmp.path}))
+  }else{
+    const child=processUnderTest=spawn(jdk(),[...args,dir],{cwd:tmp.path})
+    child.stderr.pipe(process.stderr)
+    child.stdout.pipe(process.stdout)
+    for(let n=0;n<600&&!existsSync(join(dir,'ready'))&&child.exitCode===null;n++)await delay(100)
+    assert.ok(existsSync(join(dir,'ready')),'Host did not start')
+    const transport=await openTransport(dir)
+    try{
+      const query=queryClient(transport.call)
+      const result=await query.server.item({tag:'demo:test'})
+      assert.deepEqual(result.rows.map(x=>x.id).sort(),['minecraft:iron_ingot','minecraft:quartz'])
+      const call=(...args)=>JSON.parse(execute(process.execPath,[join(root,'bin/mcquery'),'--session',dir,...args]))
+      const recipe=call('server','recipe','--id','demo:iron_from_stone','--details').rows[0]
+      assert.equal(recipe.duration,10)
+      assert.equal(recipe.result.id,'minecraft:iron_ingot')
+      assert.equal(recipe.ingredients[0].choices[0].id,'minecraft:stone')
+      assert.equal(call('server','item','--id','demo:missing').rows.length,0)
+      console.log('OK: real 1.20.1 registries, tags, RecipeManager, CLI and SDK')
+    }finally{transport.close()}
+  }
+}finally{
+  if(processUnderTest?.exitCode===null){processUnderTest.kill();await once(processUnderTest,'exit')}
+  tmp.remove()
+}

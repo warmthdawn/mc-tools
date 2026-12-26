@@ -2,6 +2,7 @@ package dev.mcbench;
 
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.*;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -49,6 +50,15 @@ public final class Workbench {
         }
 
         @Override public JsonElement call(String op, JsonObject args){
+            if(ClientQueries.OPS.contains(op)){
+                // Client configuration is available as soon as the game is loaded.
+                var result=CompletableFuture.supplyAsync(()->ClientQueries.call(mc,op,args),mc);
+                try{return result.get(8,TimeUnit.SECONDS);}
+                catch(ExecutionException e){
+                    if(e.getCause() instanceof Fault f)throw f;
+                    throw fail("client_error");
+                }catch(InterruptedException|TimeoutException e){result.cancel(false);throw fail("thread_timeout");}
+            }
             return dispatch(op,args);
         }
         private synchronized JsonElement dispatch(String op,JsonObject args){
@@ -59,8 +69,9 @@ public final class Workbench {
                 try{current=session=new GameSession(mc);}
                 catch(Fault f){
                     if(!op.equals("session.describe") || !f.getMessage().equals("no_local_world"))throw f;
-                    return obj("mode","client","protocol",VERSION,"world",false,
-                               "operations",java.util.List.of("session.describe"));
+                    var operations=new java.util.ArrayList<>(ClientQueries.OPS);
+                    operations.add("session.describe");
+                    return obj("mode","client","protocol",VERSION,"minecraft","1.20.1","operations",operations);
                 }
             }
             return session.call(op,args);

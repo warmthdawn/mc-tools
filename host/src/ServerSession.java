@@ -14,10 +14,16 @@ final class ServerSession implements Wire.Session {
     private final Map<ServerLevel,ServerViews> dimensions=new IdentityHashMap<>();
     ServerSession(MinecraftServer server){this.server=server;}
 
+    static List<String> operations(){
+        var all=new ArrayList<>(OPS);
+        all.addAll(GameQueries.SERVER);
+        all.addAll(Scene.OPS);
+        return all;
+    }
     private JsonElement dispatch(String op,JsonObject args){
         if(!server.m_130010_())throw fail("server_stopping");
         if(op.equals("session.describe"))return obj("source","game","mode","dedicated",
-            "minecraft","1.20.1","protocol",VERSION,"operations",OPS,"tick",server.m_129921_());
+            "minecraft","1.20.1","protocol",VERSION,"operations",operations(),"tick",server.m_129921_());
         ServerLevel level=server.m_129783_();
         if(args.has("dimension")){
             String id=str(args,"dimension");
@@ -28,12 +34,14 @@ final class ServerSession implements Wire.Session {
             }
             if(level==null)throw fail("unknown_dimension");
         }
+        if(Scene.OPS.contains(op))return Scene.read(level,args,op);
+        if(GameQueries.SERVER.contains(op))return GameQueries.server(server,level,op,args);
         var views=dimensions.computeIfAbsent(level,ServerViews::new);
         return views.call(op,args);
     }
 
     @Override public JsonElement call(String op,JsonObject args){
-        if(!OPS.contains(op) || (op.equals("recipes.find") && args.has("viewer")))throw fail("unsupported");
+        if(!operations().contains(op) || (op.equals("recipes.find") && args.has("viewer")))throw fail("unsupported");
         var future=new CompletableFuture<JsonElement>();
         server.execute(()->{
             if(future.isDone())return;

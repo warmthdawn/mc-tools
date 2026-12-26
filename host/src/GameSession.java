@@ -41,10 +41,17 @@ final class GameSession implements Wire.Session {
         "player.lookAtPoint","player.usePoint","hud.read","hud.capture","block.surface",
         "screen.read","screen.capture","screen.click","screen.clickAt","screen.drag","screen.scroll","screen.type",
         "screen.key","screen.close","menu.read","menu.click","block.read","block.inspect","block.simulate",
-        "world.providers","world.blocks","world.inspect","recipes.find","runtime.find","actions.index");
+        "world.providers","world.blocks","world.inspect","recipes.find","runtime.find","player.stack");
 
     boolean expired() {
         return closed || on(mc,()->mc.m_91092_()!=server || mc.f_91074_!=player || mc.f_91073_!=world);
+    }
+    private static List<String> operations(){
+        var all=new ArrayList<>(OPERATIONS);
+        all.addAll(ClientQueries.OPS);
+        all.addAll(GameQueries.SERVER);
+        all.addAll(Scene.OPS);
+        return all;
     }
     private record Connection(IntegratedServer server,LocalPlayer player,ClientLevel world,UUID uuid) {}
     GameSession(Minecraft mc) {
@@ -132,8 +139,10 @@ final class GameSession implements Wire.Session {
             hotbar.add(obj("index",i,"item",stack.id(),"count",stack.count()));
         }
         var off=CoreSurface.stack(player.m_21206_());
-        return obj("source","game","side","client","blockPos",new int[]{pos.m_123341_(),pos.m_123342_(),pos.m_123343_()},
+        var row=obj("source","game","side","client","blockPos",new int[]{pos.m_123341_(),pos.m_123342_(),pos.m_123343_()},
             "selected",inventory.f_35977_,"hotbar",hotbar,"offhand",obj("item",off.id(),"count",off.count()));
+        Scene.entity(player).entrySet().forEach(e->row.add(e.getKey(),e.getValue()));
+        return row;
     }
     private void requireWorldInput() {
         if (mc.f_91080_!=null || player.f_36096_!=player.f_36095_) throw fail("screen_busy");
@@ -234,15 +243,17 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(Scene.OPS.contains(op))return service(p->Scene.read(views.level,a,op));
+            if(GameQueries.SERVER.contains(op))return service(p->GameQueries.server(server,views.level,op,a));
             if (!OPERATIONS.contains(op)) throw fail("unsupported");
             return switch (op) {
                 case "session.describe" -> client(()->obj("source","game","protocol",VERSION,"mode","integrated",
-                    "minecraft","1.20.1","recipeQuery","cookingById","operations",OPERATIONS,"hud",HudReaders.describe(),
+                    "minecraft","1.20.1","world",true,"operations",operations(),"hud",HudReaders.describe(),
                     "recipeViewers",RecipeViewers.names(),
                     "focus",obj("active",mc.m_91302_(),"mouseGrabbed",mc.f_91067_.m_91600_(),
                         "overlay",mc.m_91265_()!=null,"pauseScreen",mc.f_91080_!=null && mc.f_91080_.m_7043_())));
                 case "observe" -> observe();
-                case "actions.index" -> client(()->ActionViews.index(mc,a));
+                case "player.stack" -> client(()->ClientQueries.held(mc,a));
                 case "player.read" -> client(this::playerState);
                 case "player.select" -> client(()->{
                     requireWorldInput();

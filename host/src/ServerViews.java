@@ -314,7 +314,7 @@ final class ServerViews {
             case "recipes.find" -> recipe(a);
             case "runtime.find" -> {
                 var result=RuntimeSearch.find(level.m_9598_(),level.m_7465_(),a);
-                meta().entrySet().forEach(e->result.add(e.getKey(),e.getValue()));
+                result.addProperty("source", "recipe".equals(str(a,"kind"))?"server.recipeManager":"server.registry");
                 yield result;
             }
             default -> throw fail("unsupported");

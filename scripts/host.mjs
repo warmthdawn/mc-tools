@@ -22,6 +22,7 @@ export function libraries(home,revision){
     'net/minecraftforge/mergetool/1.1.5/mergetool-1.1.5-api.jar',
     'net/minecraftforge/eventbus/6.2.33/eventbus-6.2.33.jar',
     'net/minecraftforge/forgespi/7.0.1/forgespi-7.0.1.jar',
+    'org/apache/maven/maven-artifact/3.8.5/maven-artifact-3.8.5.jar',
     'org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar',
     'org/lwjgl/lwjgl/3.3.1/lwjgl-3.3.1.jar',
     'org/lwjgl/lwjgl-glfw/3.3.1/lwjgl-glfw-3.3.1.jar'

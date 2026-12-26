@@ -1,0 +1,97 @@
+package dev.mcbench;
+
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.server.packs.*;
+import net.minecraft.server.packs.repository.ServerPacksSource;
+import net.minecraft.server.packs.resources.*;
+import net.minecraft.tags.*;
+import net.minecraft.world.item.crafting.RecipeManager;
+import static dev.mcbench.Wire.*;
+
+// Standalone vanilla runtime with real built-in registries and resource listeners.
+// Only the test JVM applies a temporary pack. No GUI, saves, Forge launcher or mod JARs.
+public final class RuntimeSmoke {
+    private static <T> void bind(RegistryAccess access,TagManager.LoadResult<T> result) {
+        var registry=access.m_175515_(result.f_203928_());
+        var values=new HashMap<TagKey<T>,List<Holder<T>>>();
+        result.f_203929_().forEach((id,entries)->
+            values.put(TagKey.m_203882_(result.f_203928_(),id),List.copyOf(entries)));
+        registry.m_203652_(values);
+    }
+    private static void reload(RegistryAccess access,RecipeManager recipes,Path pack) {
+        var packs=new ArrayList<PackResources>();
+        packs.add(new ServerPacksSource().m_246851_());
+        if (pack!=null) packs.add(new PathPackResources("lookup-demo",pack,false));
+        var tags=new TagManager(access);
+        try (var data=new MultiPackResourceManager(PackType.SERVER_DATA,packs)) {
+            SimpleReloadInstance.m_10815_(data,List.of(tags,recipes),Runnable::run,Runnable::run,
+                CompletableFuture.completedFuture(net.minecraft.util.Unit.INSTANCE)).m_7237_().join();
+            for (var result:tags.m_203904_()) bind(access,result);
+        }
+    }
+    public static void main(String[] args) throws Exception {
+        var output=System.out;
+        var errors=System.err;
+        Thread.currentThread().setUncaughtExceptionHandler((thread,error)->error.printStackTrace(errors));
+        SharedConstants.m_142977_();
+        Bootstrap.m_135870_();
+        var access=RegistryAccess.m_206165_(BuiltInRegistries.f_257047_);
+        var recipes=new RecipeManager();
+        var pack=Path.of("demo");
+        var recipe=pack.resolve("data/demo/recipes/iron_from_stone.json");
+        var tag=pack.resolve("data/demo/tags/items/test.json");
+        Files.createDirectories(recipe.getParent());
+        Files.createDirectories(tag.getParent());
+        Files.writeString(recipe,"""
+          {"type":"minecraft:smelting","ingredient":{"item":"minecraft:stone"},
+           "result":"minecraft:iron_ingot","experience":0,"cookingtime":10}
+          """, StandardOpenOption.CREATE_NEW);
+        Files.writeString(tag,"""
+          {"values":["minecraft:iron_ingot","minecraft:quartz"]}
+          """, StandardOpenOption.CREATE_NEW);
+        var empty=Path.of("empty");
+        var replacement=empty.resolve("data/demo/tags/items/test.json");
+        Files.createDirectories(replacement.getParent());
+        Files.writeString(replacement,"{\"replace\":true,\"values\":[]}", StandardOpenOption.CREATE_NEW);
+        for (int generation=0;generation<4;generation++) {
+            reload(access,recipes,generation==1?pack:generation==3?empty:null);
+            var result=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone"));
+            if(result.getAsJsonArray("rows").size()!=(generation==1?1:0)) throw new AssertionError(result);
+            if (generation>0) {
+                var members=RuntimeSearch.find(access,recipes,obj("kind","entry","registry","minecraft:item","tag","demo:test"));
+                int size=members.getAsJsonArray("rows").size();
+                var reverse=RuntimeSearch.find(access,recipes,obj("kind","tag","registry","minecraft:item",
+                    "entry","minecraft:quartz","id","demo:test"));
+                int have=reverse.getAsJsonArray("rows").size();
+                output.printf("pass=%d testTagMembers=%d quartzReferencesTag=%d%n",generation,size,have);
+                if (have!=(generation==1?1:0)) throw new AssertionError(reverse);
+                // Removing a pack doesn't explicitly clear old bindings in this standalone harness.
+                if (generation==1 && size!=2 || generation==3 && size!=0) throw new AssertionError(members);
+            }
+            output.printf("pass=%d registries=%d items=%d itemTags=%d recipeIds=%d testRecipe=%d%n",generation,
+                access.m_206193_().count(),BuiltInRegistries.f_257033_.m_6566_().size(),
+                BuiltInRegistries.f_257033_.m_203613_().count(),recipes.m_44073_().count(),
+                result.getAsJsonArray("rows").size());
+        }
+        reload(access,recipes,pack);
+        var details=GameQueries.recipe(recipes,access,obj("id","demo:iron_from_stone"));
+        output.println(details);
+        if (args.length==1 && args[0].equals("--data-only")) return;
+        Wire.listen(Path.of(args[0]),()->(op,a)->switch (op) {
+            case "session.describe" -> obj("source","headless-vanilla","operations",List.of("runtime.find","server.recipe"));
+            case "runtime.find" -> {
+                var r=RuntimeSearch.find(access,recipes,a);
+                r.addProperty("source","headless-vanilla");
+                yield r;
+            }
+            case "server.recipe" -> GameQueries.recipe(recipes,access,a);
+            default -> throw fail("unsupported");
+        });
+    }
+}

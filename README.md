@@ -10,8 +10,8 @@
 | mcjava | 按类、成员和签名定位 Java 定义和引用 |
 | mcdecomp | 读取选定的源码、反编译实现或字节码 |
 | mcnbt | NBT、SNBT 和区域文件 |
-| mcquery | 指定来源的运行时查询，包括脚本 API |
-| mcplay | 玩家视角、操作和输入 |
+| mcquery | 已加载的注册表、配方、模组、资源与脚本 API |
+| mcplay | 玩家、当前世界、界面、操作和输入 |
 | mcwatch | 订阅和回看 Host 捕获的事件 |
 | mcctl | 游戏时间、命令和重载 |
 | mcdev | 使用目标环境检查候选文件 |

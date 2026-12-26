@@ -12,7 +12,8 @@
     "mcrg": "bin/mcrg",
     "mcjava": "bin/mcjava",
     "mcdecomp": "bin/mcdecomp",
-    "mcnbt": "bin/mcnbt"
+    "mcnbt": "bin/mcnbt",
+    "mcquery": "bin/mcquery"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs"

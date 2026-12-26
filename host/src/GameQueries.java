@@ -1,0 +1,156 @@
+package dev.mcbench;
+
+import com.google.gson.*;
+import java.util.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraftforge.fml.ModList;
+import static dev.mcbench.Wire.*;
+
+final class GameQueries {
+    static final List<String> SERVER=List.of("server.recipe",
+        "server.mods","server.resource","server.packs","server.command","server.functions");
+    static ResourceLocation id(JsonObject a,String key){
+        String s=str(a,key);
+        if(s.length()>512||!s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||s.contains(".."))throw fail("bad_"+key);
+        return Objects.requireNonNull(ResourceLocation.m_135820_(s));
+    }
+    static int number(JsonObject a,String key,int fallback,int max){
+        int n=a.has(key)?num(a.get(key)):fallback;
+        if(n<0||n>max)throw fail("bad_"+key);
+        return n;
+    }
+    static final class Page {
+        final String exact,query;
+        final int offset,limit;
+        final JsonArray rows=new JsonArray();
+        int matches,scanned,skipped;
+        boolean more;
+        Page(JsonObject a){
+            offset=number(a,"offset",0,131071);
+            limit=number(a,"limit",16,128);
+            if(limit<1)throw fail("bad_limit");
+            exact=a.has("id")?str(a,"id"):null;
+            query=a.has("text")?str(a,"text").toLowerCase(Locale.ROOT):"";
+        }
+        boolean match(String key,String text){
+            return (exact==null||exact.equals(key)) && (query.isEmpty()||text.toLowerCase(Locale.ROOT).contains(query));
+        }
+        boolean offer(String key,String text,JsonObject obj){
+            if(++scanned>131072){skipped++;return false;}
+            if(match(key,text)&&matches++>=offset){
+                if(rows.size()==limit){more=true;return false;}
+                rows.add(obj);
+            }
+            return true;
+        }
+        JsonObject result(String source){
+            return obj("source",source,"rows",rows,"partial",skipped>0,"scanned",scanned,"skipped",skipped,
+                       "nextOffset",more?offset+rows.size():null);
+        }
+    }
+    static JsonObject resource(ResourceManager manager,JsonObject a,String side){
+        var key=id(a,"id");
+        var selected=manager.m_213713_(key);
+        var stack=manager.m_213829_(key).stream().map(x->x.m_215506_()).toList();
+        return obj("source",side+".resourceManager","id",key.toString(),"found",selected.isPresent(),
+            "selected",selected.map(res->res.m_215506_()).orElse(null),"stack",stack);
+    }
+    static JsonObject packs(ResourceManager manager,JsonObject a,String side){
+        var page=new Page(a);
+        try(var packs=manager.m_7536_()){
+            var it=packs.iterator();
+            while(it.hasNext()){
+                var entry=it.next();
+                String id=entry.m_5542_();
+                if(!page.offer(id,id,obj("id",id,"implementation",entry.getClass().getName())))break;
+            }
+        }
+        return page.result(side+".resourceManager");
+    }
+    static JsonObject mods(JsonObject a,String side){
+        var page=new Page(a);
+        for(var mod:ModList.get().getMods()){
+            var id=mod.getModId();
+            if(!page.offer(id,id+" "+mod.getDisplayName(),obj("id",id,"name",mod.getDisplayName(),
+                "version",mod.getVersion().toString(),"file",mod.getOwningFile().getFile().getFileName())))break;
+        }
+        return page.result(side+".modList");
+    }
+
+    static JsonObject stack(ItemStack stack){
+        if(stack.m_41619_())return obj("id",null,"count",0);
+        return obj("id",BuiltInRegistries.f_257033_.m_7981_(stack.m_41720_()).toString(),"count",stack.m_41613_());
+    }
+    static JsonObject recipe(net.minecraft.world.item.crafting.RecipeManager manager,net.minecraft.core.RegistryAccess access,JsonObject a){
+        var key=id(a,"id");
+        var rows=new JsonArray();
+        var recipe=manager.m_44043_(key).orElse(null);
+        var result=obj("source","server.recipeManager","view","advertised","partial",false);
+        if(recipe!=null){
+            var row=obj("id",key.toString(),"implementation",recipe.getClass().getName());
+            try{
+                row.addProperty("type",BuiltInRegistries.f_256990_.m_7981_(recipe.m_6671_()).toString());
+                row.addProperty("special",recipe.m_5598_());
+                row.add("result",stack(recipe.m_8043_(access)));
+                if(recipe instanceof AbstractCookingRecipe cooking)row.addProperty("duration",cooking.m_43753_());
+                var inputs=new JsonArray();
+                for(var ingredient:recipe.m_7527_()){
+                    if(inputs.size()>=128){result.addProperty("partial",true);break;}
+                    var choices=ingredient.m_43908_();
+                    var options=new JsonArray();
+                    for(var item:choices){
+                        if(options.size()>=32){result.addProperty("partial",true);break;}
+                        options.add(stack(item));
+                    }
+                    inputs.add(obj("choices",options,"total",choices.length));
+                }
+                row.add("ingredients",inputs);
+            }catch(RuntimeException|LinkageError error){
+                result.addProperty("partial",true);
+                row.addProperty("detailError",error.getClass().getSimpleName());
+            }
+            rows.add(row);
+        }
+        result.add("rows",rows);
+        return result;
+    }
+    static JsonObject command(MinecraftServer server,JsonObject a){
+        String line=a.has("text")?str(a,"text"):"";
+        if(line.startsWith("/"))line=line.substring(1);
+        if(line.length()>4096 || line.contains("\n"))throw fail("bad_command");
+        var dispatcher=server.m_129892_().m_82094_();
+        var source=server.m_129893_();
+        var parse=dispatcher.parse(line,source);
+        var node=parse.getContext().getLastChild().getNodes();
+        var parent=node.isEmpty()?dispatcher.getRoot():node.get(node.size()-1).getNode();
+        // Only describe registered grammar. Live completions can reveal players and coordinates.
+        return obj("source","server.brigadier","permission","console","input",line,
+            "partial",parent.getChildren().size()>128,
+            "children",parent.getChildren().stream().limit(128).map(n->n.getUsageText()).toList(),
+            "usage",dispatcher.getSmartUsage(parent,source).values().stream().limit(128).toList());
+    }
+    static JsonObject server(MinecraftServer server,ServerLevel level,String op,JsonObject a){
+        return switch(op){
+            case "server.recipe" -> recipe(level.m_7465_(),level.m_9598_(),a);
+            case "server.mods" -> mods(a,"server");
+            case "server.resource" -> resource(server.m_177941_(),a,"server");
+            case "server.packs" -> packs(server.m_177941_(),a,"server");
+            case "server.command" -> command(server,a);
+            case "server.functions" -> {
+                var page=new Page(a);
+                for(var key:server.m_129890_().m_136130_()){
+                    var text=key.toString();
+                    if(!page.offer(text,text,obj("id",text)))break;
+                }
+                yield page.result("server.functionManager");
+            }
+            default -> throw fail("unsupported");
+        };
+    }
+}
