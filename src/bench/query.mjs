@@ -1,5 +1,8 @@
 import { fail } from '../common/cli.mjs'
-import { allowed, required, argumentsFor, request, emit } from './args.mjs'
+import { allowed, required, argumentsFor, emit } from './args.mjs'
+
+import extensions from '../../host/extensions/catalog.json' with {type:'json'}
+import {openTransport} from './transport.mjs'
 
 const page=['id','text','offset','limit']
 const catalog={
@@ -13,11 +16,30 @@ const server={
 }
 const client={...catalog,item:['id','nbt'],bindings:page}
 const viewer={recipe:['input','output','category','limit','offset']}
-const scoped=[...page,'stage']
-const members=[...scoped,'of']
-const kubejs={events:scoped,globals:scoped,scripts:scoped,members,recipe:page}
-const crt={loaders:page,brackets:scoped,classes:scoped,globals:scoped,members}
-export const sources={server,client,kubejs,crt,jei:{recipe:[...viewer.recipe,'includeHidden']},emi:viewer}
+function scriptTopics(spec){
+  return Object.fromEntries(spec.topics.map(topic=>[topic,[...page,
+    ...(!spec.unstaged?.includes(topic)?['stage']:[]),...(topic==='members'?['of']:[])]]))
+}
+export const sources={server,client}
+for(const [name,extension] of Object.entries(extensions)){
+  if(extension.script)sources[name]=scriptTopics(extension.script)
+  if(extension.viewer)sources[name]={recipe:[...viewer.recipe,...(extension.viewer.includeHidden?['includeHidden']:[])]}
+}
+function scriptRequest(engine,topic,a,spec){
+  const topics=scriptTopics(spec)
+  if(!Object.hasOwn(topics,topic))fail('bad_topic','未注册的脚本查询主题 '+topic)
+  allowed(a,topics[topic])
+  if(a.id!==undefined&&a.text!==undefined)fail('bad_filter','--id 与 --text 互斥')
+  if(topic==='members')required(a,'of')
+  if(a.stage!==undefined&&spec.stages&&!spec.stages.includes(a.stage))
+    fail('bad_stage','--stage 可用 '+spec.stages.join(' '))
+  return [engine+'.'+topic,a]
+}
+function viewerRequest(name,a){
+  if(!a.input&&!a.output)fail('usage','查看器需要 --input 或 --output')
+  for(const k of ['input','output'])if(typeof a[k]==='string'&&/^fluid:[^:]+:/.test(a[k]))a[k]={fluid:a[k].slice(6)}
+  return ['recipes.find',{viewer:name,...a}]
+}
 const variantNames=['item','block','fluid']
 const registry=name=>variantNames.includes(name)?'minecraft:'+name:name
 export function queryRequest(source,topic,values={}){
@@ -26,18 +48,8 @@ export function queryRequest(source,topic,values={}){
     fail('usage','用 mcquery 来源 主题 查询，见 mcquery --help')
   const a={...values},key=source+'.'+topic
   allowed(a,sources[source][topic])
-  if(source==='kubejs'||source==='crt'){
-    if(a.id!==undefined&&a.text!==undefined)fail('bad_filter','--id 与 --text 互斥')
-    if(topic==='members')required(a,'of')
-    if(source==='kubejs'&&a.stage!==undefined&&!['startup','server','client'].includes(a.stage))
-      fail('bad_stage','--stage 应使用 startup、server 或 client')
-    return [key,a]
-  }
-  if(source==='jei'||source==='emi'){
-    if(!a.input&&!a.output)fail('usage','查看器需要 --input 或 --output')
-    for(const k of ['input','output'])if(typeof a[k]==='string'&&a[k].startsWith('fluid:'))a[k]={fluid:a[k].slice(6)}
-    return ['recipes.find',{viewer:source,...a}]
-  }
+  if(extensions[source]?.script)return scriptRequest(source,topic,a,extensions[source].script)
+  if(extensions[source]?.viewer)return viewerRequest(source,a)
   if(source==='server'){
     if(topic==='recipe'&&a.details){required(a,'id');allowed(a,['id','details','mixins']);delete a.details;return [key,a]}
     if([...variantNames,'recipe','entry','tag','registry'].includes(topic)){
@@ -58,8 +70,8 @@ export function queryRequest(source,topic,values={}){
 }
 export function queryResult(source,topic,args,result){
   if(source==='session'){
-    const {mode,protocol,minecraft,operations,recipeViewers,hud,virtual}=result
-    return {mode,protocol,minecraft,operations,recipeViewers,hud,virtual}
+    const {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,scripts,hud,virtual,directory,hostReload,pid}=result
+    return {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,scripts,hud,virtual,directory,hostReload,pid}
   }
   if(source==='client'&&topic==='bindings'){
     const q=args.text?.toLowerCase(),offset=args.offset??0,limit=args.limit??16
@@ -73,14 +85,56 @@ export function queryResult(source,topic,args,result){
   return result
 }
 
+// An unknown source must be advertised by the Host as a script adapter or a
+// viewer. Never forward arbitrary strings as operations on another surface.
+async function extended(call,name,topic,values,kind){
+  if(typeof name!=='string'||typeof topic!=='string'||!/^[a-z][a-z0-9_]{0,47}$/.test(name)||!/^[a-z][a-z0-9_]{0,47}$/.test(topic))
+    fail('usage','需要来源和查询主题')
+  const info=await call('session.describe',{})
+  const spec=info.scripts?.[name]
+  if(kind!=='viewer'&&spec?.topics?.includes(topic)&&info.operations?.includes(name+'.'+topic))
+    return call(...scriptRequest(name,topic,{...values},spec))
+  if(kind!=='script'&&topic==='recipe'&&info.recipeViewers?.includes(name)){
+    allowed(values,[...viewer.recipe,'includeHidden'])
+    return call(...viewerRequest(name,{...values}))
+  }
+  fail('unsupported','当前 Host 没有注册该查询，请用 mcquery session 查看能力',{name,topic})
+}
+
+async function lookup(call,source,topic,a){
+  if(source&&source!=='session'&&!Object.hasOwn(sources,source))return extended(call,source,topic,a)
+  const [op,args]=queryRequest(source,topic,a)
+  const result=await call(op,args)
+  // Allow the game thread to yield between sparse pages. Keep the cursor
+  // visible if the per-call budget is exhausted or the result page is full.
+  if(source==='server'&&topic==='recipe'&&result.offsetMode==='recipeIds'){
+    const limit=args.limit??16
+    let previous=args.offset??0
+    for(let n=1;n<64 && result.rows.length<limit && result.nextOffset!=null;n++){
+      const offset=result.nextOffset
+      if(!Number.isInteger(offset)||offset<=previous)fail('invalid_cursor','Host 返回了重复的配方游标')
+      const next=await call(op,{...args,offset,limit:limit-result.rows.length})
+      if(result.hostReload!==next.hostReload)fail('stale_query','查询期间数据已重载，请从头查询')
+      previous=offset
+      result.rows.push(...next.rows)
+      result.nextOffset=next.nextOffset
+      result.scanned+=next.scanned
+      result.skipped+=next.skipped
+      result.partial||=next.partial
+      for(const [key,count] of Object.entries(next.unresolved??{}))
+        result.unresolved[key]=(result.unresolved[key]??0)+count
+    }
+  }
+  return queryResult(source,topic,a,result)
+}
+
 export function queryClient(call){
-  const query={session:async()=>queryResult('session',null,{},await call('session.describe',{}))}
+  const query={session:()=>lookup(call,'session',undefined,{}),
+    script:(engine,topic,options={})=>extended(call,engine,topic,options,'script'),
+    viewer:(name,options)=>extended(call,name,'recipe',options,'viewer')}
   for(const [source,topics] of Object.entries(sources)){
     query[source]={}
-    for(const topic of Object.keys(topics))query[source][topic]=async (a={})=>{
-      const result=await call(...queryRequest(source,topic,a))
-      return queryResult(source,topic,a,result)
-    }
+    for(const topic of Object.keys(topics))query[source][topic]=(a={})=>lookup(call,source,topic,a)
   }
   return query
 }
@@ -117,6 +171,11 @@ export async function main(args){
   }
   const {positionals:[source,topic,...extra],payload}=parsed
   if(extra.length)fail('usage','多余的位置参数 '+extra[0])
-  const result=await request(parsed,...queryRequest(source,topic,payload))
-  emit(queryResult(source,topic,payload,result))
+  let connection
+  async function call(op,args){
+    connection??=await openTransport(parsed.directory,{timeoutMs:parsed.timeoutMs})
+    return connection.call(op,args)
+  }
+  try{emit(await lookup(call,source,topic,payload))}
+  finally{connection?.close()}
 }

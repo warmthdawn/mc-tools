@@ -325,11 +325,11 @@ final class GameSession implements Wire.Session {
             if(GameQueries.SERVER.contains(op))return service(p->GameQueries.server(server,views.level,op,a));
             if (!OPERATIONS.contains(op)) throw fail("unsupported");
             return switch (op) {
-                case "session.describe" -> client(()->obj("source","game","protocol",VERSION,"mode","integrated",
+                case "session.describe" -> client(()->Workbench.capabilities(obj("source","game","protocol",VERSION,"mode","integrated",
                     "minecraft","1.20.1","world",true,"virtual",VirtualInput.enabled(),"operations",operations(),"hud",HudReaders.describe(),
                     "recipeViewers",RecipeViewers.names(),
                     "focus",obj("active",mc.m_91302_(),"mouseGrabbed",mc.f_91067_.m_91600_(),
-                        "overlay",mc.m_91265_()!=null,"pauseScreen",mc.f_91080_!=null && mc.f_91080_.m_7043_())));
+                        "overlay",mc.m_91265_()!=null,"pauseScreen",mc.f_91080_!=null && mc.f_91080_.m_7043_()))));
                 case "observe" -> observe();
                 case "player.stack" -> client(()->ClientQueries.held(mc,a));
                 case "player.read" -> client(this::playerState);

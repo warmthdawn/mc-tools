@@ -31,11 +31,17 @@ mcquery emi recipe --input fluid:minecraft:water
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
 
+### 当前会话的能力
+
+mcquery session 列出 operations 和已注册的 scripts、recipeReaders、recipeViewers。脚本的 topics、defaultStage、stages 来自扩展自身。主菜单和已进入世界时的可用操作可能不同，实际可用范围以 operations 为准。真实 Host 还报告 directory、pid 和 hostReload。把目录和进程号与 mcenv session 返回值对照，避免误连另一份实例。hostReload 只计经 Host 完成并确认的重载。
+
+对于清单外的新扩展，可直接使用 mcquery 引擎名 主题名，或用 SDK 的 host.query.script(engine, topic, options)、host.query.viewer(name, options)。客户端会先确认 Host 注册了该能力。只有脚本和查看器的查询会经过这条路径。
+
 ### 服务端配方
 
 server recipe 支持 --type 配方类型、--serializer 序列化器、--input 物品或 #标签、--output 物品或 fluid:命名空间:路径，可组合。标签按已加载原料候选的成员关系判断，不能据此推断原始文件使用了哪个标签。查询仅读配方公开的候选和产物，不尝试合成、投掷概率或访问当前玩家。view 为 advertised。动态配方、缺少流体读取器或候选过多时检查 partial、skipped 和 unresolved。没有命中只适用于已读到的公开信息。
 
-筛选时 offsetMode 为 recipeIds，nextOffset 指向下一个待检查的配方索引。单轮最多访问 2048 个配方，空页也可能需要继续。查询期间若发生数据重载，应从头重查。--details 配合单个 --id 读取完整候选、产物、数量和可用的概率。type 和 serializer 分开返回。
+筛选时 offsetMode 为 recipeIds，nextOffset 指向下一个待检查的配方索引。Host 每批最多访问 2048 个配方，CLI 与 SDK 自动衔接最多 64 批，读到 limit 即返回。空页也请检查 nextOffset。查询期间若发生数据重载，应从头重查。--details 配合单个 --id 读取完整候选、产物、数量和可用的概率。type 和 serializer 分开返回。
 
 所有配方使用 outputs 和 fluids，outputSources 说明来源。没有专用读取器时只读通用 result。安装可选的 Create 扩展后，砂砾粉碎配方的 outputs 会包含沙子、燧石和黏土球。extensions.create 提供该扩展的 duration 和 heat 等额外信息。SDK 可直接读取 row.outputs，无须根据具体模组名分支。
 

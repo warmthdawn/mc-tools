@@ -28,6 +28,8 @@ mcenv host -C "$LAB" --install --extension kubejs --extension crt
 
 按目标实例选择扩展。kubejs 对应 KubeJS Forge 2001.6.5 和 Rhino 2001.2，crt 对应 CraftTweaker Forge 14。构建使用 MC_PACK/mods 内的实际 JAR。两项扩展支持独立服务端及集成服。客户端侧查询需要客户端。
 
+在扩展清单里声明构建依赖和适用端。脚本扩展可以在 script 中声明脚本后缀、默认阶段与可用主题，构建时会把说明写入对应 JAR。注册时 Scripts.register 读取随附说明，扩展也可以显式提供 JsonObject。需要客户端的阶段由 clientStages 声明，localStages 可同时在专服使用，compileOnClient 决定编译能否在主菜单进行。查看器注册时声明是否支持 includeHidden。配方读取器返回通用 outputs 和 fluids，其他属性会归入 extensions 下相应名称。核心 Host 可不安装任何这些扩展。
+
 ## 集成测试
 
 使用可信的 Forge 1.20.1 安装，设置 MC_HOME、MC_PACK、JAVA_HOME。先运行 README 的 deps 命令。以下命令适用于同时安装相关模组的实例，可以按上文选择部分扩展并删去对应测试开关。

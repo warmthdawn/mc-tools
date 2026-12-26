@@ -20,7 +20,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod("mcbench_jei")
 public final class JeiReader {
     public JeiReader() {
-        if (!RecipeViewers.register("jei",Plugin::open)) throw new IllegalStateException("duplicate JEI reader");
+        if (!RecipeViewers.register("jei",Plugin::open,true)) throw new IllegalStateException("duplicate JEI reader");
     }
     @JeiPlugin
     public static final class Plugin implements IModPlugin {

@@ -28,8 +28,8 @@ final class ServerSession implements Wire.Session {
     private JsonElement dispatch(String op,JsonObject args){
         if(generation!=Controls.changes.get()){dimensions.clear();generation=Controls.changes.get();}
         if(!server.m_130010_())throw fail("server_stopping");
-        if(op.equals("session.describe"))return obj("source","game","mode","dedicated",
-            "minecraft","1.20.1","protocol",VERSION,"operations",operations(),"tick",server.m_129921_());
+        if(op.equals("session.describe"))return Workbench.capabilities(obj("source","game","mode","dedicated",
+            "minecraft","1.20.1","protocol",VERSION,"operations",operations(),"tick",server.m_129921_()));
         if(Candidates.SERVER.contains(op))return Candidates.check(server,op,args);
         if(Scripts.matches(op)){
             if(Scripts.client(op,args))throw fail("client_required");

@@ -299,6 +299,7 @@ final class ServerViews {
             case "world.inspect" -> batch(a);
             case "runtime.find" -> {
                 var result=RuntimeSearch.find(level.m_9598_(),level.m_7465_(),a);
+                result.addProperty("hostReload",Controls.changes.get());
                 result.addProperty("source", "recipe".equals(str(a,"kind"))?"server.recipeManager":"server.registry");
                 yield result;
             }

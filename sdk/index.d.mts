@@ -110,7 +110,7 @@ export const mcnbt:{
 
 type Range={offset?:number,limit?:number}
 type Filter=Range & {id?:string,text?:string}
-export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,view?:string,offsetMode?:string,skipped?:number,unresolved?:Record<string,number>,nextOffset?:number|null,suggestions?:string[],
+export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,hostReload?:number,view?:string,offsetMode?:string,skipped?:number,unresolved?:Record<string,number>,nextOffset?:number|null,suggestions?:string[],
   conflicts?:{entry:string,tag:string,listed:boolean,bound:boolean}[]}
 type CatalogEntry=Data & MixinEvidence & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
@@ -128,7 +128,9 @@ type ZenOptions=Filter & {stage?:string}
 type ScriptEntry=Data & Id & {membersOf?:string}
 type Signature=ScriptEntry & {kind:string,parameters?:{name:string|null,type:string,varargs:boolean}[],returns?:string,java?:string,owner?:string}
 type Schema=ScriptEntry & {call:string,mode?:'json'|'schema',overloads?:{arity:number,parameters:string[],kind?:'json'}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
-type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[]}
+type ScriptSpec={topics:string[],stages?:string[],defaultStage:string,clientStages?:string[],suffix?:string,root?:string}
+type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[],
+  recipeReaders?:string[],scripts?:Record<string,ScriptSpec>,directory?:string,pid?:number,hostReload?:number}
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>
   packs:Browse
@@ -136,6 +138,8 @@ interface Catalog {
 }
 export interface Query {
   session():Async<Session>
+  script(engine:string,topic:string,options?:Filter & {stage?:string,of?:string}):Async<Page>
+  viewer(name:string,options:ViewerRequest & {includeHidden?:boolean}):Async<Page>
   server:Catalog & {
     registry:Browse
     entry:Browse<CatalogEntry,Filter & {registry?:string,tag?:string,mixins?:boolean}>

@@ -62,3 +62,33 @@ test('runtime mixin metadata is opt-in on selected implementations',()=>{
     ['server.recipe',{id:'m:dust',mixins:true}])
   assert.throws(()=>queryRequest('server','tag',{mixins:true}))
 })
+
+test('registered third-party providers are callable, unadvertised actions are never forwarded',async()=>{
+  const seen=[]
+  const query=queryClient(async(op,args)=>{
+    if(op==='session.describe')return {mode:'test',scripts:{sample:{topics:['bindings'],defaultStage:'build'}},
+      operations:['sample.bindings','player.attack'],recipeViewers:['catalog'],hostReload:4,directory:'/instance'}
+    seen.push([op,args])
+    return {rows:[]}
+  })
+  assert.equal((await query.session()).directory,'/instance')
+  await query.script('sample','bindings',{stage:'build',id:'run'})
+  await query.viewer('catalog',{input:'m:gear'})
+  await assert.rejects(query.script('player','attack'),{code:'unsupported'})
+  assert.deepEqual(seen,[['sample.bindings',{stage:'build',id:'run'}],
+    ['recipes.find',{viewer:'catalog',input:'m:gear'}]])
+})
+
+test('sparse recipe pages share a bounded cursor and reject reloads mid-query',async()=>{
+  let changed=false
+  const q=queryClient(async(op,a)=>({
+    offsetMode:'recipeIds',nextOffset:a.offset?null:2048,rows:a.offset?[{id:'m:second'}]:[],
+    scanned:2048,partial:true,skipped:1,unresolved:{opaque_output:1},hostReload:changed&&a.offset?2:1
+  }))
+  const page=await q.server.recipe({output:'m:item'})
+  assert.equal(page.scanned,4096)
+  assert.equal(page.rows[0].id,'m:second')
+  assert.equal(page.unresolved.opaque_output,2)
+  changed=true
+  await assert.rejects(q.server.recipe({output:'m:item'}),{code:'stale_query'})
+})

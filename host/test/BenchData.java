@@ -155,6 +155,10 @@ public final class BenchData extends ForgeClientLaunchHandler {
         var scripts=loader.loadClass("dev.mcbench.Scripts");
         var ops=scripts.getDeclaredMethod("operations");
         var script=scripts.getDeclaredMethod("dispatch",String.class,json);
+        var describe=scripts.getDeclaredMethod("describe");
+        describe.setAccessible(true);
+        var recipeReaders=loader.loadClass("dev.mcbench.GameQueries").getDeclaredMethod("recipeSources");
+        recipeReaders.setAccessible(true);
         var candidate=loader.loadClass("dev.mcbench.Candidates").getDeclaredMethod("json",String.class,json);
         var mods=loader.loadClass("dev.mcbench.GameQueries").getDeclaredMethod("mods",json,String.class);
         var wire=loader.loadClass("dev.mcbench.Wire");
@@ -175,7 +179,8 @@ public final class BenchData extends ForgeClientLaunchHandler {
         }
         actions.put("server.mods",a->mods.invoke(null,a,"forge-test"));
         actions.put("session.describe",a->obj.invoke(null,(Object)new Object[]{
-            "mode","test-forge-data","protocol",1,"minecraft","1.20.1","operations",actions.keySet()}));
+            "mode","test-forge-data","protocol",1,"minecraft","1.20.1","operations",actions.keySet(),
+            "scripts",describe.invoke(null),"recipeReaders",recipeReaders.invoke(null),"hostReload",0}));
         var tasks=new ArrayBlockingQueue<FutureTask<Object>>(16);
         var handler=Proxy.newProxyInstance(loader,new Class<?>[]{session},(proxy,method,args)->{
             var endpoint=actions.get((String)args[0]);

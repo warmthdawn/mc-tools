@@ -37,10 +37,12 @@ public final class RecipeViewers {
     public interface Lookup {
         Stream<Hit> find(Ingredient key, boolean input, String category, boolean includeHidden);
     }
-    private static final Map<String,Supplier<Lookup>> readers=new TreeMap<>();
+    private record Reader(Supplier<Lookup> open,boolean hidden){}
+    private static final Map<String,Reader> readers=new TreeMap<>();
     private static final int MAX=4096;
-    public static synchronized boolean register(String name,Supplier<Lookup> open) {
-        return ("jei".equals(name) || "emi".equals(name)) && open!=null && readers.putIfAbsent(name,open)==null;
+    public static synchronized boolean register(String name,Supplier<Lookup> open,boolean supportsHidden) {
+        return name.matches("[a-z][a-z0-9_]{0,47}")&&open!=null&&
+            readers.putIfAbsent(name,new Reader(open,supportsHidden))==null;
     }
     static synchronized List<String> names() { return List.copyOf(readers.keySet()); }
 
@@ -73,13 +75,13 @@ public final class RecipeViewers {
         if (!Set.of("viewer","input","output","category","includeHidden","limit","offset").containsAll(a.keySet())
             || (!a.has("input") && !a.has("output"))) throw fail("bad_filter");
         String viewer=str(a,"viewer");
-        Supplier<Lookup> open;
-        synchronized (RecipeViewers.class) {open=readers.get(viewer);}
-        if (open==null) throw fail("viewer_unavailable");
+        Reader reader;
+        synchronized (RecipeViewers.class) {reader=readers.get(viewer);}
+        if (reader==null) throw fail("viewer_unavailable");
         int limit=a.has("limit")?num(a.get("limit")):16;
         int offset=a.has("offset")?num(a.get("offset")):0;
         if (limit<1 || limit>128 || offset<0 || offset>=MAX) throw fail("bad_filter");
-        if (a.has("includeHidden") && (!viewer.equals("jei") || !a.get("includeHidden").isJsonPrimitive()
+        if (a.has("includeHidden") && (!reader.hidden || !a.get("includeHidden").isJsonPrimitive()
             || !a.getAsJsonPrimitive("includeHidden").isBoolean())) throw fail("bad_filter");
         boolean hidden=a.has("includeHidden") && a.get("includeHidden").getAsBoolean();
         String category=a.has("category")?key(a,"category").toString():null;
@@ -89,7 +91,7 @@ public final class RecipeViewers {
         int scanned=0, matches=0;
         boolean more=false,partial=false;
         try {
-            var index=open.get();
+            var index=reader.open.get();
             if (index==null) throw fail("viewer_not_ready");
             // Multiple JEI focuses form a union. Intersect by category AND object identity.
             // Display IDs can be missing, synthesized or shared by different recipes.

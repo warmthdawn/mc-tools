@@ -10,7 +10,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod("mcbench_emi")
 public final class EmiReader {
     public EmiReader() {
-        if (!RecipeViewers.register("emi",()->open(EmiApi.getRecipeManager())))
+        if (!RecipeViewers.register("emi",()->open(EmiApi.getRecipeManager()),false))
             throw new IllegalStateException("duplicate EMI reader");
     }
     static RecipeViewers.Lookup open(EmiRecipeManager manager) {

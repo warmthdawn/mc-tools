@@ -17,6 +17,14 @@ import static dev.mcbench.Wire.*;
 public final class Workbench {
     private static final String DIRECTORY=System.getProperty("mcbench.dir","");
     private static final AtomicBoolean started=new AtomicBoolean();
+    static JsonObject capabilities(JsonObject row){
+        row.add("scripts",Scripts.describe());
+        row.add("recipeReaders",JSON.toJsonTree(GameQueries.recipeSources()));
+        row.addProperty("directory",net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().toAbsolutePath().normalize().toString());
+        row.addProperty("hostReload",Controls.changes.get());
+        row.addProperty("pid",ProcessHandle.current().pid());
+        return row;
+    }
     static boolean enabled(){ return !DIRECTORY.isBlank(); }
 
     private static void start(Wire.Session host){
@@ -60,8 +68,7 @@ public final class Workbench {
         }
 
         @Override public JsonElement call(String op, JsonObject args){
-            boolean clientScript=Scripts.client(op,args)||op.equals("dev.kubejs")||
-                op.startsWith("kubejs.")&&args.has("stage")&&str(args,"stage").equals("startup");
+            boolean clientScript=Scripts.local(op,args);
             if(ClientQueries.OPS.contains(op)||clientScript){
                 // Client configuration is available as soon as the game is loaded.
                 var result=CompletableFuture.supplyAsync(()->clientScript?Scripts.dispatch(op,args):ClientQueries.call(mc,op,args),mc);
@@ -84,10 +91,8 @@ public final class Workbench {
                     var operations=new java.util.ArrayList<>(ClientQueries.OPS);
                     operations.add("session.describe");
                     operations.addAll(Events.OPS);
-                    for(var opName:Scripts.operations())
-                        if(opName.equals("dev.kubejs")||opName.startsWith("kubejs.")&&!opName.endsWith(".recipe"))
-                            operations.add(opName);
-                    return obj("mode","client","protocol",VERSION,"minecraft","1.20.1","operations",operations);
+                    operations.addAll(Scripts.operations(true));
+                    return capabilities(obj("mode","client","protocol",VERSION,"minecraft","1.20.1","operations",operations));
                 }
             }
             return session.call(op,args);

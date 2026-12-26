@@ -12,26 +12,72 @@ public final class Scripts {
         void query(String topic,View page);
         JsonObject check(String file,String text,String stage);
     }
-    private static final Map<String,Adapter> installed=new ConcurrentHashMap<>();
-    private static final Map<String,List<String>> topics=Map.of(
-        "kubejs",List.of("events","globals","members","recipe","scripts"),
-        "crt",List.of("classes","globals","members","brackets","loaders"));
-    public static void register(String engine,Adapter adapter){
-        if(!topics.containsKey(engine)||installed.putIfAbsent(engine,adapter)!=null)throw new IllegalArgumentException(engine);
-    }
-    static List<String> operations(){
-        var result=new ArrayList<String>();
-        for(var engine:new TreeSet<>(installed.keySet())){
-            for(var topic:topics.get(engine))result.add(engine+"."+topic);
-            result.add("dev."+engine);
+    private record Engine(Adapter adapter,JsonObject spec){
+        boolean has(String field,String item){
+            return spec.has(field)&&spec.getAsJsonArray(field).contains(new JsonPrimitive(item));
         }
+        String stage(JsonObject args){
+            return args.has("stage")?str(args,"stage"):str(spec,"defaultStage");
+        }
+        boolean checkOnClient(){return GameQueries.flag(spec,"compileOnClient");}
+    }
+    private static final Map<String,Engine> installed=new ConcurrentHashMap<>();
+    private static final Set<String> RESERVED=Set.of("dev","server","client","script","session","control","world",
+        "runtime","events","player","recipes","screen","hud","menu","block","input","function","model","tag","recipe","pack");
+    public static void register(String engine,Adapter adapter){
+        if(!engine.matches("[a-z][a-z0-9_]{0,47}"))throw new IllegalArgumentException(engine);
+        String resource="/META-INF/mcbench."+engine+".json";
+        try(var stream=adapter.getClass().getResourceAsStream(resource)){
+            if(stream==null)throw new IllegalArgumentException("Missing script description "+resource);
+            var spec=JsonParser.parseReader(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8));
+            register(engine,adapter,spec.getAsJsonObject());
+        }catch(java.io.IOException ex){throw new IllegalStateException(resource,ex);}
+    }
+    public static void register(String engine,Adapter adapter,JsonObject spec){
+        if(!engine.matches("[a-z][a-z0-9_]{0,47}")||RESERVED.contains(engine)||adapter==null||
+            !str(spec,"defaultStage").matches("[a-zA-Z0-9_.-]{1,128}"))throw new IllegalArgumentException(engine);
+        var topics=spec.getAsJsonArray("topics");
+        if(topics==null||topics.isEmpty()||topics.size()>64)throw new IllegalArgumentException("topics");
+        for(var topic:topics)if(!topic.getAsString().matches("[a-z][a-z0-9_]{0,47}"))
+            throw new IllegalArgumentException(topic.toString());
+        if(installed.putIfAbsent(engine,new Engine(adapter,spec.deepCopy()))!=null)throw new IllegalArgumentException(engine);
+    }
+    static JsonObject describe(){
+        var result=new JsonObject();
+        new TreeMap<>(installed).forEach((name,engine)->result.add(name,engine.spec.deepCopy()));
         return result;
     }
-    static boolean matches(String op){
-        return op.startsWith("kubejs.")||op.startsWith("crt.")||op.equals("dev.kubejs")||op.equals("dev.crt");
+    static List<String> operations(){return operations(false);}
+    static List<String> operations(boolean menu){
+        var result=new ArrayList<String>();
+        new TreeMap<>(installed).forEach((name,engine)->{
+            boolean staged=engine.spec.has("clientStages")||engine.spec.has("localStages");
+            for(var topic:engine.spec.getAsJsonArray("topics")){
+                String key=topic.getAsString();
+                if(!menu||staged&&!engine.has("unstaged",key))result.add(name+"."+key);
+            }
+            if(!menu||engine.checkOnClient())result.add("dev."+name);
+        });
+        return result;
     }
+    private static Engine engine(String op){
+        int split=op.indexOf('.');
+        if(split<1)return null;
+        if(op.startsWith("dev."))return installed.get(op.substring(split+1));
+        var item=installed.get(op.substring(0,split));
+        return item!=null&&item.has("topics",op.substring(split+1))?item:null;
+    }
+    static boolean matches(String op){return engine(op)!=null;}
     static boolean client(String op,JsonObject a){
-        return op.startsWith("kubejs.")&&a.has("stage")&&str(a,"stage").equals("client");
+        var engine=engine(op);
+        return engine!=null&&engine.has("clientStages",engine.stage(a));
+    }
+    static boolean local(String op,JsonObject args){
+        var engine=engine(op);
+        if(engine==null)return false;
+        if(op.startsWith("dev.")&&engine.checkOnClient())return true;
+        String stage=engine.stage(args);
+        return engine.has("clientStages",stage)||engine.has("localStages",stage);
     }
     public static JsonObject data(Object... pairs){return obj(pairs);}
     public static RuntimeException error(String code){return fail(code);}
@@ -109,18 +155,18 @@ public final class Scripts {
     }
     static JsonObject dispatch(String op,JsonObject a){
         var parts=op.split("[.]",2);
-        String engine=parts[0].equals("dev")?parts[1]:parts[0];
-        var adapter=installed.get(engine);
-        if(adapter==null)throw fail("script_adapter_unavailable");
-        String stage=a.has("stage")?str(a,"stage"):(engine.equals("crt")?"crafttweaker":"server");
-        if(!stage.matches("[a-zA-Z0-9_.-]{1,128}"))throw fail("bad_stage");
-        if(engine.equals("kubejs")&&!Set.of("startup","server","client").contains(stage))throw fail("bad_stage");
+        var selected=engine(op);
+        if(selected==null)throw fail("script_adapter_unavailable");
+        var adapter=selected.adapter;
+        String stage=selected.stage(a);
+        if(!stage.matches("[a-zA-Z0-9_.-]{1,128}")||selected.spec.has("stages")&&!selected.has("stages",stage))
+            throw fail("bad_stage");
         if(parts[0].equals("dev")){
             String path=str(a,"path"),content=str(a,"content");
             if(path.length()>1024||content.length()>524288)throw fail("candidate_too_large");
             return adapter.check(path,content,stage);
         }
-        if(!topics.get(engine).contains(parts[1]))throw fail("unsupported");
+        if(!a.has("stage")){a=a.deepCopy();a.addProperty("stage",stage);}
         var view=new View(a);
         adapter.query(parts[1],view);
         var result=view.page.result(op);
