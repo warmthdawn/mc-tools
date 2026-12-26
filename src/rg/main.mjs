@@ -21,7 +21,7 @@ const help=`mcrg  静态检索文件与压缩包。运行时数据请用 mcquery
   --limit N 总命中上限   --json 每行一条 JSON   --stats 统计写入 stderr
   --pack DIR 或 MC_PACK  设置相对路径根目录，默认当前目录
   --nested 进入嵌套 JAR/ZIP   --no-ignore   --hidden
-  --field '/results/*/chance'  JSON 字段，* 一层，** 多层，按值匹配
+  --field '/results/*/chance'  JSON 字段，可重复，* 一层，** 多层，按值匹配
   -t class 查 .class 的 UTF-8 常量   --files -t class 列类名
   mcrg -C2 -g '*.js' 'ae2:quartz_fiber'
   mcrg --id ae2:item/quartz_fiber -t model --field 'textures/*'
@@ -40,9 +40,9 @@ flags('boolean','no-heading no-config max-columns-preview multiline:U multiline-
 flags('boolean','count-matches include-zero files-without-match trim byte-offset:b ids')
 flags('boolean','files cat files-with-matches:l count:c null:0 quiet:q no-filename:I with-filename:H line-number:n no-line-number:N column json stats')
 flags('boolean','hidden no-ignore nested type-list')
-flags('string','glob:g glob-not:G iglob file:f type:t type-not:T regexp:e',true)
+flags('string','field glob:g glob-not:G iglob file:f type:t type-not:T regexp:e',true)
 flags('string','pack limit max-count:m context:C after-context:A before-context:B max-columns:M color')
-flags('string','field input output recipe-type id max-depth:d max-filesize group-by')
+flags('string','input output recipe-type id max-depth:d max-filesize group-by')
 
 export function parse(args,env=process.env) {
   const {values:o,positionals:paths,tokens}=parseArgs({args,options,allowPositionals:true,tokens:true})
@@ -55,6 +55,11 @@ export function parse(args,env=process.env) {
     return n
   }
   for(const [k,v] of Object.entries(o)) if(v==='')reject('--'+k+' 不能为空')
+  if(o.field){
+    if(o.field.includes(''))reject('--field 不能为空')
+    o.field=[...new Set(o.field)]
+    if(o.field.length>32)reject('--field 最多 32 个不同字段')
+  }
   o.pack??=env.MC_PACK
   const check=(...keys)=>keys.some(k=>o[k]!==undefined)
   o.globs=tokens.filter(t=>t.kind==='option' && ['glob','glob-not','iglob'].includes(t.name))

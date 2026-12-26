@@ -71,7 +71,7 @@ export const mcenv: {
 
 export interface Search {
   pack?:string, paths?:SetOf<string>, pattern?:SetOf<string>, glob?:SetOf<string>, type?:SetOf<string>, typeNot?:SetOf<string>
-  id?:string, input?:string, output?:string, recipeType?:string, field?:string, files?:boolean, nested?:boolean
+  id?:string, input?:string, output?:string, recipeType?:string, field?:SetOf<string>, files?:boolean, nested?:boolean
   file?:SetOf<string>, iglob?:SetOf<string>,globNot?:SetOf<string>,globCaseInsensitive?:boolean
   multiline?:boolean,multilineDotall?:boolean,trim?:boolean,byteOffset?:boolean,maxDepth?:number,maxFilesize?:number|string
   ids?:boolean,groupBy?:'type'|'namespace'|'archive',filesWithoutMatch?:boolean,countMatches?:boolean,includeZero?:boolean

@@ -107,6 +107,8 @@ test('arbitrary JSON fields, wildcards, JSON Pointer escaping, JSONL and array i
   assert.equal((await query('--field','/a~1b/~0name','^ok$')).lines.length,1)
   assert.equal((await query('--field','/amount','^2$','--json')).json()[0].location,'L2/amount')
   assert.equal((await query('--field','/amount','^2$','--json')).json()[0].record,2)
+  const multi=await query('--field','**/condition','--field','/a~1b/*','--field','**/condition','--field','**/~0name','--json')
+  assert.deepEqual(multi.json().map(row=>row.location),['/pools/0/conditions/0/condition','/a~1b/~0name'])
   put('bad.json','not JSON')
   assert.equal((await query('--field','**/condition','enabled')).code,2)
 })

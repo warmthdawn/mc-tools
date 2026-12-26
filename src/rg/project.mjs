@@ -7,16 +7,25 @@ export function document(path,source,rows,meta) {
 }
 const escape=s=>s.replaceAll('~','~0').replaceAll('/','~1')
 export function fields(object,field) {
-  // JSON Pointer segments plus '*' for one key and '**' for zero or more.
-  // Keep a set of path positions so repeated ** cannot cause exponential work.
-  const parts=field===undefined?['**']:field.replace(/^\//,'').split('/')
-  if(parts.length>64)throw Error('字段路径过长')
+  // Each pointer gets a range of states. Visit a location just once even if
+  // several selectors (or several paths through a recursive wildcard) match.
+  const parts=[],starts=new Set()
+  for(const path of (Array.isArray(field)?field:[field??'**'])){
+    const tokens=path.replace(/^\//,'').split('/')
+    if(tokens.length>64)throw Error('字段路径过长')
+    starts.add(parts.length)
+    parts.push(...tokens,null)
+  }
   const rows=[]
   function walk(value,loc,states,depth) {
     if(depth>128 || rows.length>100000) throw Error('JSON 过深或命中字段过多，请缩小范围')
-    for(const n of states) if(parts[n]==='**') states.add(n+1)
     const branch=value!==null && typeof value==='object'
-    if(states.has(parts.length) && (!branch || field!==undefined && parts.at(-1)!=='**')){
+    let matched=false
+    for(const n of states){
+      if(parts[n]==='**')states.add(n+1)
+      if(parts[n]===null&&(!branch||parts[n-1]!=='**'))matched=true
+    }
+    if(matched){
       rows.push({loc,text:typeof value==='string'?value:JSON.stringify(value),record:value})
     }
     if(!branch)return
@@ -29,7 +38,7 @@ export function fields(object,field) {
       if(next.size)walk(value[key],loc+'/'+name,next,depth+1)
     }
   }
-  walk(object,'',new Set([0]),0)
+  walk(object,'',starts,0)
   return rows
 }
 function recipe(d,value,o) {
