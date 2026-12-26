@@ -7,9 +7,12 @@ import java.nio.charset.*;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.concurrent.ConcurrentSkipListMap;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -57,10 +60,13 @@ public final class GameQueries {
         row.addProperty("mixinEvidence","runtime.MixinMerged");
         if(found.partial)row.addProperty("mixinsPartial",true);
     }
-    private static final Map<String,Function<Recipe<?>,JsonObject>> recipeReaders=new ConcurrentSkipListMap<>();
+    private static final Map<String,BiFunction<Recipe<?>,RecipeStacks,JsonObject>> recipeReaders=new ConcurrentSkipListMap<>();
 
     // Readers are registered by trusted mod adapters. They may only describe the supplied recipe.
     public static void registerRecipeReader(String key,Function<Recipe<?>,JsonObject> read){
+        registerRecipeReader(key,(recipe,stacks)->read.apply(recipe));
+    }
+    public static void registerRecipeReader(String key,BiFunction<Recipe<?>,RecipeStacks,JsonObject> read){
         if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,read)!=null)
             throw new IllegalArgumentException(key);
     }
@@ -74,7 +80,7 @@ public final class GameQueries {
     }
 
     // Adapters may expose multiple advertised outcomes. Never call assemble(), matches() or roll().
-    static void advertised(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject result){
+    static void advertised(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject result,RecipeStacks stacks){
         var items=new JsonArray();
         var fluids=new JsonArray();
         var fluidInputs=new JsonArray();
@@ -83,7 +89,7 @@ public final class GameQueries {
         boolean itemReader=false,fluidReader=false;
         JsonObject primary;
         try{
-            primary=stack(recipe.m_8043_(access));
+            primary=stacks.read(recipe.m_8043_(access));
         }catch(RuntimeException|LinkageError ex){
             // A broken primary accessor must not erase independent reader evidence.
             primary=obj("id",null,"count",0);
@@ -93,7 +99,7 @@ public final class GameQueries {
         row.add("result",primary);
         for(var reader:recipeReaders.entrySet()){
             try{
-                var data=reader.getValue().apply(recipe);
+                var data=reader.getValue().apply(recipe,stacks);
                 if(data==null)continue;
                 if(flag(data,"partial"))result.addProperty("partial",true);
                 if(data.has("outputs")||data.has("fluids")){
@@ -126,7 +132,9 @@ public final class GameQueries {
                         var input=id(entry,"id");
                         int slot=number(entry,"slot",-1,127),amount=number(entry,"amount",-1,Integer.MAX_VALUE);
                         if(slot<0||amount<0){incomplete=true;continue;}
-                        fluidInputs.add(obj("source",reader.getKey(),"slot",slot,"id",input.toString(),"amount",amount));
+                        var hit=obj("source",reader.getKey(),"slot",slot,"id",input.toString(),"amount",amount);
+                        for(String key:List.of("hasNbt","snbt","nbtOmitted"))if(entry.has(key))hit.add(key,entry.get(key));
+                        fluidInputs.add(hit);
                     }
                     if(incomplete)row.addProperty("fluidInputsPartial",true);
                 }
@@ -254,16 +262,47 @@ public final class GameQueries {
         if(stack.m_41619_())return obj("id",null,"count",0);
         return obj("id",BuiltInRegistries.f_257033_.m_7981_(stack.m_41720_()).toString(),"count",stack.m_41613_());
     }
-    static void recipeDetails(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject flags){
+    // Keep the regular query compact. Details share one bounded SNBT budget
+    // across item slots, reader contributions and fluid stacks for this recipe.
+    public static final class RecipeStacks {
+        private final JsonObject flags;
+        private int remaining=32768;
+        RecipeStacks(JsonObject flags){this.flags=flags;}
+        public JsonObject read(ItemStack value){
+            return tag(stack(value),value.m_41783_());
+        }
+        public JsonObject tag(JsonObject row,CompoundTag tag){
+            if(tag==null)return row;
+            row.addProperty("hasNbt",true);
+            if(flags==null)return row;
+            if(remaining>0&&tag.m_263179_()<=131072){
+                String text=tag.toString();
+                int bytes=text.getBytes(StandardCharsets.UTF_8).length;
+                if(bytes<=remaining){
+                    remaining-=bytes;
+                    row.addProperty("snbt",text);
+                    return row;
+                }
+            }
+            flags.addProperty("partial",true);
+            row.addProperty("nbtOmitted",true);
+            return row;
+        }
+    }
+    static void recipeDetails(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject flags,RecipeStacks stacks){
         try{
             row.addProperty("special",recipe.m_5598_());
+            if(recipe instanceof ShapedRecipe shaped){
+                row.addProperty("width",shaped.m_44220_());
+                row.addProperty("height",shaped.m_44221_());
+            }
             if(recipe instanceof AbstractCookingRecipe cooking)row.addProperty("duration",cooking.m_43753_());
         }catch(RuntimeException|LinkageError error){
             row.addProperty("detailError",error.getClass().getSimpleName());
             flags.addProperty("partial",true);
         }
         if(flag(row,"fluidInputsPartial"))flags.addProperty("partial",true);
-        try{RecipeInputs.describe(recipe,access,row,flags);}
+        try{RecipeInputs.describe(recipe,access,row,flags,stacks);}
         catch(RuntimeException|LinkageError error){
             row.addProperty("inputSource","unavailable");
             row.addProperty("inputError",error.getClass().getSimpleName());
@@ -286,8 +325,9 @@ public final class GameQueries {
                 result.addProperty("partial",true);
                 row.addProperty("detailError",error.getClass().getSimpleName());
             }
-            advertised(recipe,access,row,result);
-            recipeDetails(recipe,access,row,result);
+            var stacks=new RecipeStacks(result);
+            advertised(recipe,access,row,result,stacks);
+            recipeDetails(recipe,access,row,result,stacks);
             rows.add(row);
         }
         result.add("rows",rows);

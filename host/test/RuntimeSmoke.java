@@ -136,6 +136,36 @@ public final class RuntimeSmoke {
             expectFailure("stale_query",()->RuntimeSearch.find(access,manager,next));
         }
     }
+    private static void checkStackDetails(RegistryAccess access){
+        var reg=access.m_175515_(Registries.f_256913_);
+        var manager=new RecipeManager();
+        var ing=NonNullList.<Ingredient>m_122779_();
+        ing.add(Ingredient.m_43929_(reg.m_7745_(ResourceLocation.m_135820_("minecraft:stone"))));
+        ing.add(Ingredient.f_43901_);
+        ing.add(Ingredient.m_43929_(reg.m_7745_(ResourceLocation.m_135820_("minecraft:gold_ingot"))));
+        var id=ResourceLocation.m_135820_("runtime:pattern");
+        var search=obj("kind","recipe","output","minecraft:potion");
+        for(int i=0;i<4;i++){
+            var item=new ItemStack(reg.m_7745_(ResourceLocation.m_135820_("minecraft:potion")));
+            String tag=i==3?"x".repeat(40000):i==2?"minecraft:healing":"minecraft:water";
+            item.m_41784_().m_128359_("Potion",tag);
+            var recipe=new ShapedRecipe(id,"",CraftingBookCategory.MISC,i==0?1:3,i==0?3:1,ing,item);
+            manager.m_44024_(List.of(recipe));
+            var summary=RuntimeSearch.find(access,manager,search);
+            if(!summary.toString().contains("hasNbt")||summary.toString().contains("snbt"))throw new AssertionError(summary);
+            var query=search.deepCopy();query.addProperty("details",true);
+            for(var page:List.of(GameQueries.recipe(manager,access,obj("id",id.toString())),
+                    RuntimeSearch.find(access,manager,query))){
+                var row=page.getAsJsonArray("rows").get(0).getAsJsonObject();
+                var result=row.getAsJsonObject("result");
+                if(num(row.get("width"))!=recipe.m_44220_()||num(row.get("height"))!=recipe.m_44221_()||
+                   !GameQueries.flag(row.getAsJsonArray("ingredients").get(1).getAsJsonObject(),"empty")||
+                   GameQueries.flag(page,"partial")!=(i==3)||
+                   (i==3?!GameQueries.flag(result,"nbtOmitted"):!str(result,"snbt").contains(tag)))
+                    throw new AssertionError(page);
+            }
+        }
+    }
     private static void checkInputs(RegistryAccess access,RecipeManager manager){
         var ore=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:netherite_ingot",
             "type","minecraft:smithing","limit",128));
@@ -263,6 +293,8 @@ public final class RuntimeSmoke {
         inMemoryRecipes(access);
         checkInputs(access,recipes);
         checkCursor(access,recipes);
+        checkStackDetails(access);
+        output.println("OK: shaped dimensions, empty slots, item SNBT and explicit omission");
         output.println("OK: stable pagination, rejected changed filters, deleted rows and same-ID replacements");
         output.println("OK: runtime-only recipe add/replace/remove, smithing roles, tags and unresolved ingredients");
         var trial=Candidates.json("dev.recipe",obj("id","demo:iron_from_stone","content",Files.readString(recipe)));

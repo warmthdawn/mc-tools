@@ -31,7 +31,7 @@ public final class CreateAdapter {
     public CreateAdapter(){GameQueries.registerRecipeReader("create",CreateAdapter::processing);}
 
     // Read the loaded outputs directly. Rolling them could consume randomness and hide rare drops.
-    private static JsonObject processing(Recipe<?> raw){
+    private static JsonObject processing(Recipe<?> raw,GameQueries.RecipeStacks stacks){
         if(!(raw instanceof ProcessingRecipe<?> recipe))return null;
         var out=new JsonObject();
         out.addProperty("source","create.processing");
@@ -41,7 +41,7 @@ public final class CreateAdapter {
         var fluids=new JsonArray();
         for(var output:recipe.getRollableResults()){
             if(items.size()>=128){out.addProperty("partial",true);break;}
-            var row=GameQueries.stack(output.getStack());
+            var row=stacks.read(output.getStack());
             var chance=output.getChance();
             if(!Float.isFinite(chance)){out.addProperty("partial",true);row.add("chance",JsonNull.INSTANCE);}
             else row.addProperty("chance",chance);
@@ -52,7 +52,7 @@ public final class CreateAdapter {
             var row=new JsonObject();
             row.addProperty("id",Objects.requireNonNull(ForgeRegistries.FLUIDS.getKey(fluid.getFluid())).toString());
             row.addProperty("amount",fluid.getAmount());
-            fluids.add(row);
+            fluids.add(stacks.tag(row,fluid.getTag()));
         }
         var inputs=new JsonArray();
         out.add("fluidInputs",inputs);
@@ -68,7 +68,7 @@ public final class CreateAdapter {
                     row.addProperty("slot",slot);
                     row.addProperty("id",Objects.requireNonNull(ForgeRegistries.FLUIDS.getKey(fluid.getFluid())).toString());
                     row.addProperty("amount",ingredient.getRequiredAmount());
-                    inputs.add(row);
+                    inputs.add(stacks.tag(row,fluid.getTag()));
                 }
                 slot++;
             }

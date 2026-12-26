@@ -55,8 +55,8 @@ final class RecipeInputs {
         };
     }
 
-    private static void hit(JsonObject row,ItemStack stack,int slot,String source,String role){
-        var match=GameQueries.stack(stack);
+    private static void hit(GameQueries.RecipeStacks stacks,JsonObject row,ItemStack stack,int slot,String source,String role){
+        var match=stacks.read(stack);
         match.addProperty("slot",slot);
         match.addProperty("source",source);
         if(role!=null)match.addProperty("role",role);
@@ -65,7 +65,7 @@ final class RecipeInputs {
 
     // Null means a definitive answer within the advertised view. The match
     // itself is attached to the row so callers can distinguish both outcomes.
-    String search(Recipe<?> recipe,JsonObject row){
+    String search(Recipe<?> recipe,JsonObject row,GameQueries.RecipeStacks stacks){
         String unknown=truncated?"incomplete_tag":null;
         if(recipe instanceof SmithingRecipe smith){
             for(var item:targets){
@@ -75,7 +75,7 @@ final class RecipeInputs {
                 for(int slot=0;slot<ROLES.length;slot++){
                     try{
                         if(accepts(smith,slot,stack)){
-                            hit(row,stack,slot,"SmithingRecipe",ROLES[slot]);
+                            hit(stacks,row,stack,slot,"SmithingRecipe",ROLES[slot]);
                             return null;
                         }
                     }catch(RuntimeException|LinkageError ex){unknown="slot_predicate_error";}
@@ -98,7 +98,7 @@ final class RecipeInputs {
                     choicesRead++;
                     if(++seen>MAX_ITEMS)return "ingredient_limit";
                     if(!stack.m_41619_()&&targetSet.contains(stack.m_41720_())){
-                        hit(row,stack,slot,"Ingredient.getItems",null);
+                        hit(stacks,row,stack,slot,"Ingredient.getItems",null);
                         return null;
                     }
                 }
@@ -109,7 +109,7 @@ final class RecipeInputs {
                 try{
                     var sample=new ItemStack(item);
                     if(!sample.m_41619_()&&ingredient.test(sample)){
-                        hit(row,sample,slot,"Ingredient.test",null);
+                        hit(stacks,row,sample,slot,"Ingredient.test",null);
                         return null;
                     }
                 }catch(RuntimeException|LinkageError ex){unknown="slot_predicate_error";}
@@ -118,7 +118,7 @@ final class RecipeInputs {
         return slot<0?"opaque_ingredients":unknown;
     }
 
-    static void describe(Recipe<?> recipe,RegistryAccess access,JsonObject row,JsonObject flags){
+    static void describe(Recipe<?> recipe,RegistryAccess access,JsonObject row,JsonObject flags,GameQueries.RecipeStacks stacks){
         var inputs=new JsonArray();
         row.add("ingredients",inputs);
         if(recipe instanceof SmithingRecipe smith){
@@ -136,7 +136,7 @@ final class RecipeInputs {
                 for(int slot=0;slot<ROLES.length;slot++){
                     try{
                         if(!accepts(smith,slot,sample))continue;
-                        if(++totals[slot]<=MAX_DISPLAY)choices[slot].add(GameQueries.stack(sample));
+                        if(++totals[slot]<=MAX_DISPLAY)choices[slot].add(stacks.read(sample));
                         else flags.addProperty("partial",true);
                     }catch(RuntimeException|LinkageError ex){incomplete=true;}
                 }
@@ -152,6 +152,7 @@ final class RecipeInputs {
             var options=new JsonArray();
             slot.add("choices",options);
             inputs.add(slot);
+            if(ingredient==Ingredient.f_43901_)slot.addProperty("empty",true);
             try{
                 var choices=ingredient.m_43908_();
                 slot.addProperty("total",choices.length);
@@ -161,7 +162,7 @@ final class RecipeInputs {
                 }
                 for(var item:choices){
                     if(options.size()>=MAX_DISPLAY){flags.addProperty("partial",true);break;}
-                    options.add(GameQueries.stack(item));
+                    options.add(stacks.read(item));
                 }
             }catch(RuntimeException|LinkageError ex){
                 slot.addProperty("error",ex.getClass().getSimpleName());

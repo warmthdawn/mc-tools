@@ -93,16 +93,17 @@ final class RecipeSearch {
         var codec=GameQueries.serializerOf(recipe);
         if(serializer!=null&&!serializer.equals(codec))return;
         row.addProperty("serializer",codec);
+        var flags=new JsonObject();
+        var stacks=new GameQueries.RecipeStacks(details?flags:null);
         if(inputs!=null){
-            var reason=inputs.search(recipe,row);
+            var reason=inputs.search(recipe,row,stacks);
             if(reason!=null){unknown(row,reason);return;}
             if(!row.has("matchedInput"))return;
         }
         if(review!=null&&output==null&&fluidInput==null)return;
         if(details||inputs!=null||fluidInput!=null||output!=null){
             var expanded=new JsonObject();
-            var flags=new JsonObject();
-            GameQueries.advertised(recipe,access,expanded,flags);
+            GameQueries.advertised(recipe,access,expanded,flags,stacks);
             if(fluidInput!=null&&!fluidMatches(row,expanded))return;
             boolean incomplete=GameQueries.flag(flags,"partial");
             if(output!=null&&!outputMatches(row,expanded,incomplete))return;
@@ -114,7 +115,7 @@ final class RecipeSearch {
             }
             if(details){
                 for(var entry:expanded.entrySet())row.add(entry.getKey(),entry.getValue());
-                GameQueries.recipeDetails(recipe,access,row,flags);
+                GameQueries.recipeDetails(recipe,access,row,flags,stacks);
             }else{
                 row.add("outputCoverage",expanded.get("outputCoverage"));
                 row.add("outputSources",expanded.get("outputSources"));
