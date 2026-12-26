@@ -1,0 +1,175 @@
+"""Isolated game directories. Only trusted, explicitly selected content is copied."""
+from argparse import Namespace
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import tempfile
+
+from common import Problem, canonical, file_hash, instance, lock, require
+from env import client, setup_server
+
+CONTENT = ("mods", "config", "defaultconfigs", "kubejs", "scripts", "resourcepacks", "shaderpacks")
+BUILD = Path(__file__).resolve().parents[2] / "build"
+
+
+def publish(stage, root):
+    require(not root.exists() or (root.is_dir() and not any(root.iterdir())), "empty_directory_required")
+    if not root.exists():
+        stage.rename(root)
+        return
+    moved = []
+    try:
+        for path in stage.iterdir():
+            target = root/path.name
+            require(not target.exists() and not target.is_symlink(), "destination_changed")
+            path.rename(target)
+            moved.append(target)
+    except BaseException:
+        for target in reversed(moved):
+            target.rename(stage/target.name)
+        raise
+
+
+def vanilla(stage, mc):
+    spec = setup_server.version(mc)
+    require(spec.get("arguments"), "modern_version_json_required")
+    version = stage/"versions"/mc
+    version.mkdir(parents=True)
+    (version/(mc+".json")).write_bytes(canonical(spec))
+    todo = {}
+    def add(path, entry):
+        require(stage in path.resolve().parents, "invalid_artifact_path")
+        require(0 < entry["size"] <= 512*1024**2, "invalid_file_size")
+        require(path not in todo or todo[path] == entry, "duplicate_artifact_path")
+        todo[path] = entry
+    add(version/(mc+".jar"), spec["downloads"]["client"])
+    for lib in spec["libraries"]:
+        if client.enabled(lib, {}):
+            if lib.get("natives"):
+                raise Problem("legacy_native_extraction_required")
+            item = lib["downloads"]["artifact"]
+            add(stage/"libraries"/item["path"], item)
+    log = spec.get("logging",{}).get("client")
+    if log:
+        add(stage/"assets/log_configs"/client.segment(log["file"]["id"]), log["file"])
+    index = spec["assetIndex"]
+    from json import loads
+    raw = setup_server.metadata(index["url"], digest=index["sha1"])
+    dest = stage/"assets/indexes"/(client.segment(index["id"])+".json")
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(raw)
+    for asset in loads(raw)["objects"].values():
+        digest = asset["hash"]
+        require(re.fullmatch("[a-f0-9]{40}", digest), "invalid_asset_hash")
+        location = digest[:2] + "/" + digest
+        add(stage/"assets/objects"/location, {"sha1":digest, "size":asset["size"],
+            "url":"https://resources.download.minecraft.net/" + location})
+    require(len(todo) <= 50000 and sum(e["size"] for e in todo.values()) <= 4*1024**3,
+            "client_download_limit")
+    def grab(pair):
+        path, entry = pair
+        obj = setup_server.artifact(entry["url"], "sha1", entry["sha1"], entry["size"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(obj, path)
+        require(file_hash(path,"sha1") == entry["sha1"], "cache_changed")
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        list(pool.map(grab, todo.items()))
+    return {"version":mc, "minecraftVersion":mc, "assetsAndLibraries":len(todo)}
+
+
+def copy_directory(src, dst):
+    require(src.is_dir() and not src.is_symlink(), "missing_or_linked_content", path=str(src))
+    def check(folder, names):
+        for name in names:
+            file = Path(folder) / name
+            require(not file.is_symlink() and (file.is_file() or file.is_dir()),
+                    "non_regular_content", path=str(file))
+        return []
+    shutil.copytree(src, dst, ignore=check)
+
+
+def initialize(root, opts):
+    require(not opts.copy or opts.source, "copy_requires_from")
+    require(not opts.version or not opts.mc, "conflicting_versions")
+    require(not root.exists() or (root.is_dir() and not any(root.iterdir())), "empty_directory_required")
+    root.parent.mkdir(parents=True, exist_ok=True)
+    with lock(root), tempfile.TemporaryDirectory(dir=root.parent, prefix=".mcenv-stage-") as tmp:
+        stage = Path(tmp)/"client"
+        stage.mkdir()
+        if opts.mc:
+            profile = vanilla(stage, opts.mc)
+        else:
+            src, shared, layers = client.profile_chain(Namespace(directory=opts.source or opts.root,
+                                                               root=opts.root, version=opts.version))
+            require(src != root and src not in root.parents, "separate_client_directory_required")
+            vs, loaders = set(), {}
+            for _, layer, _ in layers:
+                versions, kinds = instance.declared(layer)
+                vs.update(versions)
+                loaders.update(kinds)
+            require(len(vs) <= 1 and len(loaders) <= 1, "ambiguous_version")
+            profile = {"root":str(shared), "version":layers[-1][0],
+                       "minecraftVersion": next(iter(vs),None), "dependencies":loaders}
+            for name in dict.fromkeys(opts.copy):
+                copy_directory(src/name, stage/name)
+        (stage/"mods").mkdir(exist_ok=True)
+        (stage/".mcenv.json").write_bytes(canonical(profile))
+        publish(stage,root)
+    return {"directory":str(root), "copied":sorted(set(opts.copy)), **profile}
+
+
+def host(root, opts):
+    require(root.is_dir() and not (root/"mods").is_symlink(), "invalid_instance")
+    names = ["mcbench"] + ["mcbench-"+key for key in dict.fromkeys(opts.extension)]
+    paths = [(BUILD/(name+".jar"), root/"mods"/(name+".jar")) for name in names]
+    existing = sorted(p.name for p in (root/"mods").glob("mcbench*.jar"))
+    if not opts.install:
+        return {"directory":str(root), "installed":existing, "built":[str(p) for p,_ in paths if p.is_file()]}
+    target = instance.inspect(root, partial=True)
+    require(target["mc"] == "1.20.1" and target["loader"] == "forge",
+            "host_requires_forge_1_20_1", target=target)
+    with lock(root):
+        for source, dest in paths:
+            require(source.is_file(), "host_build_required", file=str(source))
+            require(not dest.is_symlink() and (not dest.exists() or
+                    (dest.is_file() and file_hash(dest) == file_hash(source))),
+                    "host_file_conflict", file=str(dest))
+        require(not [x for x in existing if re.match(r"^mcbench(?:-jei|-emi|-create)?-\d", x)],
+                "check_existing_host", installed=existing)
+        (root/"mods").mkdir(exist_ok=True)
+        added = []
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            try:
+                for source, dest in paths:
+                    if dest.exists():
+                        continue
+                    part = Path(tmp)/source.name
+                    shutil.copyfile(source,part)
+                    os.link(part, dest)
+                    added.append(dest)
+            except BaseException:
+                for dest in added:
+                    if dest.samefile(Path(tmp)/dest.name):
+                        dest.unlink()
+                raise
+    return {"directory":str(root), "added":[str(d) for d in added]}
+
+
+def configure(root, opts):
+    if getattr(opts,"virtual", False):
+        require(opts.bench, "virtual_requires_bench")
+        agent = BUILD/"mcbench-input.jar"
+        require(agent.is_file(), "virtual_agent_build_required", path=str(agent))
+        opts.jvm.append("-javaagent:"+str(agent))
+    if not opts.bench:
+        return None
+    require(os.name=="posix", "unix_socket_required")
+    require((root/"mods/mcbench.jar").is_file(), "host_not_installed", hint="mcenv host --install")
+    require(not any(v.startswith("-Dmcbench.dir=") for v in opts.jvm), "duplicate_host_directory")
+    # The Host atomically creates this private directory. Keep UNIX socket paths short on macOS.
+    path = "/tmp/mcb-" + secrets.token_hex(16)
+    opts.jvm.append("-Dmcbench.dir="+path)
+    return path

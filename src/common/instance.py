@@ -163,6 +163,7 @@ def inspect(
             "manifest.json",
             "mmc-pack.json",
             "minecraftinstance.json",
+            ".mcenv.json",
             root.name + ".json",
         )
     ]

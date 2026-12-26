@@ -3,7 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.12" },
-  "bin": { "mcget": "bin/mcget" },
-  "scripts": { "test": "node --test tests/*.test.mjs" }
+  "engines": {
+    "node": ">=24.12"
+  },
+  "bin": {
+    "mcget": "bin/mcget",
+    "mcenv": "bin/mcenv"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
 }

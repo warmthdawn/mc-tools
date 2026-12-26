@@ -1,0 +1,41 @@
+# mcenv
+
+## 在独立目录准备测试环境
+
+```sh
+mcenv client init -C "$LAB" --from "$CLIENT" --copy mods --copy kubejs
+mcenv client plan -C "$LAB" --memory 4G --resolution 1440x900 --save --check
+mcenv host -C "$LAB" --install
+mcenv client plan -C "$LAB" --world Test --bench --details
+```
+
+`--from` 复用已安装客户端的版本、库和资源索引。只复制指定的内容目录，不复制账号和存档。也可使用 `--root "$SHARED" --version ID`。从零准备现代原版可用 `mcenv client init --mc 1.20.1 -C "$LAB"`，会下载库、客户端与资产。老式 natives 提取和只有 Prism 组件表的启动方式未支持。配置保存在实例外，新实例的共享路径和版本存在 `.mcenv.json`。
+
+`client plan` 适用于可信客户端，`--check` 用 JVM dry run 检查参数，游戏主方法不会执行。可用 `--java PATH`、`--jvm=-Dkey=value`、`--game-arg=--fullscreen`。加入本地专服用 `--join-local DIR`，可再限定 `--server-run-id`。使用 `--join HOST:PORT` 或 `--world 存档目录名` 也可以。`plan --save` 只保存 Java、堆、JVM 选项和分辨率，`--ignore-saved` 忽略已保存值。
+
+`client start` 和 `client restart` 在 POSIX 上由可信登录程序经标准输入提供单个会话 JSON。需要 name、uuid、accessToken 和版本要求的 clientId、xuid。请用管道传递，不要放到命令行、文件或聊天里。只启动受信任的包。工具不读取登录器账号库。使用 Java 匿名参数管道，进程记录里不保存启动数组。原始 stdout、stderr 可能含有隐私信息。
+
+`--bench` 会请求已安装的 Host 建立新的私有会话，`--wait 120` 等待其套接字可用。未加 `--bench` 的客户端仅报告进程已启动。游戏是否已进入可操作的世界要再查 Host。`mcenv session -C "$LAB"` 返回本轮的 session 目录。按需传给其他工具的 `--session` 或设置 `MCBENCH_DIR`。
+
+## 专用服务端
+
+```sh
+mcenv server install -C "$SERVER" --from "$CLIENT"
+mcenv server init -C "$SERVER" --port 25571 --world Test
+mcenv server config -C "$SERVER" --set view-distance=6 --apply
+mcenv server plan -C "$SERVER" --memory 4G --check
+```
+
+也可指定 `--mc 1.20.1` 或加 `--loader forge --loader-version 47.4.20`。支持原版、Forge、NeoForge、Fabric，后面三种运行官方安装器。不会自动复制客户端模组。初始配置绑定回环地址，保留 EULA 状态。仅已接受协议的服务器能启动。多入口用 `--jar` 或 `--args-file` 选择。`server config` 不加 `--apply` 只给出差异。
+
+```sh
+mcenv server start -C "$SERVER" --wait 180
+mcenv list
+mcenv server command -C "$SERVER" --run-id "$RUN" list
+mcenv server status -C "$SERVER"
+mcenv server stop -C "$SERVER" --run-id "$RUN"
+```
+
+`server command` 只向自己托管的专服标准输入发送一行，`sent` 表示送达。需要游戏内命令结果时用 mcctl。客户端也支持 status、wait、stop 和 restart。stop 与 restart 必须指定 runId，避免操作被替换的进程。restart 使用本次参数与保存的偏好，须重新指定目标和临时参数。客户端停止用 SIGTERM，专服发送 stop。默认等待退出 60 秒，超时不强杀。
+
+`list --all` 还列出每个目录最后一次已退出的记录。用返回的 stdout、stderr 文件路径配合 rg 或 tail。状态与运行目录在同一份 `MCTOOLS_CACHE` 下，进程运行时请保留。
