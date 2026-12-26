@@ -101,6 +101,17 @@ public final class RuntimeSmoke {
         output.println("Candidate recipes and mcfunction parsing OK");
         var details=GameQueries.recipe(recipes,access,obj("id","demo:iron_from_stone"));
         output.println(details);
+        var find=RuntimeSearch.find(access,recipes,obj("kind","recipe","type","minecraft:smelting",
+            "serializer","minecraft:smelting","output","minecraft:iron_ingot","input","minecraft:stone"));
+        if(find.getAsJsonArray("rows").size()!=1||find.get("partial").getAsBoolean())
+            throw new AssertionError(find);
+        var tagged=RuntimeSearch.find(access,recipes,obj("kind","recipe","input","#demo:test","id","minecraft:iron_block"));
+        if(tagged.getAsJsonArray("rows").size()!=1)throw new AssertionError(tagged);
+        var mismatch=RuntimeSearch.find(access,recipes,obj("kind","recipe","input","#demo:test","id","demo:iron_from_stone"));
+        if(!mismatch.getAsJsonArray("rows").isEmpty())throw new AssertionError(mismatch);
+        var wrong=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone",
+            "output","minecraft:gold_ingot"));
+        if(!wrong.getAsJsonArray("rows").isEmpty())throw new AssertionError(wrong);
         if (args.length==1 && args[0].equals("--data-only")) return;
         Wire.listen(Path.of(args[0]),()->(op,a)->switch (op) {
             case "session.describe" -> obj("source","headless-vanilla","minecraft","1.20.1",

@@ -59,18 +59,55 @@ public final class GameQueries {
         if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,read)!=null)
             throw new IllegalArgumentException(key);
     }
-    private static void details(Recipe<?> recipe,JsonObject row,JsonObject result){
+    static List<String> recipeSources(){return List.copyOf(recipeReaders.keySet());}
+
+    static String typeOf(Recipe<?> recipe){
+        return BuiltInRegistries.f_256990_.m_7981_(recipe.m_6671_()).toString();
+    }
+    static String serializerOf(Recipe<?> recipe){
+        return BuiltInRegistries.f_256769_.m_7981_(recipe.m_7707_()).toString();
+    }
+
+    // Adapters may expose multiple advertised outcomes. Never call assemble(), matches() or roll().
+    static void outputs(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject result){
+        var items=new JsonArray();
+        var fluids=new JsonArray();
+        var extra=new JsonObject();
+        var sources=new JsonArray();
+        var primary=stack(recipe.m_8043_(access));
+        row.add("result",primary);
         for(var reader:recipeReaders.entrySet()){
             try{
                 var data=reader.getValue().apply(recipe);
                 if(data==null)continue;
-                if(data.has("partial")&&data.get("partial").getAsBoolean())result.addProperty("partial",true);
-                row.add(reader.getKey(),data);
+                if(flag(data,"partial"))result.addProperty("partial",true);
+                if(data.has("outputs")||data.has("fluids")){
+                    sources.add(reader.getKey());
+                    for(String field:List.of("outputs","fluids")){
+                        var out=field.equals("outputs")?items:fluids;
+                        if(data.has(field))for(var entry:data.getAsJsonArray(field)){
+                            if(out.size()==128){result.addProperty("partial",true);break;}
+                            out.add(entry);
+                        }
+                    }
+                }
+                var attributes=data.deepCopy();
+                attributes.remove("outputs");
+                attributes.remove("fluids");
+                extra.add(reader.getKey(),attributes);
             }catch(RuntimeException|LinkageError e){
                 result.addProperty("partial",true);
-                row.add(reader.getKey(),obj("detailError",e.getClass().getSimpleName()));
+                extra.add(reader.getKey(),obj("detailError",e.getClass().getSimpleName()));
             }
         }
+        if(sources.isEmpty()){
+            if(!primary.get("id").isJsonNull())items.add(primary);
+            sources.add("recipe.result");
+        }
+        row.add("outputs",items);
+        row.add("fluids",fluids);
+        row.add("outputSources",sources);
+        if(extra.size()!=0)row.add("extensions",extra);
     }
     static final List<String> SERVER=List.of("server.recipe",
         "server.mods","server.resource","server.packs","server.command","server.functions");
@@ -155,9 +192,10 @@ public final class GameQueries {
             var row=obj("id",key.toString(),"implementation",recipe.getClass().getName());
             if(flag(a,"mixins"))mixins(recipe.getClass(),row);
             try{
-                row.addProperty("type",BuiltInRegistries.f_256990_.m_7981_(recipe.m_6671_()).toString());
+                row.addProperty("type",typeOf(recipe));
+                row.addProperty("serializer",serializerOf(recipe));
                 row.addProperty("special",recipe.m_5598_());
-                row.add("result",stack(recipe.m_8043_(access)));
+                outputs(recipe,access,row,result);
                 if(recipe instanceof AbstractCookingRecipe cooking)row.addProperty("duration",cooking.m_43753_());
                 var inputs=new JsonArray();
                 for(var ingredient:recipe.m_7527_()){
@@ -175,7 +213,6 @@ public final class GameQueries {
                 result.addProperty("partial",true);
                 row.addProperty("detailError",error.getClass().getSimpleName());
             }
-            details(recipe,row,result);
             rows.add(row);
         }
         result.add("rows",rows);

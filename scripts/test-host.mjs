@@ -38,6 +38,11 @@ try{
       const recipe=call('server','recipe','--id','demo:iron_from_stone','--details').rows[0]
       assert.equal(recipe.duration,10)
       assert.equal(recipe.result.id,'minecraft:iron_ingot')
+      assert.deepEqual(recipe.outputs,[recipe.result])
+      assert.equal(recipe.serializer,'minecraft:smelting')
+      assert.equal((await query.server.recipe({output:'minecraft:iron_ingot',input:'minecraft:stone'})).rows[0].id,'demo:iron_from_stone')
+      assert.equal(call('server','recipe','--input','minecraft:stone','--output','minecraft:iron_ingot','--type','minecraft:smelting').rows.length,1)
+      assert.equal(call('server','recipe','--id','demo:iron_from_stone','--output','minecraft:gold_ingot').rows.length,0)
       assert.equal(recipe.ingredients[0].choices[0].id,'minecraft:stone')
       assert.equal(call('server','item','--id','demo:missing').rows.length,0)
       const dev=devClient(transport.call)

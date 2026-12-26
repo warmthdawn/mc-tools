@@ -16,8 +16,7 @@ if(process.env.MCBENCH_DIR){
     const loaded=await host.query.server.recipe({id,details:true})
     report.loaded=loaded.rows
     report.loadedPartial=loaded.partial
-    const detail=loaded.rows[0]?.create
-    if(detail&&'items' in detail)report.loadedOutputs=detail.items
+    report.loadedOutputs=loaded.rows[0]?.outputs
   }finally{host.close()}
 }
 console.log(JSON.stringify(report))

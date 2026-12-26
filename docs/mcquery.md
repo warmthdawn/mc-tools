@@ -10,6 +10,9 @@ mcquery server registry --text biome
 mcquery server entry --registry minecraft:entity_type --id minecraft:zombie
 mcquery server item --tag forge:ingots/iron
 mcquery server tag --registry item --entry minecraft:iron_ingot
+mcquery server recipe --input minecraft:iron_ingot --type minecraft:crafting
+mcquery server recipe --input '#forge:ingots/iron' --output minecraft:iron_block
+mcquery server recipe --serializer minecraft:crafting_shaped --limit 3
 mcquery server recipe --id minecraft:bread --details
 mcquery server recipe --id create:crushing/gravel --details
 mcquery server functions --text load
@@ -28,7 +31,13 @@ mcquery emi recipe --input fluid:minecraft:water
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
 
-安装 Create 6.0.8 扩展后，处理配方的 `rows[0].create.items` 同时给出物品 ID、数量和概率，`fluids` 给出流体和量。另有 `duration` 和 `heat`。例如砂砾粉碎配方的通用 `result` 只有沙子，`create.items` 还会列出燧石和黏土球。缺少扩展或配方类型不匹配时不会产生这个字段。读取的是加载后的参数，实际产出还取决于机器和随机过程。
+### 服务端配方
+
+server recipe 支持 --type 配方类型、--serializer 序列化器、--input 物品或 #标签、--output 物品或 fluid:命名空间:路径，可组合。标签按已加载原料候选的成员关系判断，不能据此推断原始文件使用了哪个标签。查询仅读配方公开的候选和产物，不尝试合成、投掷概率或访问当前玩家。view 为 advertised。动态配方、缺少流体读取器或候选过多时检查 partial、skipped 和 unresolved。没有命中只适用于已读到的公开信息。
+
+筛选时 offsetMode 为 recipeIds，nextOffset 指向下一个待检查的配方索引。单轮最多访问 2048 个配方，空页也可能需要继续。查询期间若发生数据重载，应从头重查。--details 配合单个 --id 读取完整候选、产物、数量和可用的概率。type 和 serializer 分开返回。
+
+所有配方使用 outputs 和 fluids，outputSources 说明来源。没有专用读取器时只读通用 result。安装可选的 Create 扩展后，砂砾粉碎配方的 outputs 会包含沙子、燧石和黏土球。extensions.create 提供该扩展的 duration 和 heat 等额外信息。SDK 可直接读取 row.outputs，无须根据具体模组名分支。
 
 ### 标签方向
 

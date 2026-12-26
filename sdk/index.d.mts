@@ -110,17 +110,16 @@ export const mcnbt:{
 
 type Range={offset?:number,limit?:number}
 type Filter=Range & {id?:string,text?:string}
-export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,nextOffset?:number|null,suggestions?:string[],
+export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,view?:string,offsetMode?:string,skipped?:number,unresolved?:Record<string,number>,nextOffset?:number|null,suggestions?:string[],
   conflicts?:{entry:string,tag:string,listed:boolean,bound:boolean}[]}
 type CatalogEntry=Data & MixinEvidence & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
 type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[]}
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string,empty?:boolean,variant:string}
 type Ingredient={id:string|null,count:number}
-type Processing={source:'create.processing',duration:number,heat:string,partial?:boolean,
-  items:(Ingredient & {chance:number|null})[],fluids:(Id & {amount:number})[]}
-type Recipe=CatalogEntry & {type?:string,duration?:number,result?:Ingredient,ingredients?:{choices:Ingredient[],total:number}[],
-  create?:Processing|{detailError:string}}
+type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,result?:Ingredient,
+  ingredients?:{choices:Ingredient[],total:number}[],outputs?:(Ingredient & {chance?:number|null})[],
+  fluids?:(Id & {amount:number})[],outputSources?:string[],extensions?:Record<string,Data>,detailError?:string}
 type ViewerItem=string|{fluid:string}
 type ViewerRequest=Range & {input?:ViewerItem,output?:ViewerItem,category?:string}
 type Stage='server'|'client'|'startup'
@@ -144,7 +143,7 @@ export interface Query {
     block:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     fluid:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     tag:Browse<Id,Filter & {registry?:string,entry?:string}>
-    recipe:Browse<Recipe,Filter & {details?:boolean,mixins?:boolean}>
+    recipe:Browse<Recipe,Filter & {details?:boolean,mixins?:boolean,type?:string,serializer?:string,input?:string,output?:string}>
     functions:Browse<Id>
     command(options?:{text?:string}):Async<{children:string[],usage:string[],partial:boolean}>
   }

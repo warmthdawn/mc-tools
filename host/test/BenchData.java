@@ -136,7 +136,15 @@ public final class BenchData extends ForgeClientLaunchHandler {
         }
         var baseline=fromJson.invoke(null,id,parse.invoke(null,java.nio.file.Files.readString(Path.of("gravel.json"))));
         manager.getMethod("m_44024_",Iterable.class).invoke(recipes,java.util.List.of(baseline));
-        return a->detail.invoke(null,recipes,lookup,a);
+        var search=loader.loadClass("dev.mcbench.RuntimeSearch").getDeclaredMethod("find",access,manager,json);
+        search.setAccessible(true);
+        var demand=parse.invoke(null,"{\"kind\":\"recipe\",\"output\":\"minecraft:flint\",\"input\":\"minecraft:gravel\"}");
+        var found=search.invoke(null,lookup,recipes,demand).toString();
+        if(!found.contains("\"id\":\"create:crushing/gravel\"")||!found.contains("\"chance\":0.1"))
+            throw new AssertionError(found);
+        System.out.println("MCBENCH secondary output "+found);
+        var has=json.getMethod("has",String.class);
+        return a->(boolean)has.invoke(a,"kind")?search.invoke(null,lookup,recipes,a):detail.invoke(null,recipes,lookup,a);
     }
 
     // The test launch service and the production Host occupy different module layers.
@@ -161,7 +169,10 @@ public final class BenchData extends ForgeClientLaunchHandler {
         }
         for(String op:List.of("dev.recipe","dev.tag","dev.pack"))
             actions.put(op,a->candidate.invoke(null,op,a));
-        if(recipe!=null)actions.put("server.recipe",recipe);
+        if(recipe!=null){
+            actions.put("server.recipe",recipe);
+            actions.put("runtime.find",recipe);
+        }
         actions.put("server.mods",a->mods.invoke(null,a,"forge-test"));
         actions.put("session.describe",a->obj.invoke(null,(Object)new Object[]{
             "mode","test-forge-data","protocol",1,"minecraft","1.20.1","operations",actions.keySet()}));

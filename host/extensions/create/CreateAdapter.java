@@ -54,7 +54,7 @@ public final class CreateAdapter {
             row.addProperty("amount",fluid.getAmount());
             fluids.add(row);
         }
-        out.add("items",items);
+        out.add("outputs",items);
         out.add("fluids",fluids);
         return out;
     }

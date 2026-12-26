@@ -26,7 +26,9 @@ final class RuntimeSearch {
     private boolean partial, more;
 
     static JsonObject find(RegistryAccess access, RecipeManager recipes, JsonObject a) {
-        return new RuntimeSearch(a).lookup(access,recipes,a);
+        var search=new RuntimeSearch(a);
+        if(search.kind.equals("recipe")&&RecipeSearch.filtered(a))return RecipeSearch.find(access,recipes,a);
+        return search.lookup(access,recipes,a);
     }
 
     private static ResourceLocation key(JsonObject a,String name) {
@@ -44,6 +46,7 @@ final class RuntimeSearch {
         var keys=new HashSet<>(List.of("kind","id","text","offset","limit"));
         if (kind.equals("entry") || kind.equals("recipe")) keys.add("mixins");
         mixins=GameQueries.flag(a,"mixins");
+        if (kind.equals("recipe"))keys.addAll(RecipeSearch.FILTERS);
         if (scoped) keys.add("registry");
         if (kind.equals("entry")) keys.add("tag");
         if (kind.equals("tag")) keys.add("entry");

@@ -147,7 +147,7 @@ def run():
             reports = [json.loads(line[len(prefix):]) for line in log.splitlines() if line.startswith(prefix)]
             for report, chance in zip(reports,(0.1,0.25),strict=True):
                 recipe, = report["rows"]
-                if report["partial"] or recipe["create"]["duration"]!=250 or recipe["create"]["items"]!=[
+                if report["partial"] or recipe["extensions"]["create"]["duration"]!=250 or recipe["outputs"]!=[
                     {"id":"minecraft:sand","count":1,"chance":1.0},
                     {"id":"minecraft:flint","count":1,"chance":chance},
                     {"id":"minecraft:clay_ball","count":1,"chance":0.05}]:

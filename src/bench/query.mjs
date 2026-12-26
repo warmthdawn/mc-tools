@@ -9,7 +9,7 @@ const server={
   ...catalog,
   registry:page, entry:[...page,'registry','tag','mixins'], item:[...page,'tag','mixins'],
   block:[...page,'tag','mixins'], fluid:[...page,'tag','mixins'], tag:[...page,'registry','entry'],
-  recipe:[...page,'details','mixins'], functions:page, command:['text'],
+  recipe:[...page,'details','mixins','input','output','type','serializer'], functions:page, command:['text'],
 }
 const client={...catalog,item:['id','nbt'],bindings:page}
 const viewer={recipe:['input','output','category','limit','offset']}
@@ -97,6 +97,8 @@ export async function main(args){
       '  mcquery server tag --registry item --entry minecraft:iron_ingot   物品所属标签',
       '  mcquery server tag --registry item --id forge:ingots/iron         标签本身',
       '  mcquery server recipe --id minecraft:bread --details',
+      '  mcquery server recipe --input minecraft:stone --output minecraft:iron_ingot',
+      '  mcquery server recipe --type minecraft:crafting --serializer minecraft:crafting_shaped',
       '  mcquery jei recipe --output minecraft:bread',
       '  mcquery client item --id minecraft:iron_ingot',
       '  mcquery client bindings --text 用途',
