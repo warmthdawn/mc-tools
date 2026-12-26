@@ -71,8 +71,16 @@ public final class RuntimeSmoke {
                 int have=reverse.getAsJsonArray("rows").size();
                 output.printf("pass=%d testTagMembers=%d quartzReferencesTag=%d%n",generation,size,have);
                 if (have!=(generation==1?1:0)) throw new AssertionError(reverse);
-                // Removing a pack doesn't explicitly clear old bindings in this standalone harness.
-                if (generation==1 && size!=2 || generation==3 && size!=0) throw new AssertionError(members);
+                // Vanilla keeps the old named list when a pack disappears without an explicit empty tag.
+                boolean stale=generation==2 && size!=0;
+                if (generation==1 && size!=2 || generation==3 && size!=0)throw new AssertionError(members);
+                if (members.get("partial").getAsBoolean()!=stale||reverse.get("partial").getAsBoolean()!=stale)
+                    throw new AssertionError(members+" / "+reverse);
+                if(stale){
+                    if(members.getAsJsonArray("conflicts").size()!=size||reverse.getAsJsonArray("conflicts").size()!=1)
+                        throw new AssertionError(members+" / "+reverse);
+                    output.println("Tag listing and holder disagree: "+reverse.get("conflicts"));
+                }
             }
             output.printf("pass=%d registries=%d items=%d itemTags=%d recipeIds=%d testRecipe=%d%n",generation,
                 access.m_206193_().count(),BuiltInRegistries.f_257033_.m_6566_().size(),

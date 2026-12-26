@@ -83,7 +83,8 @@ export const mcnbt:{
 
 type Range={offset?:number,limit?:number}
 type Filter=Range & {id?:string,text?:string}
-export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,nextOffset?:number|null,suggestions?:string[]}
+export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,nextOffset?:number|null,suggestions?:string[],
+  conflicts?:{entry:string,tag:string,listed:boolean,bound:boolean}[]}
 type CatalogEntry=Data & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
 type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[]}

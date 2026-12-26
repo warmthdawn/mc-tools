@@ -37,6 +37,8 @@ mcquery emi recipe --input fluid:minecraft:water
 | 物品 ID | 找出它所属的标签 | mcquery server tag --registry item --entry minecraft:quartz |
 | 标签 ID | 确认标签是否存在 | mcquery server tag --registry item --id demo:test |
 
+刚卸载数据包时，已命名标签的成员列表和单个物品上的绑定可能暂时不一致。查询列表时会核对本页物品，反向查询可加 --id 指定一个标签来核对。若结果包含 conflicts，listed 表示物品仍在标签列表内，bound 表示物品持有该标签。此时 partial 为 true，建议确认重载已完成并复查。
+
 ## 从用途查到可调用的脚本接口
 
 在测试实例显式安装匹配的 kubejs 或 crt 扩展，见 [Host 构建](host.md)。Agent 可以从前一步的 id 或 membersOf 继续查。完整 Forge Host 缺少对应的脚本适配器时返回 script_adapter_unavailable。仅提供部分操作的测试 Host 返回 unsupported。先用 mcquery session 查看当前 operations。没有全局声明文件、编辑器服务或 ProbeJS 运行依赖。设计参考了 [ProbeJS](https://github.com/Prunoideae/ProbeJS) 和 [KubeJS 文档](https://kubejs.com/wiki/addons/probejs) 对类型和资源信息的组织。

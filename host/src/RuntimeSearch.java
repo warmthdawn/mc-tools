@@ -82,21 +82,49 @@ final class RuntimeSearch {
             var holder=registry.m_203636_(ResourceKey.m_135785_(registry.m_123023_(),entry))
                 .orElseThrow(()->fail("unknown_entry"));
             collect(holder.m_203616_().map(TagKey::f_203868_),null);
+            if(id!=null&&skip==0){
+                // Named.contains() can delegate to the holder itself. Compare the actual listed values.
+                var key=TagKey.m_203882_(registry.m_123023_(),id);
+                var list=registry.m_203431_(key);
+                if(list.isPresent()&&list.get().m_203632_()>MAX_SCAN)partial=true;
+                else{
+                    boolean listed=list.isPresent()&&list.get().m_203614_().anyMatch(holder::equals);
+                    compare(entry,id,listed,holder.m_203656_(key));
+                }
+            }
         } else if (kind.equals("tag")) {
             collect(registry.m_203613_().map(TagKey::f_203868_),null);
         } else if (a.has("tag")) {
             var tag=key(a,"tag");
             out.addProperty("tag",tag.toString());
-            var members=registry.m_203431_(TagKey.m_203882_(registry.m_123023_(),tag))
-                .orElseThrow(()->fail("unknown_tag"));
+            var filter=TagKey.m_203882_(registry.m_123023_(),tag);
+            var members=registry.m_203431_(filter).orElseThrow(()->fail("unknown_tag"));
             collect(members.m_203614_().map(h->h.m_203543_().orElseThrow(()->fail("unkeyed_holder")).m_135782_()),
                 registry::m_7745_);
+            // Inspect only this page, plus a specifically requested entry when absent.
+            for(var row:rows){
+                var entry=ResourceLocation.m_135820_(str(row.getAsJsonObject(),"id"));
+                var holder=registry.m_203636_(ResourceKey.m_135785_(registry.m_123023_(),entry));
+                compare(entry,tag,true,holder.isPresent()&&holder.get().m_203656_(filter));
+            }
+            if(id!=null&&rows.isEmpty()&&skip==0&&!partial){
+                var holder=registry.m_203636_(ResourceKey.m_135785_(registry.m_123023_(),id));
+                if(holder.isPresent())compare(id,tag,false,holder.get().m_203656_(filter));
+            }
         } else if (id!=null) {
             // Defaulted registries can return air for a missing key.
             one(id,registry.m_7804_(id)?registry.m_7745_(id):null);
         } else {
             collect(registry.m_6566_().stream(),registry::m_7745_);
         }
+    }
+
+    private void compare(ResourceLocation entry,ResourceLocation tag,boolean listed,boolean bound) {
+        if(listed==bound)return;
+        partial=true;
+        if(!out.has("conflicts"))out.add("conflicts",new JsonArray());
+        out.getAsJsonArray("conflicts").add(obj("entry",entry.toString(),"tag",tag.toString(),
+            "listed",listed,"bound",bound));
     }
 
     private void one(ResourceLocation key,Object value) {
