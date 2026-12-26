@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"src"))
-from common import Problem, network
+from common import Problem, network, modfile
 from get import info, providers
 import mcget
 
@@ -72,18 +72,18 @@ class Content(unittest.TestCase):
 
     def test_identity(self):
         with patch.object(network, "api") as api:
-            local = info.identify(self.jar, None)
+            local = modfile.identify(self.jar)
             self.assertEqual(local["declarations"][0]["modId"], "demo")
             self.assertEqual(local["links"][0]["kind"], "sources")
             api.assert_not_called()
             api.return_value = {"project_id":"pid","id":"vid","files":[{"hashes":{"sha512":self.sha}}]}
-            self.assertEqual(info.identify(self.jar, "mr")["relation"], "verified")
+            self.assertEqual(info.match(self.jar, "mr")["relation"], "verified")
             fp = info.curse_fingerprint(self.jar)
             row = {"fileFingerprint":fp, "gameId":432, "id":3, "modId":4}
             api.return_value = {"data":{"exactMatches":[{"file":row}]}}
-            self.assertEqual(info.identify(self.jar, "cf")["relation"], "candidate")
+            self.assertEqual(info.match(self.jar, "cf")["relation"], "candidate")
             row["hashes"] = [{"algo":1,"value":self.sha1}]
-            self.assertEqual(info.identify(self.jar, "cf")["relation"], "verified")
+            self.assertEqual(info.match(self.jar, "cf")["relation"], "verified")
 
     def test_cf_pinned_subset(self):
         self.pack.write_text(json.dumps({"manifestType":"minecraftModpack","manifestVersion":1,

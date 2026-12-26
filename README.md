@@ -5,7 +5,7 @@
 | 入口 | 职责 |
 | --- | --- |
 | [mcget](docs/mcget.md) | 项目、链接、版本、依赖和内容下载 |
-| [mcenv](docs/mcenv.md) | 准备实例、启动参数、进程和 Host 会话 |
+| [mcenv](docs/mcenv.md) | 实例与本地模组、启动参数、进程和 Host 会话 |
 | [mcrg](docs/mcrg.md) | 本地文件、JAR、ZIP、资源和字节码常量搜索 |
 | [mcjava](docs/mcjava.md) | 按类、成员和签名定位 Java 定义和引用 |
 | [mcdecomp](docs/mcdecomp.md) | 读取选定的源码、反编译实现或字节码 |
@@ -25,7 +25,8 @@ export PATH="$PWD/bin:$PATH"
 export MC_HOME="/path/to/.minecraft"
 export MC_PACK="$MC_HOME/versions/pack-name"
 export MCTOOLS_CACHE="$PWD/.cache"
-mcget inspect --offline
+mcenv inspect
+mcenv mods --why create
 mcrg --id create:crushing/gravel --field 'results/*' --json
 node examples/recipe.ts
 ```
@@ -59,7 +60,7 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 
 ## 一条魔改路径
 
-1. 用 mcget 确认实例与依赖，mcrg 查文件中的定义。Java 行为不明时，先用 mcjava 找符号，选中方法再交给 mcdecomp。
+1. 用 mcenv 确认实例与本地依赖，mcget 查发布项目与版本，mcrg 查文件中的定义。Java 行为不明时，先用 mcjava 找符号，选中方法再交给 mcdecomp。
 2. 用 mcquery 查目标实例的真实注册表、脚本阶段、回调方法和构造器重载。将未保存的候选交给 mcdev。缺少引擎时查看 skipped。
 3. 用普通编辑器和 Git 保存改动。在隔离副本中按内容选择 mcctl 重载或 mcenv 重启。先取 mcwatch 游标，再用 mcplay 做玩家操作并读取现场。
 4. 需要重复的流程直接用 [JS / TS SDK](docs/sdk.md) 组合。工具返回来源、诊断和结果，脚本负责判断是否达到魔改目标。

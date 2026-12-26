@@ -6,7 +6,8 @@
 
 | 脚本里的调用 | 返回值 |
 | --- | --- |
-| `await mcget.inspect({directory,offline:true})` | 与命令行同形的实例声明 |
+| `await mcenv.inspect({directory})` | 与命令行同形的实例声明 |
+| `await mcenv.mods({why:'create', tree:true})` | 本地直接与间接依赖方 |
 | `await mcenv.session({directory,runId})` | 受管进程的私有会话目录 |
 | `await mcrg.search({pack,id,field:'results/*'})` | rows、complete、errors、limited、issues 和统计 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |

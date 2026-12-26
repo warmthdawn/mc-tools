@@ -5,7 +5,7 @@ from __future__ import annotations
 import collections
 import re
 
-from get import declarations
+from common import declarations
 from common import network
 from get import providers
 from common import Problem, require

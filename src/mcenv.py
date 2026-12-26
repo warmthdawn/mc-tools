@@ -5,9 +5,9 @@ if sys.version_info < (3, 11):
 
 import os
 from pathlib import Path
-from common import instance, lock, network, require
+from common import LOADERS, instance, lock, network, require
 from common.cli import Parser, execute
-from env import client, dedicated, profiles, properties, setup_client, setup_server, supervisor
+from env import client, dedicated, mods, profiles, properties, setup_client, setup_server, supervisor
 
 
 def directory(p):
@@ -65,6 +65,15 @@ def options(p, side, action):
 def parse():
     parser = Parser(prog="mcenv", description="Prepare isolated instances and own local game processes.")
     sub = parser.add_subparsers(dest="op", required=True)
+    inspect = directory(sub.add_parser("inspect", help="identify a local instance or pack manifest"))
+    inspect.add_argument("--from", dest="manifest", help="local .mrpack, CurseForge ZIP or JSON manifest")
+    inventory = directory(sub.add_parser("mods", help="list, compare or trace local mod declarations offline"))
+    for p in (inspect, inventory):
+        p.add_argument("--mc")
+        p.add_argument("--loader", choices=LOADERS)
+        p.add_argument("--loader-version")
+        p.add_argument("--side", choices=("client", "server"))
+    mods.options(inventory)
     sub.add_parser("list", help="list managed clients and servers").add_argument("--all", action="store_true")
     session = directory(sub.add_parser("session", help="locate the Host socket of one managed run"))
     session.add_argument("--run-id")
@@ -114,6 +123,8 @@ def parse():
 def run(args):
     if args.op == "list":
         return {"runs":supervisor.runs(args.all)}
+    if args.op in ("inspect", "mods"):
+        return mods.run(args)
     root = Path(args.directory).expanduser().resolve()
     instance.outside_instance(root)
     if args.op == "session":

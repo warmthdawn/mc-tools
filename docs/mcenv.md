@@ -1,5 +1,23 @@
 # mcenv
 
+## 只读检查本地实例
+
+~~~sh
+mcenv inspect -C "$MC_PACK"
+mcenv inspect --from ./release.mrpack
+mcenv mods --id create --id flywheel
+mcenv mods --text sodium --all --details
+mcenv mods --jar "$MC_PACK/mods/example.jar"
+mcenv mods --deps create --optional
+mcenv mods --why create --tree
+mcenv mods --issues
+mcenv mods --diff "$OTHER"
+~~~
+
+默认目录来自 MC_PACK，也可传 -C 实例目录或 mods 目录。inspect 汇总启动器和清单里的游戏、加载器、版本及来源。mods 在本机读取 mods/*.jar 及 .jar.disabled 的声明，默认每页 50 行，下一页传 --offset 和 nextOffset 的值。--all 将禁用文件加入列表。--jar 单独给出摘要、声明、链接及 Maven 源码候选，平台匹配用 [mcget match](mcget.md)。
+
+--deps 查该模组依赖谁，--why 查谁声明依赖它。kind 区分必需、冲突及可选关系。--tree 按深度遍历，环路只展开一次。--issues 汇总直接声明的重复 ID、缺失、版本不符、冲突与无法判定的范围。--diff 从当前目录到目标目录比较参与依赖解析的 ID、版本及文件名，未比较字节。两者均按所选端排除禁用文件。--details 展开名称、别名、第一层内嵌 ID。内嵌项只参与提供者匹配，Quilt 专属声明仅读 ID。coverage 和 issues 说明元数据缺口。加载器还会做额外选择和兼容处理，实际加载情况需向目标 Host 查询。
+
 ## 在独立目录准备测试环境
 
 ```sh

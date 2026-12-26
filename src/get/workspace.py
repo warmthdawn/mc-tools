@@ -5,7 +5,7 @@ from __future__ import annotations
 import collections
 import concurrent.futures
 
-from get import declarations
+from common import declarations
 from common import instance
 from common import network
 from common import MAX_BATCH, MAX_JAR, Problem, file_hash, jar_name, require

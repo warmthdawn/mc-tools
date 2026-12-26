@@ -11,7 +11,6 @@ import os
 from get import install
 from common import instance
 from common import network
-from get import packs
 from get import providers
 from common import LOADERS, require
 from common.cli import Parser, execute
@@ -22,18 +21,17 @@ def parse():
         prog="mcget", description="Resolve Minecraft content, project links and releases."
     )
     sub = parser.add_subparsers(dest="op", required=True)
-    for action in ("info", "identify"):
-        p = sub.add_parser(action, help="Get project links or inspect a local archive")
+    for action in ("info", "match"):
+        p = sub.add_parser(action, help="Get project links or match a digest against a catalog")
         p.add_argument("value", metavar="PROJECT" if action == "info" else "JAR")
         access = p.add_mutually_exclusive_group()
         access.add_argument("--offline", action="store_true")
         access.add_argument("--fresh", action="store_true")
-        if action == "identify":
-            p.add_argument("--source", choices=("mr", "cf"), help="opt in to digest lookup")
+        if action == "match":
+            p.add_argument("--source", choices=("mr", "cf"), required=True, help="catalog for digest lookup")
         else:
             p.add_argument("--limit", type=int, default=5)
     for name, help_text in [
-        ("inspect", "read local target or pack declarations"),
         ("search", "find projects and return unambiguous specs"),
         ("versions", "list compatible releases and pins for one project"),
         ("plan", "resolve and cache files without modifying the instance"),
@@ -67,7 +65,7 @@ def parse():
             choices=("client", "server"),
             help="auto-detect installed server, otherwise client",
         )
-        if name in ("inspect", "plan", "add"):
+        if name in ("plan", "add"):
             p.add_argument(
                 "--from",
                 dest="pack",
@@ -75,8 +73,6 @@ def parse():
             )
         p.add_argument("--offline", action="store_true", help="only read the local cache")
         p.add_argument("--fresh", action="store_true", help="refresh catalog metadata")
-        if name == "inspect":
-            continue
         if name in ("search", "versions"):
             p.add_argument("query")
             p.add_argument("--limit", default=5, type=int)
@@ -92,10 +88,10 @@ def parse():
 
 def run(args):
     op = args.op
-    if op in ("info", "identify"):
+    if op in ("info", "match"):
         from get import info
         network.OFFLINE, network.FRESH = args.offline, args.fresh
-        return info.identify(args.value, args.source) if op == "identify" else info.project(args.value, args.limit)
+        return info.match(args.value, args.source) if op == "match" else info.project(args.value, args.limit)
     if op in ("show", "why", "apply"):
         doc = install.load(args.id)
         if op == "why":
@@ -123,27 +119,14 @@ def run(args):
                 "applied": True,
             }
         return {**summary, **({"next": ["mcget", "apply", plan_id]} if summary["add"] else {}), "applied": False}
-    if getattr(args, "pack", None) and args.pack.startswith("https://"):
-        instance.outside_instance(root)
-    data = packs.reference(args.pack)[1] if getattr(args, "pack", None) else None
     target = instance.inspect(
         root,
         args.mc,
         args.loader,
         args.side,
-        data,
         partial=True,
         loader_version=args.loader_version,
     )
-    if op == "inspect":
-        result = {"target": target, "directory": str(root)}
-        if data:
-            result["manifest"] = {
-                "name": data.get("name"),
-                "version": data.get("versionId") or data.get("version"),
-                "files": len(data["files"]),
-            }
-        return result
     require(1 <= args.limit <= 30, "invalid_limit")
     if op == "search":
         return {

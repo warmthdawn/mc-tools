@@ -13,8 +13,10 @@ test('public SDK connects local discovery and effective file reads with spaced p
     const path='data/demo/recipes/test.json'
     const body='{"type":"example:test","results":[{"chance":0.12}]}'
     writeFileSync(join(pack,path),body)
-    const inspected=await mcget.inspect({directory:pack,mc:'1.20.1',loader:'forge',offline:true})
+    const inspected=await mcenv.inspect({directory:pack,mc:'1.20.1',loader:'forge'})
     assert.equal(inspected.target.loader,'forge')
+    assert.deepEqual((await mcenv.mods({directory:pack,id:['a','b']})).rows,[])
+    await assert.rejects(mcget.match(join(pack,'missing.jar'),{source:'mr',offline:true}),{code:'regular_archive_required'})
     const result=await mcrg.search({pack,id:'demo:test',field:'results/*/chance'})
     assert.equal(result.complete,true)
     const direct=await mcrg.search({pack,paths:[path],field:'results/*/chance'})
@@ -23,7 +25,7 @@ test('public SDK connects local discovery and effective file reads with spaced p
     assert.equal(result.rows[0].text,'0.12')
     assert.equal(await mcrg.cat(result.rows[0].path,{pack}),body)
     assert.deepEqual((await mcenv.host({directory:pack})).installed,[])
-    await assert.rejects(mcget.identify(join(pack,'missing.jar')),e=>Boolean(e.code&&e.detail))
+    await assert.rejects(mcenv.mods({jar:join(pack,'missing.jar')}),e=>Boolean(e.code&&e.detail))
     assert.equal((await mcdev.check({path,content:body})).status,'partial')
     await assert.rejects(mcbench.connect({session:join(pack,'missing')}),{code:'host_unavailable'})
   }finally{tmp.remove()}

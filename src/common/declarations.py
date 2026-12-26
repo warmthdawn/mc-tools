@@ -134,7 +134,7 @@ def read_file(z, name, limit=MAX_DESCRIPTOR):
     return z.read(item)
 
 
-def fabric(obj):
+def fabric(obj, *, details=False):
     key = obj["id"]
     aliases = [k for k in obj.get("provides", []) if isinstance(k, str)]
     rules = []
@@ -143,7 +143,14 @@ def fabric(obj):
             if dep != "java":
                 rules.append({"from": key, "id": dep, "spec": spec, "breaks": field == "breaks"})
     ids = {name: obj.get("version") for name in [key, *aliases]}
+    extra = {}
+    if details:
+        extra = {"names": {key: obj.get("name")}, "aliases": aliases,
+                 "optional": [{"from": key, "id": dep, "spec": spec, "kind": field}
+                              for field in ("recommends", "suggests", "conflicts")
+                              for dep, spec in obj.get(field, {}).items()]}
     return {
+        **extra,
         "ids": ids,
         "rules": rules,
         "side": obj.get("environment", "*"),
@@ -151,7 +158,7 @@ def fabric(obj):
     }
 
 
-def forge(z, path, side):
+def forge(z, path, side, *, details=False):
     doc = tomllib.loads(read_file(z, path).decode("utf-8-sig"))
     version = None
     if "META-INF/MANIFEST.MF" in z.namelist():
@@ -159,17 +166,22 @@ def forge(z, path, side):
         value = re.search(r"(?im)^Implementation-Version:[ \t]*(.+?)\r?$", manifest)
         if value:
             version = value[1]
-    ids, rules = {}, []
+    ids, rules, optional = {}, [], []
     for mod in doc.get("mods", []):
         key = mod["modId"]
         num = mod.get("version")
         ids[key] = version if num == "$" + "{file.jarVersion}" else num
         for d in doc.get("dependencies", {}).get(key, []):
             relation = d.get("type", "required" if d.get("mandatory", True) else "optional")
-            if relation not in ("required", "incompatible") or d.get("side", "BOTH").lower() not in (
+            if d.get("side", "BOTH").lower() not in (
                 "both",
                 side,
             ):
+                continue
+            if relation not in ("required", "incompatible"):
+                if details:
+                    optional.append({"from": key, "id": d["modId"], "kind": relation,
+                                     "spec": d.get("versionRange") or "*"})
                 continue
             spec = d.get("versionRange") or "*"
             # A bare Maven recommendation does not enforce exact equality.
@@ -178,18 +190,27 @@ def forge(z, path, side):
             rules.append(
                 {"from": key, "id": d["modId"], "spec": spec, "breaks": relation == "incompatible"}
             )
-    return {"ids": ids, "rules": rules, "format": path}
+    extra = {}
+    if details:
+        extra = {"names": {m["modId"]: m.get("displayName") for m in doc.get("mods", [])},
+                 "optional": optional}
+    return {"ids": ids, "rules": rules, "format": path, **extra}
 
 
-def read(path, target, *, resource=False):
+def read(path, target, *, resource=False, details=False):
     try:
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
             if resource:
                 return {"ids": {}, "rules": [], "format": "zip"}
-            if "fabric.mod.json" in names and target["loader"] in ("fabric", "quilt"):
+            loader = target["loader"]
+            if "quilt.mod.json" in names and loader in ("quilt", None) and details:
+                mod = json.loads(read_file(z, "quilt.mod.json"))["quilt_loader"]
+                return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only",
+                        "names": {mod["id"]: mod.get("metadata", {}).get("name")}}
+            if "fabric.mod.json" in names and loader in ("fabric", "quilt", None):
                 obj = json.loads(read_file(z, "fabric.mod.json"))
-                result = fabric(obj)
+                result = fabric(obj, details=details)
                 bundled, budget = {}, 64 * 1024 * 1024
                 for jar in obj.get("jars", []):
                     name = jar["file"]
@@ -203,10 +224,10 @@ def read(path, target, *, resource=False):
                             bundled.update(sub["ids"])
                 result["bundled"] = bundled
                 return result
-            if target["loader"] in ("forge", "neoforge"):
+            if loader in ("forge", "neoforge", None):
                 for descriptor in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
                     if descriptor in names:
-                        result = forge(z, descriptor, target["side"])
+                        result = forge(z, descriptor, target["side"], details=details)
                         if "META-INF/jarjar/metadata.json" in names:
                             bundle = json.loads(read_file(z, "META-INF/jarjar/metadata.json"))
                             bundled, budget = {}, 64 * 1024 * 1024
@@ -223,6 +244,11 @@ def read(path, target, *, resource=False):
             if "quilt.mod.json" in names and target["loader"] == "quilt":
                 mod = json.loads(read_file(z, "quilt.mod.json"))["quilt_loader"]
                 return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only"}
+            if details and loader:
+                found = sorted(names & {"fabric.mod.json", "quilt.mod.json", "META-INF/mods.toml",
+                                        "META-INF/neoforge.mods.toml"})
+                if found:
+                    return {"ids": {}, "rules": [], "format": "other-loader", "descriptors": found}
             return {"ids": {}, "rules": [], "format": "unknown"}
     except (
         zipfile.BadZipFile,

@@ -1,0 +1,201 @@
+"""Read-only views of local mod declarations. No catalog calls or class loading."""
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from pathlib import Path
+
+from common import Problem, declarations, instance, modfile, require
+
+
+def options(p):
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--jar", help="identify one archive, including its SHA-512 and declared links")
+    mode.add_argument("--id", action="append", help="exact ID, alias or bundled ID, repeatable")
+    mode.add_argument("--text", help="filter by ID, name or archive filename")
+    mode.add_argument("--deps", metavar="ID", help="outgoing dependencies")
+    mode.add_argument("--why", metavar="ID", help="reverse dependencies, including absent targets")
+    mode.add_argument("--issues", action="store_true", help="unresolved dependencies and conflicts")
+    mode.add_argument("--diff", metavar="DIR", help="changes from this instance to another directory")
+    p.add_argument("--tree", action="store_true", help="follow transitive --deps or --why")
+    p.add_argument("--optional", action="store_true", help="include optional declarations on dependency edges")
+    p.add_argument("--all", action="store_true", help="also list disabled archives")
+    p.add_argument("--details", action="store_true", help="include names, aliases and bundled IDs")
+    p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--limit", type=int, default=50)
+
+
+def inspect(root, args):
+    doc = instance.archive(Path(args.manifest).expanduser())[1] if getattr(args, "manifest", None) else None
+    target = instance.inspect(root, args.mc, args.loader, args.side, doc, partial=True,
+                              loader_version=args.loader_version)
+    result = {"target": target, "directory": str(root)}
+    if doc:
+        result["manifest"] = {"name": doc.get("name"), "version": doc.get("versionId") or doc.get("version"),
+                              "files": len(doc["files"])}
+    return result
+
+
+def scan(root, target):
+    files, issues = {}, []
+    for path in sorted((root / "mods").glob("*"), key=lambda f: f.name):
+        if not path.name.lower().endswith((".jar", ".jar.disabled")):
+            continue
+        key = "mods/" + path.name
+        try:
+            modfile.regular(path)
+            before = modfile.stamp(path)
+            desc = declarations.read(path, target, details=True)
+            require(before == modfile.stamp(path), "file_changed")
+            if desc["format"] in ("unknown", "quilt-id-only", "other-loader") or not desc["ids"]:
+                issues.append({"file": key, "code": "limited_metadata", "format": desc["format"],
+                               **({"found": desc["descriptors"]} if "descriptors" in desc else {})})
+        except (Problem, OSError) as exc:
+            issues.append({"file": key, "code": exc.detail["code"] if isinstance(exc, Problem) else "read_failed"})
+            desc = {"ids": {}, "format": "unreadable", "rules": []}
+        desc["disabled"] = key.lower().endswith(".disabled")
+        side = desc.get("side")
+        desc["active"] = not desc["disabled"] and side in (None, "*", target["side"])
+        files[key] = desc
+    return files, issues
+
+
+def listing(files, args):
+    for file, d in files.items():
+        if d["disabled"] and not args.all:
+            continue
+        ids = d["ids"]
+        bundled = d.get("bundled", {})
+        if args.text and args.text.casefold() not in " ".join(
+            (file, *ids, *bundled, *(str(n) for n in d.get("names", {}).values()))
+        ).casefold():
+            continue
+        if args.id and not any(k in ids or k in bundled for k in args.id):
+            continue
+        row = {"file": file, "ids": {k: v for k, v in ids.items() if k not in d.get("aliases", [])}}
+        if d["disabled"]:
+            row["disabled"] = True
+        if d.get("side") in ("server", "client"):
+            row["side"] = d["side"]
+        if args.details or not ids:
+            row["format"] = d["format"]
+            if d.get("names"):
+                row["names"] = d["names"]
+        for name in ("bundled", "aliases"):
+            if d.get(name):
+                matched = [k for k in d[name] if (args.id and k in args.id)
+                           or (args.text and args.text.casefold() in k.casefold())]
+                if args.details:
+                    row[name] = d[name]
+                elif matched:
+                    row[name] = matched if name == "aliases" else {k: bundled[k] for k in matched}
+        yield row
+
+
+def providers(files):
+    ids, nested = defaultdict(list), defaultdict(list)
+    for file, desc in files.items():
+        if desc["active"]:
+            for key, version in desc["ids"].items():
+                ids[key].append({"file": file, "version": version})
+            for key, version in desc.get("bundled", {}).items():
+                nested[key].append({"file": file, "version": version, "bundled": True})
+    return {**nested, **ids}
+
+
+def dependencies(files, target, args):
+    index = providers(files)
+    index["minecraft"] = [{"version": target["mc"]}]
+    loader = target["loader"]
+    if loader:
+        key = {"fabric": "fabricloader", "quilt": "quilt_loader"}.get(loader, loader)
+        index[key] = [{"version": target["loaderVersion"]}]
+    edges = defaultdict(list)
+    for file, d in files.items():
+        if not d["active"]:
+            continue
+        for rule in d["rules"] + (d.get("optional", []) if args.optional else []):
+            key, src, spec = rule["id"], rule["from"], rule["spec"]
+            kind = rule.get("kind", "incompatible" if rule.get("breaks") else "required")
+            entries = index.get(key, [])
+            states = [declarations.matches(r["version"], spec) for r in entries]
+            if not entries:
+                status = "missing" if kind == "required" else "absent"
+            elif None in states or len(set(states)) != 1:
+                status = "unknown"
+            elif kind in ("incompatible", "conflicts"):
+                status = "conflict" if states[0] else "ok"
+            else:
+                status = "ok" if states[0] else "mismatch"
+            row = {"from": src, "to": key, "kind": kind, "range": spec, "status": status}
+            if entries:
+                row["found"] = entries
+            if args.details or args.why or args.issues:
+                row["file"] = file
+            edges[key if args.why else src].append(row)
+    if args.issues:
+        for key, rows in sorted(index.items()):
+            if len(rows) > 1 and not rows[0].get("bundled"):
+                yield {"id": key, "status": "duplicate", "found": rows}
+        for values in edges.values():
+            yield from (row for row in values if row["status"] not in ("ok", "absent"))
+        return
+    root = args.why or args.deps
+    if args.why:
+        require(root in index or root in edges, "unknown_mod_id", id=root)
+    if args.deps:
+        require(root in index, "unknown_mod_id", id=root)
+        require(not any(r.get("bundled") for r in index[root]), "bundled_edges_unavailable", id=root,
+                found=index[root])
+    queue, seen = deque([(root, 1)]), {root}
+    while queue:
+        key, depth = queue.popleft()
+        for row in edges[key]:
+            if args.tree and not args.why and row.get("found") and row["found"][0].get("bundled"):
+                row = {**row, "terminal": "bundled_edges_unavailable"}
+            yield dict(row, depth=depth) if args.tree else row
+            adjacent = row["from"] if args.why else row["to"]
+            if args.tree and adjacent not in seen and row["kind"] not in ("incompatible", "conflicts"):
+                seen.add(adjacent)
+                queue.append((adjacent, depth + 1))
+
+
+def diff(files, other):
+    left, right = providers(files), providers(other)
+    for key in sorted(left.keys() | right.keys()):
+        if left.get(key) != right.get(key):
+            yield {"id": key, "before": left.get(key, []), "after": right.get(key, [])}
+
+
+def run(args):
+    if args.op == "mods":
+        trace = args.why or args.deps
+        require(not args.tree or trace, "tree_requires_deps_or_why")
+        require(not args.optional or trace or args.issues, "optional_requires_dependency_view")
+        require(not args.all or not (trace or args.issues or args.diff or args.jar), "all_requires_list")
+        require(1 <= args.limit <= 10000 and args.offset >= 0, "invalid_pagination")
+        if args.jar:
+            return modfile.identify(args.jar)
+    root = instance.directory(args.directory)
+    result = inspect(root, args)
+    if args.op == "inspect":
+        return result
+    target = result["target"]
+    files, issues = scan(root, target)
+    result.update(scope="local-declarations", archives=len(files),
+                  disabled=sum(d["disabled"] for d in files.values()))
+    if args.diff:
+        other = instance.directory(args.diff)
+        other_target = instance.inspect(other, side=args.side, partial=True)
+        after, problems = scan(other, other_target)
+        issues.extend({**issue, "directory": str(other)} for issue in problems)
+        result.update(other=str(other), otherTarget=other_target)
+        rows = diff(files, after)
+    elif trace or args.issues:
+        rows = dependencies(files, target, args)
+    else:
+        rows = listing(files, args)
+    rows = list(rows)
+    stop = args.offset + args.limit
+    return {**result, "rows": rows[args.offset:stop], "total": len(rows),
+            "nextOffset": stop if stop < len(rows) else None, "issues": issues,
+            "coverage": "partial" if issues or not target["loader"] else "direct"}

@@ -10,7 +10,8 @@ import tempfile
 
 from common import Problem, canonical, file_hash, instance, lock, require
 from env import client, setup_server
-from get import declarations, workspace
+from common import declarations
+from get import workspace
 
 CONTENT = ("mods", "config", "defaultconfigs", "kubejs", "scripts", "resourcepacks", "shaderpacks")
 BUILD = Path(__file__).resolve().parents[2] / "build"

@@ -57,7 +57,7 @@ async function python(tool,command,o={},args=[]){
 }
 const get=(op,o,args)=>python('mcget',[op],o,args)
 export const mcget={
-  inspect:o=>get('inspect',o),info:(id,o)=>get('info',o,[id]),identify:(jar,o)=>get('identify',o,[jar]),
+  info:(id,o)=>get('info',o,[id]),match:(jar,o)=>get('match',o,[jar]),
   search:(text,o)=>get('search',o,[text]),versions:(project,o)=>get('versions',o,[project]),
   plan:(specs,o)=>get('plan',o,array(specs)),add:(specs,o)=>get('add',o,array(specs)),
   why:(plan,selector)=>get('why',{},[plan,selector]),show:(plan,o)=>get('show',o,[plan]),
@@ -66,6 +66,7 @@ export const mcget={
 const lifecycle=['init','plan','start','status','wait','stop','restart']
 const envMethods=(side,more=[])=>Object.fromEntries([...lifecycle,...more].map(op=>[op,o=>python('mcenv',[side,op],o)]))
 export const mcenv={
+  inspect:o=>python('mcenv',['inspect'],o),mods:o=>python('mcenv',['mods'],o),
   list:o=>python('mcenv',['list'],o),session:o=>python('mcenv',['session'],o),host:o=>python('mcenv',['host'],o),
   client:envMethods('client'),
   server:{...envMethods('server',['install','config']),command:(line,o)=>python('mcenv',['server','command'],o,[line])}

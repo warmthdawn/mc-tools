@@ -1,10 +1,10 @@
-import {mcget,mcrg,mcbench} from 'mc-tools'
+import {mcenv,mcrg,mcbench} from 'mc-tools'
 import type {Data} from 'mc-tools'
 
 type RecipeReport={target:Data,id:string,files:Data[],complete:boolean,issues:string[],loaded?:Data[],loadedPartial?:boolean,loadedOutputs?:Data[]}
 
 const id=process.argv[2]??'create:crushing/gravel'
-const {target}=await mcget.inspect({offline:true})
+const {target}=await mcenv.inspect()
 const declarations=await mcrg.search({id,field:'results/*'})
 const files=declarations.rows.map(({path,location,record})=>({
   path,location,item:record?.item??null,chance:record?.chance??null,declared:record
