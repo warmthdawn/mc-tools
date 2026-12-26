@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import collections
 import concurrent.futures
 
 from common import declarations
@@ -36,6 +35,7 @@ class Workspace:
                 continue
             if desc["format"] == "unknown":
                 self.notices.append({"code": "opaque_existing_mod", "file": path})
+            desc["active"] = declarations.active(path, desc, target)
             self.local[path] = desc
 
     def digests(self, algo):
@@ -87,6 +87,8 @@ class Workspace:
         if desc.get("side") in ("client", "server"):
             require(desc["side"] == self.target["side"], "wrong_side", file=name, side=desc["side"])
         for path, local in self.local.items():
+            if not local["active"] and not path.lower().endswith(".disabled"):
+                continue
             overlap = sorted(desc["ids"].keys() & local["ids"].keys())
             if overlap:
                 raise Problem(
@@ -103,7 +105,7 @@ class Workspace:
     def verify(self, rows, *, final=False):
         """Check new edges both ways. Do not block on unrelated, preexisting pack issues."""
         active = {
-            path: desc for path, desc in self.local.items() if not path.lower().endswith(".disabled")
+            path: desc for path, desc in self.local.items() if desc["active"]
         }
         touched = {r["path"] for r in rows}
         names, hashes = set(), set()
@@ -113,45 +115,37 @@ class Workspace:
             require(path.casefold() not in names and sha not in hashes, "duplicate_artifact", file=path)
             names.add(path.casefold())
             hashes.add(sha)
-            active[path] = desc
+            require(declarations.active(path, desc, self.target), "wrong_side", file=path, side=desc.get("side"))
+            active[path] = {**desc, "active": True}
             if desc["format"] in ("unknown", "quilt-id-only"):
                 notices.append({"code": "limited_metadata", "file": path})
-        index = collections.defaultdict(list)
-        bundled = collections.defaultdict(list)
-        for path, desc in active.items():
-            for key, v in desc["ids"].items():
-                index[key].append((path, v))
-            for key, v in desc.get("bundled", {}).items():
-                bundled[key].append((path, v))
-        index["minecraft"].append(("target", self.target["mc"]))
+        index = declarations.dependency_index(active, self.target)
         loader = self.target["loader"]
         loader_key = {"fabric": "fabricloader", "quilt": "quilt_loader"}.get(loader, loader)
         value = self.target["loaderVersion"]
-        index[loader_key].append(("target", value))
         for key, entries in index.items():
-            if len(entries) > 1 and any(p in touched for p, _ in entries):
-                raise Problem("duplicate_mod_id", id=key, files=[p for p, _ in entries])
+            direct = [r.get("file", "target") for r in entries if not r.get("bundled")]
+            if len(direct) > 1 and touched.intersection(direct):
+                raise Problem("duplicate_mod_id", id=key, files=direct)
         for path, desc in active.items():
             for rule in desc["rules"]:
                 key = rule["id"]
-                entries = index.get(key) or bundled.get(key, [])
-                if path not in touched and not any(p in touched for p, _ in entries):
+                entries = index.get(key, [])
+                if path not in touched and not any(r.get("file") in touched for r in entries):
+                    continue
+                status = declarations.dependency_status(rule, entries)
+                if status in ("ok", "absent"):
                     continue
                 info = {"file": path, "requires": key, "range": rule["spec"]}
-                if not entries:
-                    if final and not rule["breaks"]:
+                if "rawRange" in rule:
+                    info.update(rawRange=rule["rawRange"], rangeKind=rule["rangeKind"])
+                if status == "missing":
+                    if final:
                         notices.append({"code": "unresolved_mod_id", **info})
                     continue
-                outcomes = [declarations.matches(v, rule["spec"]) for _, v in entries]
-                if (
-                    True in outcomes
-                    and not rule["breaks"]
-                    or all(x is False for x in outcomes)
-                    and rule["breaks"]
-                ):
-                    continue
-                info.update(found=[v for _, v in entries], providedBy=[p for p, _ in entries])
-                if len(entries) > 1 or None in outcomes:
+                info.update(found=[r["version"] for r in entries],
+                            providedBy=[r.get("file", "target") for r in entries])
+                if status == "unknown":
                     if final:
                         notices.append({"code": "unverified_range", **info})
                     continue

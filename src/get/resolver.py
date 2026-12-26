@@ -264,7 +264,9 @@ class Solver:
                 self.looked_at.add(project)
             desc, _ = self.ws.downloaded(item)
             ids = {**desc.get("bundled", {}), **desc["ids"]}
-            if key in ids and declarations.matches(ids[key], missing["range"]) is True:
+            if (key in ids and declarations.active(item["file"], desc, self.target)
+                    and missing.get("rangeKind") != "unrecognized"
+                    and declarations.matches(ids[key], missing["range"]) is True):
                 hits.append((rank, project))
         if len(hits) > 1:
             raise Problem("choose_provider", requires=key, choices=[project for _, project in hits])
@@ -286,13 +288,13 @@ class Solver:
                     continue
                 matches = []
                 for path, desc in self.ws.local.items():
-                    if path.lower().endswith(".disabled"):
+                    if not desc["active"]:
                         continue
                     project = locked.get(self.ws.files[path])
                     if not project:
                         continue
                     value = desc["ids"].get(key) or desc.get("bundled", {}).get(key)
-                    if value and declarations.matches(value, rule["spec"]) is True:
+                    if value and declarations.dependency_status(rule, [{"version": value}]) == "ok":
                         matches.append(project)
                 if len(matches) == 1:
                     yield matches[0], {"requires": key, "file": row["path"], "range": rule["spec"]}

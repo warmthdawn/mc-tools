@@ -114,6 +114,8 @@ def report(identifier, doc):
         in (
             "manifest_range_disagreement",
             "unresolved_mod_id",
+            "unverified_range",
+            "loader_version_unknown",
             "unreadable_metadata",
             "limited_metadata",
         )

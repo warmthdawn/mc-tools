@@ -51,6 +51,52 @@ class Content(unittest.TestCase):
     def plan(self):
         return self.invoke("plan", "-C", self.game, "--from", self.pack, "--offline")
 
+    def fixture(self, descriptor, data, deps=None):
+        with zipfile.ZipFile(self.jar, "w") as z:
+            z.writestr(descriptor, data)
+        digest = hashlib.sha512(self.jar.read_bytes()).hexdigest()
+        obj = network.object_path("sha512", digest)
+        obj.parent.mkdir(parents=True, exist_ok=True)
+        obj.write_bytes(self.jar.read_bytes())
+        doc = json.loads(self.pack.read_text())
+        doc["files"][0].update(hashes={"sha512":digest}, fileSize=self.jar.stat().st_size)
+        if deps:
+            doc["dependencies"] = deps
+        self.pack.write_text(json.dumps(doc))
+
+    def test_server_ignores_client_providers_and_their_aliases(self):
+        mods = self.game/"mods"
+        mods.mkdir()
+        with zipfile.ZipFile(mods/"lib.jar", "w") as z:
+            z.writestr("fabric.mod.json", json.dumps({
+                "id":"lib", "version":"1.0", "environment":"client", "provides":["api"]}))
+        self.fixture("fabric.mod.json", json.dumps({
+            "id":"demo", "version":"1", "depends":{"lib":">=1.0","api":"*"}}))
+        args = ["-C",self.game,"--from",self.pack,"--offline"]
+        for op in ("plan","add"):
+            result = self.invoke(op, *args, "--side","server")
+            self.assertEqual(result["status"], "review")
+            self.assertFalse(result["applied"])
+            self.assertEqual({r["requires"] for r in result["notices"]}, {"lib","api"})
+            self.assertFalse((mods/"demo.jar").exists())
+        self.assertEqual(self.invoke("add", *args, "--side","client")["status"], "applied")
+        self.assertTrue((mods/"demo.jar").exists())
+
+    def test_unverified_constraints_are_not_automatic_installs(self):
+        for spec in (">=1.22","[1.21.1-pre2,)"):
+            with self.subTest(spec=spec):
+                self.fixture("META-INF/neoforge.mods.toml",
+                             '[[mods]]\nmodId="demo"\nversion="1"\n[[dependencies.demo]]\n'
+                             'modId="minecraft"\ntype="required"\nversionRange="'+spec+'"',
+                             {"minecraft":"1.21.1","neoforge":"21.1.194"})
+                result = self.invoke("add", "-C",self.game,"--from",self.pack,"--offline")
+                self.assertEqual(result["status"], "review")
+                notice, = result["notices"]
+                self.assertEqual(notice["code"], "unverified_range")
+                self.assertEqual(notice.get("rawRange", notice["range"]), spec)
+                self.assertFalse(result["applied"])
+                self.assertFalse((self.game/"mods/demo.jar").exists())
+
     def test_publish(self):
         plan = self.plan()
         self.assertEqual(plan["add"], 1)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 import io
 import json
 import re
@@ -194,12 +195,12 @@ def fabric(obj, *, details=False):
             if dep != "java":
                 rules.append({"from": key, "id": dep, "spec": spec, "breaks": field == "breaks"})
     ids = {name: obj.get("version") for name in [key, *aliases]}
-    extra = {}
+    extra = {"aliases": aliases}
     if details:
-        extra = {"names": {key: obj.get("name")}, "aliases": aliases,
+        extra.update({"names": {key: obj.get("name")},
                  "optional": [{"from": key, "id": dep, "spec": spec, "kind": field}
                               for field in ("recommends", "suggests", "conflicts")
-                              for dep, spec in obj.get(field, {}).items()]}
+                              for dep, spec in obj.get(field, {}).items()]})
     return {
         **extra,
         "ids": ids,
@@ -233,13 +234,12 @@ def forge(z, path, side, *, details=False):
             spec = raw_range
             if version and "$" + "{file.jarVersion}" in raw_range:
                 spec = raw_range.replace("$" + "{file.jarVersion}", version)
-            info = {"rawRange": raw_range, "rangeKind": "substitution"} if spec != raw_range and details else {}
+            info = {"rawRange": raw_range, "rangeKind": "substitution"} if spec != raw_range else {}
             # Preserve the author's notation even where the installer checks no Maven interval.
             if spec[0] not in "[(" and spec != "*":
                 spec = "*"
-                if details:
-                    info = {"rawRange": raw_range, "rangeKind": "unrecognized"
-                            if re.search(r"[<>~=^| ]", raw_range) else "recommendation"}
+                info = {"rawRange": raw_range, "rangeKind": "unrecognized"
+                        if re.search(r"[<>~=^| ]", raw_range) else "recommendation"}
             edge = {"from": key, "id": d["modId"], "spec": spec, **info}
             if relation not in ("required", "incompatible"):
                 if details:
@@ -336,3 +336,53 @@ def read(path, target, *, resource=False, details=False):
             return result
     except READ_ERRORS as exc:
         raise Problem(**metadata_issue(exc)) from None
+
+
+def active(path, desc, target):
+    return not path.lower().endswith(".disabled") and desc.get("side") in (None, "*", target["side"])
+
+
+def providers(files, *, top_level=False):
+    ids, nested = defaultdict(list), defaultdict(list)
+    for file, desc in files.items():
+        if desc["active"]:
+            for key, version in desc["ids"].items():
+                row = {"file": file, "version": version}
+                if key in desc.get("aliases", []):
+                    if top_level:
+                        continue
+                    row["aliasOf"] = next(iter(desc["ids"]))
+                ids[key].append(row)
+            if top_level:
+                continue
+            for key, version in desc.get("bundled", {}).items():
+                nested[key].append({"file": file, "version": version, "bundled": True,
+                                    "via": desc.get("bundlePaths", {}).get(key)})
+    return {**nested, **ids}
+
+
+def dependency_index(files, target):
+    """Resolve enabled, direct providers first, then embedded ones and the runtime."""
+    index = providers(files)
+    index.setdefault("minecraft", []).append({"version": target["mc"]})
+    loader = target["loader"]
+    if loader:
+        key = {"fabric": "fabricloader", "quilt": "quilt_loader"}.get(loader, loader)
+        index.setdefault(key, []).append({"version": target["loaderVersion"]})
+    return index
+
+
+def dependency_status(rule, entries, *, incomplete=False):
+    kind = rule.get("kind", "incompatible" if rule.get("breaks") else "required")
+    if not entries:
+        if incomplete:
+            return "unknown"
+        return "missing" if kind == "required" else "absent"
+    if rule.get("rangeKind") == "unrecognized":
+        return "unknown"
+    states = {matches(row["version"], rule["spec"]) for row in entries}
+    if None in states or len(states) != 1:
+        return "unknown"
+    if kind in ("incompatible", "conflicts"):
+        return "conflict" if True in states else "ok"
+    return "ok" if True in states else "mismatch"

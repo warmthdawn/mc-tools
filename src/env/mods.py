@@ -56,8 +56,7 @@ def scan(root, target):
             issues.append({**(exc.detail if isinstance(exc, Problem) else {"code": "read_failed"}), "file": key})
             desc = {"ids": {}, "format": "unreadable", "rules": []}
         desc["disabled"] = key.lower().endswith(".disabled")
-        side = desc.get("side")
-        desc["active"] = not desc["disabled"] and side in (None, "*", target["side"])
+        desc["active"] = declarations.active(key, desc, target)
         files[key] = desc
     return files, issues
 
@@ -96,32 +95,8 @@ def listing(files, args):
         yield row
 
 
-def providers(files, *, top_level=False):
-    ids, nested = defaultdict(list), defaultdict(list)
-    for file, desc in files.items():
-        if desc["active"]:
-            for key, version in desc["ids"].items():
-                row = {"file": file, "version": version}
-                if key in desc.get("aliases", []):
-                    if top_level:
-                        continue
-                    row["aliasOf"] = next(iter(desc["ids"]))
-                ids[key].append(row)
-            if top_level:
-                continue
-            for key, version in desc.get("bundled", {}).items():
-                nested[key].append({"file": file, "version": version, "bundled": True,
-                                    "via": desc["bundlePaths"][key]})
-    return {**nested, **ids}
-
-
 def dependencies(files, target, args, result):
-    index = providers(files)
-    index["minecraft"] = [{"version": target["mc"]}]
-    loader = target["loader"]
-    if loader:
-        key = {"fabric": "fabricloader", "quilt": "quilt_loader"}.get(loader, loader)
-        index[key] = [{"version": target["loaderVersion"]}]
+    index = declarations.dependency_index(files, target)
     incomplete = any(i["code"] == "incomplete_bundle" for d in files.values() if d["active"]
                      for i in d.get("issues", []))
     edges = defaultdict(list)
@@ -132,17 +107,7 @@ def dependencies(files, target, args, result):
             key, src, spec = rule["id"], rule["from"], rule["spec"]
             kind = rule.get("kind", "incompatible" if rule.get("breaks") else "required")
             entries = index.get(key, [])
-            states = [declarations.matches(r["version"], spec) for r in entries]
-            if not entries and incomplete:
-                status = "unknown"
-            elif not entries:
-                status = "missing" if kind == "required" else "absent"
-            elif rule.get("rangeKind") == "unrecognized" or None in states or len(set(states)) != 1:
-                status = "unknown"
-            elif kind in ("incompatible", "conflicts"):
-                status = "conflict" if states[0] else "ok"
-            else:
-                status = "ok" if states[0] else "mismatch"
+            status = declarations.dependency_status(rule, entries, incomplete=incomplete)
             row = {"from": src, "to": key, "kind": kind, "range": spec, "status": status}
             if incomplete and not entries:
                 row["reason"] = "incomplete_bundle"
@@ -191,7 +156,8 @@ def dependencies(files, target, args, result):
 
 
 def diff(files, other, top_level):
-    left, right = providers(files, top_level=top_level), providers(other, top_level=top_level)
+    left = declarations.providers(files, top_level=top_level)
+    right = declarations.providers(other, top_level=top_level)
     for key in sorted(left.keys() | right.keys()):
         if left.get(key) != right.get(key):
             yield {"id": key, "before": left.get(key, []), "after": right.get(key, [])}
