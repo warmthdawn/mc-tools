@@ -129,7 +129,11 @@ type Resource={source:string,id:string,found:boolean,selected:string|null,stack:
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string|null,empty?:boolean,variant:string}
 type Ingredient={id:string|null,count:number}
 type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,result?:Ingredient,
-  ingredients?:{choices:Ingredient[],total:number}[],outputs?:(Ingredient & {chance?:number|null})[],
+  inputSource?:'Recipe.getIngredients'|'SmithingRecipe'|'unavailable',inputError?:string,
+  matchedInput?:((Ingredient|{id:string,amount:number}) & {slot:number,source:string,role?:'base'|'template'|'addition'}),
+  fluidInputs?:{slot:number,id:string,amount:number,source:string}[],fluidInputsPartial?:boolean,reason?:string,partial?:boolean,special?:boolean,
+  matchedOutput?:Ingredient & {chance?:number|null}|(Id & {amount:number}),outputsOmitted?:number,fluidsOmitted?:number,
+  ingredients?:{choices:Ingredient[],total:number|null,role?:string,opaque?:boolean,error?:string}[],outputs?:(Ingredient & {chance?:number|null})[],
   fluids?:(Id & {amount:number})[],outputSources?:string[],
   outputCoverage?:{items:'primary'|'reader'|'none',fluids:'reader'|'none'},primaryError?:string,
   extensions?:Record<string,Data>,detailError?:string}
@@ -160,7 +164,7 @@ export interface Query {
     block:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     fluid:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     tag:Browse<Id,Filter & {registry?:string,entry?:string}>
-    recipe:Browse<Recipe,Filter & {details?:boolean,mixins?:boolean,type?:string,serializer?:string,input?:string,output?:string}>
+    recipe:Browse<Recipe,Filter & {details?:boolean,mixins?:boolean,type?:string,serializer?:string,input?:string,output?:string,unresolved?:string}>
     functions:Browse<Id>
     command(options?:{text?:string}):Async<{children:string[],usage:string[],partial:boolean}>
   }

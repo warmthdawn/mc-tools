@@ -54,6 +54,28 @@ public final class CreateAdapter {
             row.addProperty("amount",fluid.getAmount());
             fluids.add(row);
         }
+        var inputs=new JsonArray();
+        out.add("fluidInputs",inputs);
+        try{
+            int slot=0;
+            slots:for(var ingredient:recipe.getFluidIngredients()){
+                if(slot>=128){out.addProperty("fluidInputsPartial",true);break;}
+                var choices=ingredient.getMatchingFluidStacks();
+                if(choices.isEmpty())out.addProperty("fluidInputsPartial",true);
+                for(var fluid:choices){
+                    if(inputs.size()>=128){out.addProperty("fluidInputsPartial",true);break slots;}
+                    var row=new JsonObject();
+                    row.addProperty("slot",slot);
+                    row.addProperty("id",Objects.requireNonNull(ForgeRegistries.FLUIDS.getKey(fluid.getFluid())).toString());
+                    row.addProperty("amount",ingredient.getRequiredAmount());
+                    inputs.add(row);
+                }
+                slot++;
+            }
+        }catch(RuntimeException|LinkageError error){
+            out.addProperty("fluidInputsPartial",true);
+            out.addProperty("fluidInputError",error.getClass().getSimpleName());
+        }
         out.add("outputs",items);
         out.add("fluids",fluids);
         return out;

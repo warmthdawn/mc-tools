@@ -1,6 +1,6 @@
 # mcquery
 
-查询 Host 实际加载的环境。用 `--session DIR` 或 MCBENCH_DIR 指定会话。所有命令默认返回 JSON。查某个主题的可选项可运行 `mcquery server item --help`。
+查当前配方、用途和获取途径，优先用 `mcquery server recipe` 读取 Host 连接的服务端。用 `--session DIR` 或 MCBENCH_DIR 指定会话。所有命令默认返回 JSON。查某个主题的可选项可运行 `mcquery server item --help`。
 
 ```sh
 mcquery session
@@ -10,7 +10,9 @@ mcquery server registry --text biome
 mcquery server entry --registry minecraft:entity_type --id minecraft:zombie
 mcquery server item --tag forge:ingots/iron
 mcquery server tag --registry item --entry minecraft:iron_ingot
-mcquery server recipe --input minecraft:iron_ingot --type minecraft:crafting
+mcquery server recipe --output minecraft:stick --details
+mcquery server recipe --input minecraft:oak_planks --limit 5
+mcquery server recipe --input minecraft:netherite_ingot --type minecraft:smithing --details
 mcquery server recipe --input '#forge:ingots/iron' --output minecraft:iron_block
 mcquery server recipe --serializer minecraft:crafting_shaped --limit 3
 mcquery server recipe --id minecraft:bread --details
@@ -41,15 +43,38 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 
 ### 服务端配方
 
-server recipe 支持 --type 配方类型、--serializer 序列化器、--input 物品或 #标签、--output 物品或 fluid:命名空间:路径，可组合。标签按已加载原料候选的成员关系判断，不能据此推断原始文件使用了哪个标签。查询仅读配方公开的候选和产物，不尝试合成、投掷概率或访问当前玩家。view 为 advertised。动态配方、缺少流体读取器或候选过多时检查 partial、skipped 和 unresolved。没有命中只适用于已读到的公开信息。
+直接读当前服务端的配方管理器，含脚本在其中新增、替换或移除配方后的状态。无需本地源文件、脚本框架或配方查看器。客户端需要进入已支持的世界，专服可以直接连接自己的 Host。没有 Host 时请先用 `mcenv session -C "$LAB"` 定位会话。查磁盘声明、脚本和配置用 [mcrg](mcrg.md)。
 
-筛选时 offsetMode 为 recipeIds，nextOffset 指向下一个待检查的配方索引。Host 每批最多访问 2048 个配方，CLI 与 SDK 自动衔接最多 64 批，读到 limit 即返回。空页也请检查 nextOffset。查询期间若发生数据重载，应从头重查。--details 配合单个 --id 读取完整候选、产物、数量和可用的概率。type 和 serializer 分开返回。
+| 问题 | 在 `mcquery server recipe` 后追加 |
+| --- | --- |
+| 木棍有哪些获取途径 | `--output minecraft:stick --details` |
+| 哪些配方可以用橡木木板 | `--input minecraft:oak_planks` |
+| 钻石剑作为哪个槽位的原料 | `--input minecraft:diamond_sword --type minecraft:smithing --details` |
+| 找到某个配方后核对当前状态 | `--id minecraft:netherite_sword_smithing --details` |
+| 哪些配方用指定流体 | `--input fluid:create:chocolate`，需要能读取对应配方的流体原料 |
+| 哪些配方的原料没有公开 | `--input minecraft:oak_planks --unresolved opaque_ingredients` |
 
-配方详情和产物命中行的 `outputCoverage` 分开描述物品和流体。items 为 primary 表示只读到通用主产物，reader 表示有读取器报告物品，none 表示没有可用的公开物品结果。fluids 为 reader 或 none。outputSources 给出实际来源。读取器只补充流体或额外产物时，通用主产物仍然保留。主产物读取失败会标记 partial 并在详情中记录 primaryError，其余读取器继续尝试。
+**命中依据。** 可组合 --input、--output、--type、--serializer 和 --id 或 --text。--type 是运行时配方类型，--serializer 是序列化器。输入可以是物品、#物品标签或 fluid:命名空间:路径，输出可以是物品或流体。标签按当前物品成员判断，不能据此推断文件使用了哪个标签。
 
-只读到主产物时，匹配它可以返回命中。查询其他物品时，不能据此排除副产物，返回 `partial=true`，`unresolved.primary_only` 记录这类配方数。流体无读取器时对应 no_fluid_reader。读到的物品和流体仍限于配方公开的数据，reader 不代表验证了实际加工行为。一次查询可以同时有命中和待查项。
+- matchedInput 给出第一个命中的候选、从零计数的槽位和依据。Ingredient.getItems 表示公开候选，Ingredient.test 表示原料判断接受了普通物品栈样本。SmithingRecipe 使用模板、基底和添加物各自的判断接口，role 分别为 template、base 和 addition。流体原料由读取器给出 ID、数量、槽位和来源。
+- 按原料反查时附带 result 展示样本。若读取器提供多种产物，每个类别最多附四条，其余数量见 outputsOmitted 和 fluidsOmitted。按产物查时返回 matchedOutput。需要所有可读数据时加 --details，读取 ingredients、fluidInputs、outputs 和 fluids。数量与概率以实际读到的值为准。
+- 结果的 view 为 advertised。查询不执行合成、消耗物品或随机抽取。展示栈可以和实际加工结果不同，例如纹饰配方的预览装备会与传入的装备不同。物品 ID 检索不穷举 NBT、耐久和所有运行条件。查看器独有的展示配方与模组私有索引可能不在服务端管理器中。
 
-安装可选的 Create 扩展后，砂砾粉碎配方的 outputs 会包含沙子、燧石和黏土球。extensions.create 提供该扩展的 duration 和 heat 等额外信息。SDK 可直接读取 row.outputs，无须根据具体模组名分支。
+**判断覆盖。** nextOffset 指向下一页，即使返回空页也要继续检查。过滤查询的 offsetMode 为 recipeIds，每批最多访问 2048 个 ID，CLI 与 SDK 自动衔接最多 64 批。列表默认 16 条，最多 128 条。批量详情默认 4 份，最多 16 份。每个原料槽展示前 32 个候选，total 为 null 表示未穷举。锻造详情最多检查 8192 种注册物品，按确切物品反查时直接判断该物品。发生重载时重新查询。
+
+检查页和行的 partial。对未判定项，保留原筛选条件，移除 --details，传 `--unresolved 原因` 逐页查看相关 ID、实现类和原因。view 为 unresolved 的行用于排查，不计为肯定命中。常见原因如下。
+
+| 原因 | 含义 |
+| --- | --- |
+| opaque_ingredients | 原料列表不可枚举，不能排除动态用途 |
+| primary_only | 只读到主展示物品，无法排除未公开的副产物 |
+| opaque_output | 缺少可用的公开物品产物 |
+| no_fluid_input_reader / no_fluid_reader | 没有读取器提供流体原料或流体产物 |
+| incomplete_fluid_inputs / incomplete_outputs | 部分数据截断或读取失败 |
+
+outputCoverage 分开报告物品和流体。items 为 primary 时只取得主展示栈，reader 表示有读取器，none 表示无相应数据。fluids 为 reader 或 none。outputSources 给出来源。读取器仅提供流体或副产物时，通用主产物依然保留。primaryError 表示读取主展示栈时出现异常。
+
+若安装了可选的 Create 读取器，砂砾粉碎配方能列出沙子、燧石和黏土球。液态巧克力压块配方提供流体原料用量。扩展只增加可观察的信息。需要核实实际游戏结果时，再用 mcplay 和 mcwatch 查看现场。
 
 ### 标签方向
 

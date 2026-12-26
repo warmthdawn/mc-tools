@@ -143,6 +143,14 @@ public final class BenchData extends ForgeClientLaunchHandler {
         if(!found.contains("\"id\":\"create:crushing/gravel\"")||!found.contains("\"chance\":0.1"))
             throw new AssertionError(found);
         System.out.println("MCBENCH secondary output "+found);
+        var fluidId=key.getMethod("m_135820_",String.class).invoke(null,"create:compacting/chocolate");
+        var liquid=fromJson.invoke(null,fluidId,parse.invoke(null,java.nio.file.Files.readString(Path.of("chocolate.json"))));
+        manager.getMethod("m_44024_",Iterable.class).invoke(recipes,java.util.List.of(baseline,liquid));
+        var input=parse.invoke(null,"{\"kind\":\"recipe\",\"input\":\"fluid:create:chocolate\",\"output\":\"create:bar_of_chocolate\"}");
+        var matched=search.invoke(null,lookup,recipes,input).toString();
+        if(!matched.contains("\"id\":\"create:compacting/chocolate\"")||!matched.contains("\"amount\":250")||
+            matched.contains("create:crushing/gravel")||matched.contains("\"partial\":true"))throw new AssertionError(matched);
+        System.out.println("MCBENCH fluid input "+matched);
         var has=json.getMethod("has",String.class);
         return a->(boolean)has.invoke(a,"kind")?search.invoke(null,lookup,recipes,a):detail.invoke(null,recipes,lookup,a);
     }

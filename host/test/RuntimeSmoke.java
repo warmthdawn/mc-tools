@@ -6,17 +6,32 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.packs.*;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.*;
 import net.minecraft.tags.*;
-import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.*;
 import static dev.mcbench.Wire.*;
 
 // Standalone vanilla runtime with real built-in registries and resource listeners.
 // Only the test JVM applies a temporary pack. No GUI, saves, Forge launcher or mod JARs.
 public final class RuntimeSmoke {
+    // Trim recipes read dynamic registries even when only asked for the preview stack.
+    private static RegistryAccess registries(){
+        var builtin=RegistryAccess.m_206165_(BuiltInRegistries.f_257047_);
+        var needed=Set.of(Registries.f_266063_,Registries.f_266076_);
+        var loaders=RegistryDataLoader.f_243803_.stream().filter(e->needed.contains(e.f_243794_())).toList();
+        try(var pack=new MultiPackResourceManager(PackType.SERVER_DATA,List.of(new ServerPacksSource().m_246851_()))){
+            var dynamic=RegistryDataLoader.m_247207_(pack,builtin,loaders);
+            return new RegistryAccess.ImmutableRegistryAccess(java.util.stream.Stream.concat(
+                builtin.m_206193_(),dynamic.m_206193_())).m_203557_();
+        }
+    }
     private static <T> void bind(RegistryAccess access,TagManager.LoadResult<T> result) {
         var registry=access.m_175515_(result.f_203928_());
         var values=new HashMap<TagKey<T>,List<Holder<T>>>();
@@ -53,6 +68,59 @@ public final class RuntimeSmoke {
             }catch(Fault e){if(!"bad_id".equals(e.getMessage()))throw e;}
         }
     }
+    // Insert and replace a recipe in memory. There is no resource or script
+    // to fall back to. Every search must observe the manager as it is now.
+    private static void inMemoryRecipes(RegistryAccess access){
+        var manager=new RecipeManager();
+        var registry=access.m_175515_(Registries.f_256913_);
+        var item=registry.m_7745_(ResourceLocation.m_135820_("minecraft:stone"));
+        var ingredients=NonNullList.<Ingredient>m_122779_();
+        ingredients.add(Ingredient.m_43929_(item));
+        var key=ResourceLocation.m_135820_("runtime:temporary");
+        var request=obj("kind","recipe","input","minecraft:stone","details",true);
+        String previous=null;
+        for(String product:List.of("minecraft:iron_ingot","minecraft:diamond")){
+            var stack=new ItemStack(registry.m_7745_(ResourceLocation.m_135820_(product)));
+            manager.m_44024_(List.of(new ShapelessRecipe(key,"",CraftingBookCategory.MISC,stack,ingredients)));
+            var result=RuntimeSearch.find(access,manager,request);
+            var row=result.getAsJsonArray("rows").get(0).getAsJsonObject();
+            if(!str(row,"id").equals(key.toString())||!str(row.getAsJsonObject("result"),"id").equals(product)||
+                !str(row.getAsJsonObject("matchedInput"),"id").equals("minecraft:stone")||
+                row.getAsJsonArray("ingredients").size()!=1)throw new AssertionError(result);
+            if(previous!=null&&!RuntimeSearch.find(access,manager,obj("kind","recipe","output",previous))
+                .getAsJsonArray("rows").isEmpty())throw new AssertionError("stale output");
+            previous=product;
+        }
+        manager.m_44024_(List.of());
+        if(!RuntimeSearch.find(access,manager,request).getAsJsonArray("rows").isEmpty())
+            throw new AssertionError("removed recipe still returned");
+    }
+    private static void checkInputs(RegistryAccess access,RecipeManager manager){
+        var ore=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:netherite_ingot",
+            "type","minecraft:smithing","limit",128));
+        if(ore.getAsJsonArray("rows").size()!=25||GameQueries.flag(ore,"partial"))throw new AssertionError(ore);
+        for(var match:ore.getAsJsonArray("rows")){
+            var data=match.getAsJsonObject().getAsJsonObject("matchedInput");
+            if(!str(data,"role").equals("addition")||!str(data,"source").equals("SmithingRecipe"))
+                throw new AssertionError(data);
+        }
+        var shaped=RuntimeSearch.find(access,manager,obj("kind","recipe","id","minecraft:stick",
+            "input","minecraft:oak_planks","details",true));
+        var stick=shaped.getAsJsonArray("rows").get(0).getAsJsonObject();
+        if(!str(stick.getAsJsonObject("result"),"id").equals("minecraft:stick")||
+            stick.getAsJsonArray("ingredients").size()!=2)throw new AssertionError(stick);
+        var oak=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:oak_planks","limit",128));
+        var unavailable=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:oak_planks",
+            "unresolved","opaque_ingredients","limit",128));
+        if(oak.getAsJsonObject("unresolved").get("opaque_ingredients").getAsInt()!=13||
+            unavailable.getAsJsonArray("rows").size()!=13||!str(unavailable,"view").equals("unresolved"))
+            throw new AssertionError(unavailable);
+        var empty=GameQueries.recipe(manager,access,obj("id","minecraft:armor_dye"));
+        if(!GameQueries.flag(empty,"partial")||!"unavailable".equals(str(empty.getAsJsonArray("rows").get(0)
+            .getAsJsonObject(),"inputSource")))throw new AssertionError(empty);
+        var fluid=RuntimeSearch.find(access,manager,obj("kind","recipe","id","minecraft:stick","input","fluid:minecraft:water"));
+        if(!fluid.getAsJsonObject("unresolved").has("no_fluid_input_reader"))throw new AssertionError(fluid);
+    }
     // No mod API is needed to exercise readers which expose different output domains.
     private static void checkReaders(RegistryAccess access,RecipeManager recipes){
         var iron=obj("kind","recipe","id","demo:iron_from_stone","output","minecraft:iron_ingot");
@@ -77,6 +145,19 @@ public final class RuntimeSmoke {
             var found=RuntimeSearch.find(access,recipes,request);
             if(found.getAsJsonArray("rows").size()!=1||GameQueries.flag(found,"partial"))throw new AssertionError(found);
         }
+        GameQueries.registerRecipeReader("water_slot",r->obj("fluidInputs",List.of(
+            obj("id","minecraft:water","slot",2,"amount",250)),"fluidInputsPartial",true));
+        var byFluid=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone",
+            "input","fluid:minecraft:water","output","minecraft:iron_ingot"));
+        var slot=byFluid.getAsJsonArray("rows").get(0).getAsJsonObject().getAsJsonObject("matchedInput");
+        if(!str(slot,"source").equals("water_slot")||slot.get("amount").getAsInt()!=250||
+            !GameQueries.flag(byFluid,"partial"))throw new AssertionError(byFluid);
+        var other=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","demo:iron_from_stone",
+            "input","fluid:minecraft:lava"));
+        if(!other.getAsJsonObject("unresolved").has("incomplete_fluid_inputs"))throw new AssertionError(other);
+        if(GameQueries.flag(RuntimeSearch.find(access,recipes,gold),"partial"))
+            throw new AssertionError("incomplete fluid inputs must not mask item output coverage");
+
         GameQueries.registerRecipeReader("failing",r->{throw new IllegalStateException();});
         var partial=RuntimeSearch.find(access,recipes,gold);
         if(partial.getAsJsonArray("rows").size()!=1||!GameQueries.flag(partial,"partial")||
@@ -88,7 +169,7 @@ public final class RuntimeSmoke {
         Thread.currentThread().setUncaughtExceptionHandler((thread,error)->error.printStackTrace(errors));
         SharedConstants.m_142977_();
         Bootstrap.m_135870_();
-        var access=RegistryAccess.m_206165_(BuiltInRegistries.f_257047_);
+        var access=registries();
         var recipes=new RecipeManager();
         var pack=Path.of("demo");
         var recipe=pack.resolve("data/demo/recipes/iron_from_stone.json");
@@ -138,6 +219,9 @@ public final class RuntimeSmoke {
                 result.getAsJsonArray("rows").size());
         }
         reload(access,recipes,pack);
+        inMemoryRecipes(access);
+        checkInputs(access,recipes);
+        output.println("OK: runtime-only recipe add/replace/remove, smithing roles, tags and unresolved ingredients");
         var trial=Candidates.json("dev.recipe",obj("id","demo:iron_from_stone","content",Files.readString(recipe)));
         if(!trial.getAsJsonArray("diagnostics").isEmpty())throw new AssertionError(trial);
         var bad=Candidates.json("dev.recipe",obj("id","demo:bad","content","{\"type\":\"demo:unknown\"}"));

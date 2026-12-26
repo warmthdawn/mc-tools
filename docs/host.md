@@ -28,7 +28,11 @@ mcenv host -C "$LAB" --install --extension kubejs --extension crt
 
 按目标实例选择扩展。kubejs 对应 KubeJS Forge 2001.6.5 和 Rhino 2001.2，crt 对应 CraftTweaker Forge 14。构建使用 MC_PACK/mods 内的实际 JAR。两项扩展支持独立服务端及集成服。客户端侧查询需要客户端。
 
-在扩展清单里声明构建依赖和适用端。脚本扩展可以在 script 中声明脚本后缀、默认阶段与可用主题，构建时会把说明写入对应 JAR。注册时 Scripts.register 读取随附说明，扩展也可以显式提供 JsonObject。需要客户端的阶段由 clientStages 声明，localStages 可同时在专服使用，compileOnClient 决定编译能否在主菜单进行。查看器注册时声明是否支持 includeHidden。配方读取器只返回自己能描述的 outputs 或 fluids，可同时返回两者。空数组表示实际读取后没有该类产物，无法读取时应省略该字段。读取范围不全时返回 partial 为 true。其他属性归入 extensions 下相应名称。核心 Host 可不安装任何这些扩展。
+在扩展清单里声明构建依赖和适用端。脚本扩展可以在 script 中声明脚本后缀、默认阶段与可用主题，构建时会把说明写入对应 JAR。注册时 Scripts.register 读取随附说明，扩展也可以显式提供 JsonObject。需要客户端的阶段由 clientStages 声明，localStages 可同时在专服使用，compileOnClient 决定编译能否在主菜单进行。查看器注册时声明是否支持 includeHidden。核心 Host 独立读取服务端配方、标签和锻造槽位。扩展可通过 GameQueries.registerRecipeReader 为当前配方补充信息，不适用时返回 null。
+
+- outputs 和 fluids 分别表示可以公开的物品产物与流体产物。产物读取不全时返回 partial 为 true。
+- fluidInputs 列出流体原料。每个候选包含从零计数的 slot、完整的 id 和 amount，同一个槽可有多个候选，读取不全时标记 fluidInputsPartial。
+- 未提供的类别省略相应字段，确认没有候选才返回空数组。额外属性归入 extensions 下相应名称。
 
 ## 集成测试
 
@@ -45,7 +49,7 @@ python3 -EBs scripts/test-forge.py --virtual --scripts --create --viewers
 - test-host 使用原版注册表、配方管理器、临时数据包与私有套接字，验证客户端和 SDK。无套接字环境可以加 --data-only。
 - test-input 在测试 JVM 内以合成窗口句柄调用真实 LWJGL 绑定。test-engines 使用实际 Rhino 和 ZenScript 解析器，两种脚本扩展都需要提前构建。
 - test-forge 只运行受信任的版本及所选模组代码。默认启动 Forge 数据生成入口，在新临时目录检查 Host 和 ServerLevel 注入。--scripts 复制 KubeJS、Rhino、Architectury 和 CraftTweaker，使用空的服务端脚本集验证查询和候选检查。--viewers 验证 JEI、EMI 读取器的注册。--virtual 附加虚拟输入组件。
-- --create 将加载阶段限定在 Forge 初始化模组、建立注册表之后，避免触发开发映射专用的 Registrate 数据生成器。使用 Create 6.0.8 自带的砂砾配方，先后放入原始和单项修改的 JSON，核对全部产物及加工时间。
+- --create 将加载阶段限定在 Forge 初始化模组、建立注册表之后，避免触发开发映射专用的 Registrate 数据生成器。使用 Create 6.0.8 的砂砾粉碎和巧克力压块配方，核对副产物、概率、加工时间及流体原料用量。
 
 这些检查不复制用户脚本、账号、存档或配置，也不启动游戏世界。界面操作、实际机器产出、完整重载和查看器索引需要在真实测试实例中另行确认。
 
@@ -68,6 +72,7 @@ mcquery kubejs members --of ServerEvents.recipes/custom --id id
 mcquery crt members --of crafttweaker.api.item.IItemStack --id amount
 node examples/replace-recipe.ts 0.25
 mcquery server recipe --id create:crushing/gravel --details
+mcquery server recipe --input fluid:create:chocolate --output create:bar_of_chocolate
 ```
 
-mode 为 test-forge-data。remvoe 用来演示未命中时的拼写建议。--scripts 只包含所选引擎、它们的必要依赖和 Host 脚本扩展。--create 只加载砂砾粉碎这条示例配方，启动会话前恢复 10% 的燧石基准。候选检查可以读到 25% 的新值，最后一次查询仍然是 10%。测试没有读取整合包中其他附属模组或运行用户脚本，不能据此判定完整整合包的最终状态。会话结束时删除临时实例和连接目录。
+mode 为 test-forge-data。remvoe 用来演示未命中时的拼写建议。--scripts 只包含所选引擎、它们的必要依赖和 Host 脚本扩展。--create 只加载砂砾粉碎和巧克力压块两条示例配方，启动会话前恢复 10% 的燧石基准。候选检查可以读到 25% 的新值，最后一次查询仍然是 10%。测试没有读取整合包中其他附属模组或运行用户脚本，不能据此判定完整整合包的最终状态。会话结束时删除临时实例和连接目录。

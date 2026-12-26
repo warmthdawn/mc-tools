@@ -87,6 +87,7 @@ def run():
             shutil.copyfile(create,dest)
             with zipfile.ZipFile(dest) as archive:
                 (game/"gravel.json").write_bytes(archive.read("data/create/recipes/crushing/gravel.json"))
+                (game/"chocolate.json").write_bytes(archive.read("data/create/recipes/compacting/chocolate.json"))
             candidate = json.loads((game/"gravel.json").read_bytes())
             flint, = [r for r in candidate["results"] if r["item"]=="minecraft:flint"]
             flint["chance"] = 0.25

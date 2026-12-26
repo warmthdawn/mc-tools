@@ -17,7 +17,14 @@ test('server, JEI and EMI are explicit sources, no automatic retry on empty resp
   ])
   assert.deepEqual(queryRequest('server','recipe',{input:'#m:ores',output:'m:ingot',type:'m:machine',serializer:'m:melt'}),
     ['runtime.find',{kind:'recipe',input:'#m:ores',output:'m:ingot',type:'m:machine',serializer:'m:melt'}])
-  assert.throws(()=>queryRequest('server','recipe',{id:'m:test',output:'m:ingot',details:true}),{code:'bad_filter'})
+  assert.deepEqual(queryRequest('server','recipe',{id:'m:test',output:'m:ingot',details:true}),
+    ['runtime.find',{kind:'recipe',id:'m:test',output:'m:ingot',details:true}])
+  assert.deepEqual(queryRequest('server','recipe',{input:'fluid:m:steel',output:'m:ingot'}),
+    ['runtime.find',{kind:'recipe',input:'fluid:m:steel',output:'m:ingot'}])
+  assert.deepEqual(queryRequest('server','recipe',{input:'m:item',unresolved:'opaque_ingredients'}),
+    ['runtime.find',{kind:'recipe',input:'m:item',unresolved:'opaque_ingredients'}])
+  for(const request of [{unresolved:'x'},{input:'m:a',unresolved:'x',details:true},{output:'m:gear',details:true,limit:17}])
+    assert.throws(()=>queryRequest('server','recipe',request),{code:'bad_filter'})
   for(const side of ['server','client']){
     const args={id:'test:demo.json',content:true}
     assert.deepEqual(queryRequest(side,'resource',args),[side+'.resource',args])
@@ -95,4 +102,21 @@ test('sparse recipe pages share a bounded cursor and reject reloads mid-query',a
   assert.equal(page.unresolved.opaque_output,2)
   changed=true
   await assert.rejects(q.server.recipe({output:'m:item'}),{code:'stale_query'})
+})
+
+test('runtime details use the same filter across sparse pages and a small default budget',async()=>{
+  const requests=[]
+  const q=queryClient(async(op,a)=>{
+    requests.push([op,a])
+    const start=a.offset??0
+    const row={id:'demo:'+start,matchedInput:{slot:1,role:'base'},result:{id:'demo:gear'}}
+    return {source:'server.recipeManager',offsetMode:'recipeIds',nextOffset:start+2048,
+      rows:[row],scanned:2048,partial:false,skipped:0,unresolved:{},hostReload:7}
+  })
+  const response=await q.server.recipe({input:'demo:part',details:true})
+  assert.equal(response.rows.length,4)
+  assert.equal(response.nextOffset,8192)
+  assert.equal(response.rows[0].matchedInput.role,'base')
+  assert.deepEqual(requests.map(([,a])=>a.limit),[undefined,3,2,1])
+  assert.ok(requests.every(([op,a])=>op==='runtime.find'&&a.details&&a.input==='demo:part'))
 })

@@ -12,7 +12,7 @@ const server={
   ...catalog,
   registry:page, entry:[...page,'registry','tag','mixins'], item:[...page,'tag','mixins'],
   block:[...page,'tag','mixins'], fluid:[...page,'tag','mixins'], tag:[...page,'registry','entry'],
-  recipe:[...page,'details','mixins','input','output','type','serializer'], functions:page, command:['text'],
+  recipe:[...page,'details','mixins','input','output','type','serializer','unresolved'], functions:page, command:['text'],
 }
 const client={...catalog,item:['id','nbt'],bindings:page}
 const viewer={recipe:['input','output','category','limit','offset']}
@@ -51,9 +51,17 @@ export function queryRequest(source,topic,values={}){
   if(extensions[source]?.script)return scriptRequest(source,topic,a,extensions[source].script)
   if(extensions[source]?.viewer)return viewerRequest(source,a)
   if(source==='server'){
-    if(topic==='recipe'&&a.details){required(a,'id');allowed(a,['id','details','mixins']);delete a.details;return [key,a]}
+    if(topic==='recipe'){
+      if(a.unresolved!==undefined&&(a.details||!a.input&&!a.output||!a.unresolved))
+        fail('bad_filter','--unresolved 需要原来的 --input 或 --output 条件，不能和 --details 合用')
+      if(a.details&&a.id&&Object.keys(a).every(k=>['id','details','mixins'].includes(k))){
+        delete a.details
+        return [key,a]
+      }
+      if(a.details&&a.limit>16)fail('bad_filter','批量配方详情每页最多 16 份，请用 --offset 继续')
+      if(!a.details)delete a.details
+    }
     if([...variantNames,'recipe','entry','tag','registry'].includes(topic)){
-      delete a.details
       if(a.id&&a.text)fail('bad_filter','--id 与 --text 互斥')
       const kind=variantNames.includes(topic)?'entry':topic
       if(kind==='tag'||kind==='entry'){
@@ -108,7 +116,7 @@ async function lookup(call,source,topic,a){
   // Allow the game thread to yield between sparse pages. Keep the cursor
   // visible if the per-call budget is exhausted or the result page is full.
   if(source==='server'&&topic==='recipe'&&result.offsetMode==='recipeIds'){
-    const limit=args.limit??16
+    const limit=args.limit??(args.details?4:16)
     let previous=args.offset??0
     for(let n=1;n<64 && result.rows.length<limit && result.nextOffset!=null;n++){
       const offset=result.nextOffset
@@ -143,6 +151,23 @@ export async function main(args){
   const keys=Object.values(sources).flatMap(table=>Object.values(table).flat())
   const parsed=argumentsFor(args,keys)
   if(parsed.help){
+    if(args[0]==='server'&&args[1]==='recipe'){
+      console.log([
+        'mcquery server recipe [--session DIR]  查询当前服务端的配方管理器',
+        '  --input ID    查用途，接受物品、#物品标签或 fluid:命名空间:路径',
+        '  --output ID   查获取途径，接受物品或 fluid:命名空间:路径',
+        '  --id ID | --text TEXT    精确 ID 或 ID 片段',
+        '  --type ID  --serializer ID   限定类型和序列化器',
+        '  --details   展开原料候选、产物和可用的概率，可和筛选条件合用',
+        '  --unresolved REASON   保留筛选条件，单独列出因该原因无法判断的配方',
+        '  --limit N  --offset N   默认 16 条，详情默认 4 条。下一页传回 nextOffset',
+        '  --mixins   查看实现类上的 Mixin 标记',
+        '  mcquery server recipe --input minecraft:oak_planks --output minecraft:stick --details',
+        '  mcquery server recipe --input minecraft:oak_planks --unresolved opaque_ingredients',
+        '结果限于已加载配方公开的信息。核对 partial、unresolved 和 nextOffset。'
+      ].join('\n'))
+      return
+    }
     console.log('mcquery session | mcquery SOURCE TOPIC [--session DIR] [--args JSON]\n')
     for(const [source,topics] of Object.entries(sources))console.log('  '+source+'  '+Object.keys(topics).join(' '))
     console.log([
@@ -150,6 +175,9 @@ export async function main(args){
       '  mcquery server item --tag forge:ingots/iron                 标签的成员',
       '  mcquery server tag --registry item --entry minecraft:iron_ingot   物品所属标签',
       '  mcquery server tag --registry item --id forge:ingots/iron         标签本身',
+      '  mcquery server recipe --output minecraft:stick --details        当前配方与原料候选',
+      '  mcquery server recipe --input minecraft:oak_planks               当前用途和命中槽位',
+      '  mcquery server recipe --input minecraft:oak_planks --unresolved opaque_ingredients',
       '  mcquery server recipe --id minecraft:bread --details',
       '  mcquery server recipe --input minecraft:stone --output minecraft:iron_ingot',
       '  mcquery server recipe --type minecraft:crafting --serializer minecraft:crafting_shaped',

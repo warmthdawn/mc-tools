@@ -74,9 +74,10 @@ public final class GameQueries {
     }
 
     // Adapters may expose multiple advertised outcomes. Never call assemble(), matches() or roll().
-    static void outputs(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject result){
+    static void advertised(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject result){
         var items=new JsonArray();
         var fluids=new JsonArray();
+        var fluidInputs=new JsonArray();
         var extra=new JsonObject();
         var sources=new JsonArray();
         boolean itemReader=false,fluidReader=false;
@@ -114,12 +115,30 @@ public final class GameQueries {
                         else fluidReader=true;
                     }
                 }
+                // Missing input data and an explicitly empty input list have different meanings.
+                if(data.has("fluidInputs")){
+                    var listed=data.getAsJsonArray("fluidInputs");
+                    row.add("fluidInputs",fluidInputs);
+                    boolean incomplete=flag(data,"fluidInputsPartial");
+                    for(var element:listed){
+                        if(fluidInputs.size()>=128){incomplete=true;break;}
+                        var entry=element.getAsJsonObject();
+                        var input=id(entry,"id");
+                        int slot=number(entry,"slot",-1,127),amount=number(entry,"amount",-1,Integer.MAX_VALUE);
+                        if(slot<0||amount<0){incomplete=true;continue;}
+                        fluidInputs.add(obj("source",reader.getKey(),"slot",slot,"id",input.toString(),"amount",amount));
+                    }
+                    if(incomplete)row.addProperty("fluidInputsPartial",true);
+                }
                 var attributes=data.deepCopy();
+                attributes.remove("fluidInputs");
+                attributes.remove("fluidInputsPartial");
                 attributes.remove("outputs");
                 attributes.remove("fluids");
                 extra.add(reader.getKey(),attributes);
             }catch(RuntimeException|LinkageError e){
                 result.addProperty("partial",true);
+                row.addProperty("fluidInputsPartial",true);
                 extra.add(reader.getKey(),obj("detailError",e.getClass().getSimpleName()));
             }
         }
@@ -235,6 +254,23 @@ public final class GameQueries {
         if(stack.m_41619_())return obj("id",null,"count",0);
         return obj("id",BuiltInRegistries.f_257033_.m_7981_(stack.m_41720_()).toString(),"count",stack.m_41613_());
     }
+    static void recipeDetails(Recipe<?> recipe,net.minecraft.core.RegistryAccess access,JsonObject row,JsonObject flags){
+        try{
+            row.addProperty("special",recipe.m_5598_());
+            if(recipe instanceof AbstractCookingRecipe cooking)row.addProperty("duration",cooking.m_43753_());
+        }catch(RuntimeException|LinkageError error){
+            row.addProperty("detailError",error.getClass().getSimpleName());
+            flags.addProperty("partial",true);
+        }
+        if(flag(row,"fluidInputsPartial"))flags.addProperty("partial",true);
+        try{RecipeInputs.describe(recipe,access,row,flags);}
+        catch(RuntimeException|LinkageError error){
+            row.addProperty("inputSource","unavailable");
+            row.addProperty("inputError",error.getClass().getSimpleName());
+            flags.addProperty("partial",true);
+        }
+        if(flag(flags,"partial"))row.addProperty("partial",true);
+    }
     static JsonObject recipe(net.minecraft.world.item.crafting.RecipeManager manager,net.minecraft.core.RegistryAccess access,JsonObject a){
         var key=id(a,"id");
         var rows=new JsonArray();
@@ -246,25 +282,12 @@ public final class GameQueries {
             try{
                 row.addProperty("type",typeOf(recipe));
                 row.addProperty("serializer",serializerOf(recipe));
-                row.addProperty("special",recipe.m_5598_());
-                outputs(recipe,access,row,result);
-                if(recipe instanceof AbstractCookingRecipe cooking)row.addProperty("duration",cooking.m_43753_());
-                var inputs=new JsonArray();
-                for(var ingredient:recipe.m_7527_()){
-                    if(inputs.size()>=128){result.addProperty("partial",true);break;}
-                    var choices=ingredient.m_43908_();
-                    var options=new JsonArray();
-                    for(var item:choices){
-                        if(options.size()>=32){result.addProperty("partial",true);break;}
-                        options.add(stack(item));
-                    }
-                    inputs.add(obj("choices",options,"total",choices.length));
-                }
-                row.add("ingredients",inputs);
             }catch(RuntimeException|LinkageError error){
                 result.addProperty("partial",true);
                 row.addProperty("detailError",error.getClass().getSimpleName());
             }
+            advertised(recipe,access,row,result);
+            recipeDetails(recipe,access,row,result);
             rows.add(row);
         }
         result.add("rows",rows);

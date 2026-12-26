@@ -4,25 +4,23 @@ import com.google.gson.*;
 import java.util.*;
 import java.util.stream.Stream;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.SmithingRecipe;
 import static dev.mcbench.Wire.*;
 
-// Per-request scan over the current manager. The cursor counts IDs visited, not
-// hits, so a sparse page never forces a second expansion of earlier ingredients.
+// Each request reads the current manager on its owning thread. The cursor is
+// the number of IDs visited, even for a sparse search or an unresolved page.
 final class RecipeSearch {
-    static final Set<String> FILTERS=Set.of("type","serializer","input","output");
+    static final Set<String> FILTERS=Set.of("type","serializer","input","output","details","unresolved");
     static boolean filtered(JsonObject a){return !Collections.disjoint(a.keySet(),FILTERS);}
-    final String type,serializer,input,output;
-    final TagKey<Item> tag;
-    final boolean fluid;
-    final Map<String,Integer> unresolved=new TreeMap<>();
-    int skipped;
+    private final String type,serializer,output,review,fluidInput;
+    private final RecipeInputs inputs;
+    private final boolean fluid,details,mixins;
+    private final Map<String,Integer> unresolved=new TreeMap<>();
+    private final JsonArray rows=new JsonArray();
+    private int skipped;
+    private boolean partial;
 
     static String filter(JsonObject a,String field,String prefix){
         if(!a.has(field))return null;
@@ -31,100 +29,149 @@ final class RecipeSearch {
         return GameQueries.id(obj(field,value),field).toString();
     }
 
-    RecipeSearch(JsonObject a){
+    private RecipeSearch(RegistryAccess access,JsonObject a){
         type=filter(a,"type","");
         serializer=filter(a,"serializer","");
-        input=filter(a,"input","#");
+        String raw=a.has("input")?str(a,"input"):"";
+        boolean isFluid=raw.startsWith("fluid:")&&raw.indexOf(':',6)>=0;
+        String input=filter(a,"input",isFluid?"fluid:":"#");
+        fluidInput=isFluid?input:null;
+        inputs=input==null||isFluid?null:new RecipeInputs(access,input,raw.startsWith("#"));
         output=filter(a,"output","fluid:");
         fluid=output!=null&&!output.equals(str(a,"output"));
-        tag=input!=null&&str(a,"input").startsWith("#")
-            ?TagKey.m_203882_(Registries.f_256913_,ResourceLocation.m_135820_(input)):null;
-        if(tag!=null&&BuiltInRegistries.f_257033_.m_203431_(tag).isEmpty())throw fail("unknown_tag");
-    }
-    private void unknown(String reason){
-        skipped++;
-        unresolved.merge(reason,1,Integer::sum);
+        review=a.has("unresolved")?str(a,"unresolved"):null;
+        details=GameQueries.flag(a,"details");
+        mixins=GameQueries.flag(a,"mixins");
+        if(review!=null&&(details||!review.matches("[A-Za-z0-9_$]{1,128}")||input==null&&output==null))throw fail("bad_filter");
     }
 
-    private boolean inputMatches(Recipe<?> recipe){
-        boolean incomplete=false;
-        int slots=0,seen=0;
-        for(var ingredient:recipe.m_7527_()){
-            if(++slots>128){incomplete=true;break;}
-            var choices=ingredient.m_43908_();
-            if(choices.length==0&&!ingredient.m_43947_())incomplete=true;
-            for(var stack:choices){
-                if(++seen>8192){unknown("ingredient_limit");return false;}
-                if(stack.m_41619_())continue;
-                if(tag!=null?stack.m_204117_(tag)
-                    :input.equals(BuiltInRegistries.f_257033_.m_7981_(stack.m_41720_()).toString()))return true;
+    private void unknown(JsonObject row,String reason){
+        skipped++;
+        unresolved.merge(reason,1,Integer::sum);
+        if(reason.equals(review)&&row!=null){
+            row.addProperty("reason",reason);
+            rows.add(row);
+        }
+    }
+
+    private boolean fluidMatches(JsonObject row,JsonObject expanded){
+        if(expanded.has("fluidInputs")){
+            for(var value:expanded.getAsJsonArray("fluidInputs")){
+                var stack=value.getAsJsonObject();
+                if(fluidInput.equals(str(stack,"id"))){
+                    row.add("matchedInput",stack);
+                    return true;
+                }
             }
         }
-        if(incomplete||slots==0)unknown("opaque_ingredients");
+        if(GameQueries.flag(expanded,"fluidInputsPartial"))unknown(row,"incomplete_fluid_inputs");
+        else if(!expanded.has("fluidInputs"))unknown(row,"no_fluid_input_reader");
         return false;
     }
 
-    private boolean outputMatches(Recipe<?> recipe,RegistryAccess access,JsonObject row){
-        var expanded=new JsonObject();
-        var flags=new JsonObject();
-        GameQueries.outputs(recipe,access,expanded,flags);
+    private boolean outputMatches(JsonObject row,JsonObject expanded,boolean incomplete){
         var values=expanded.getAsJsonArray(fluid?"fluids":"outputs");
         for(var v:values){
             var item=v.getAsJsonObject();
-            if(!item.get("id").isJsonNull()&&output.equals(str(item,"id"))){
+            if(output.equals(str(item,"id"))){
                 row.add("matchedOutput",item);
-                row.add("outputSources",expanded.get("outputSources"));
-                row.add("outputCoverage",expanded.get("outputCoverage"));
-                if(GameQueries.flag(flags,"partial"))unknown("incomplete_outputs");
                 return true;
             }
         }
-        // A positive hit on the primary item stands on its own. A miss on it
-        // cannot disprove an unreported secondary output.
+        // A primary-only miss cannot disprove an unreported secondary result.
         var coverage=str(expanded.getAsJsonObject("outputCoverage"),fluid?"fluids":"items");
-        if(GameQueries.flag(flags,"partial"))unknown("incomplete_outputs");
-        else if(coverage.equals("primary"))unknown("primary_only");
-        else if(coverage.equals("none"))unknown(fluid?"no_fluid_reader":"opaque_output");
+        if(incomplete)unknown(row,"incomplete_outputs");
+        else if(coverage.equals("primary"))unknown(row,"primary_only");
+        else if(coverage.equals("none"))unknown(row,fluid?"no_fluid_reader":"opaque_output");
         return false;
     }
 
+    private void inspect(Recipe<?> recipe,RegistryAccess access,JsonObject row){
+        var kind=GameQueries.typeOf(recipe);
+        if(type!=null&&!type.equals(kind))return;
+        row.addProperty("type",kind);
+        var codec=GameQueries.serializerOf(recipe);
+        if(serializer!=null&&!serializer.equals(codec))return;
+        row.addProperty("serializer",codec);
+        if(inputs!=null){
+            var reason=inputs.search(recipe,row);
+            if(reason!=null){unknown(row,reason);return;}
+            if(!row.has("matchedInput"))return;
+        }
+        if(review!=null&&output==null&&fluidInput==null)return;
+        if(details||inputs!=null||fluidInput!=null||output!=null){
+            var expanded=new JsonObject();
+            var flags=new JsonObject();
+            GameQueries.advertised(recipe,access,expanded,flags);
+            if(fluidInput!=null&&!fluidMatches(row,expanded))return;
+            boolean incomplete=GameQueries.flag(flags,"partial");
+            if(output!=null&&!outputMatches(row,expanded,incomplete))return;
+            if(incomplete&&output!=null)unknown(row,"incomplete_outputs");
+            if(review!=null)return;
+            if(fluidInput!=null&&GameQueries.flag(expanded,"fluidInputsPartial")){
+                row.addProperty("fluidInputsPartial",true);
+                flags.addProperty("partial",true);
+            }
+            if(details){
+                for(var entry:expanded.entrySet())row.add(entry.getKey(),entry.getValue());
+                GameQueries.recipeDetails(recipe,access,row,flags);
+            }else{
+                row.add("outputCoverage",expanded.get("outputCoverage"));
+                row.add("outputSources",expanded.get("outputSources"));
+                if(expanded.has("primaryError"))row.add("primaryError",expanded.get("primaryError"));
+                if(row.has("matchedInput")&&output==null){
+                    row.add("result",expanded.get("result"));
+                    // Keep summaries small. Reader outcomes are shown alongside the
+                    // primary stack only when a reader actually described that domain.
+                    var coverage=expanded.getAsJsonObject("outputCoverage");
+                    for(String field:List.of("outputs","fluids")){
+                        if(!"reader".equals(str(coverage,field.equals("outputs")?"items":"fluids")))continue;
+                        var outcomes=expanded.getAsJsonArray(field);
+                        var first=new JsonArray();
+                        for(int i=0;i<Math.min(4,outcomes.size());i++)first.add(outcomes.get(i));
+                        row.add(field,first);
+                        if(first.size()<outcomes.size())row.addProperty(field+"Omitted",outcomes.size()-first.size());
+                    }
+                }
+            }
+            if(GameQueries.flag(flags,"partial")){partial=true;row.addProperty("partial",true);}
+        }
+        rows.add(row);
+    }
+
     static JsonObject find(RegistryAccess access,RecipeManager manager,JsonObject a){
-        var query=new RecipeSearch(a);
+        var query=new RecipeSearch(access,a);
         var only=a.has("id")?GameQueries.id(a,"id"):null;
         String text=a.has("text")?str(a,"text"):"";
         int offset=GameQueries.number(a,"offset",0,131071);
-        int limit=GameQueries.number(a,"limit",16,128);
-        var rows=new JsonArray();
+        int limit=GameQueries.number(a,"limit",query.details?4:16,query.details?16:128);
         int scanned=0;
         boolean more;
         try(var keys=only==null?manager.m_44073_():Stream.of(only)){
             var it=keys.skip(offset).iterator();
-            while(it.hasNext() && scanned<2048 && rows.size()<limit && offset+scanned<131072){
+            while(it.hasNext()&&scanned<2048&&query.rows.size()<limit&&offset+scanned<131072){
                 var id=it.next();
                 scanned++;
                 if(!id.toString().contains(text))continue;
                 var recipe=manager.m_44043_(id).orElse(null);
                 if(recipe==null)continue;
-                try{
-                    var type=GameQueries.typeOf(recipe);
-                    if(query.type!=null&&!type.equals(query.type))continue;
-                    var serializer=GameQueries.serializerOf(recipe);
-                    if(query.serializer!=null&&!serializer.equals(query.serializer))continue;
-                    var row=obj("id",id.toString(),"type",type,"serializer",serializer,
-                        "implementation",recipe.getClass().getName());
-                    if(query.input!=null&&!query.inputMatches(recipe))continue;
-                    if(query.output!=null&&!query.outputMatches(recipe,access,row))continue;
-                    if(GameQueries.flag(a,"mixins"))GameQueries.mixins(recipe.getClass(),row);
-                    rows.add(row);
-                }catch(RuntimeException|LinkageError ex){
-                    query.unknown(ex.getClass().getSimpleName());
+                var row=new JsonObject();
+                row.addProperty("id",id.toString());
+                row.addProperty("implementation",recipe.getClass().getName());
+                int before=query.rows.size();
+                try{query.inspect(recipe,access,row);}
+                catch(RuntimeException|LinkageError ex){query.unknown(row,ex.getClass().getSimpleName());}
+                if(query.rows.size()>before){
+                    if(query.mixins)GameQueries.mixins(recipe.getClass(),row);
+                    if(query.details&&(query.rows.size()>=4||recipe instanceof SmithingRecipe))break;
                 }
+                if(query.inputs!=null&&query.inputs.pageFull())break;
             }
             more=it.hasNext();
         }
-        if(more && offset+scanned>=131072){query.unknown("scan_limit");more=false;}
-        return obj("kind","recipe","source","server.recipeManager","view","advertised",
+        if(more&&offset+scanned>=131072){query.unknown(null,"scan_limit");more=false;}
+        return obj("kind","recipe","source","server.recipeManager","view",query.review==null?"advertised":"unresolved",
             "offsetMode","recipeIds","scanned",scanned,"skipped",query.skipped,"unresolved",query.unresolved,
-            "partial",query.skipped>0,"nextOffset",more?offset+scanned:null,"rows",rows);
+            "partial",query.partial||query.skipped>0,"nextOffset",more?offset+scanned:null,"rows",query.rows);
     }
 }

@@ -1,27 +1,19 @@
-import {mcenv,mcrg,mcbench} from 'mc-tools'
-import type {Data} from 'mc-tools'
+import {mcbench} from 'mc-tools'
 
-const id=process.argv[2]??'create:crushing/gravel'
-const {target}=await mcenv.inspect()
-const found=await mcrg.search({id,type:'recipe',ref:'*',nested:true})
-const files=new Map<string,Data[]>()
-for(const {path,location,record} of found.rows){
-  const {ref,part,role,count,amount,chance}=record
-  const refs=files.get(path)??[]
-  refs.push({location,ref,part,role,count,amount,chance:role==='output'?chance??null:chance})
-  files.set(path,refs)
-}
-// A declaration can contain no explicit IDs. Keep the number of documents
-// separate from the number with references and from runtime availability.
-const report:Data={target,id,scope:found.scope,documents:found.documents,complete:found.complete,issues:found.issues,
-  files:Array.from(files,([path,references])=>({path,references}))}
-if(process.env.MCBENCH_DIR){
+// A recipe can be supplied entirely by running code. Never substitute a local
+// file when the server is unavailable or the recipe is absent from its manager.
+const [id='minecraft:stick',input]=process.argv.slice(2)
+try{
   const host=await mcbench.connect()
   try{
-    const loaded=await host.query.server.recipe({id,details:true})
-    report.loaded=loaded.rows
-    report.loadedPartial=loaded.partial
+    const {mode,directory,pid,minecraft}=await host.query.session()
+    const page=await host.query.server.recipe({id,...(input?{input}:{}),details:true})
+    console.log(JSON.stringify({target:{mode,directory,pid,minecraft},...page}))
+    if(page.partial||page.nextOffset!=null)process.exitCode=3
+    else if(!page.rows.length)process.exitCode=1
   }finally{host.close()}
+}catch(error){
+  const failure=error as Error & {code?:string}
+  console.error(JSON.stringify({code:failure.code??'query_failed',message:failure.message}))
+  process.exitCode=2
 }
-console.log(JSON.stringify(report))
-if(!found.complete)process.exitCode=2

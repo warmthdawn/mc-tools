@@ -11,6 +11,10 @@ async function declarations(host:Host){
   const mods=await mcenv.mods({directory:pack.directory,id:'example'})
   if(mods.rows.length)await mcenv.mods({directory:pack.directory,jar:mods.rows[0].file})
   await host.query.server.resource({id:'demo:recipes/test.json',content:true})
+  const uses=await host.query.server.recipe({input:'minecraft:oak_planks',details:true})
+  uses.rows[0]?.matchedInput?.slot
+  uses.rows[0]?.ingredients?.[0]?.choices
+  if(uses.unresolved?.opaque_ingredients)await host.query.server.recipe({input:'minecraft:oak_planks',unresolved:'opaque_ingredients'})
   const mark=await host.watch.mark()
   await host.watch.read({after:mark,kind:'block.use',where:{pos:[1,2,3]}})
   await host.ctl.withPaused(async ({step})=>step(2))

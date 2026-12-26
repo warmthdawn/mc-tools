@@ -52,6 +52,27 @@ try{
       assert.deepEqual(hit.rows[0].outputCoverage,recipe.outputCoverage)
       assert.equal(recipe.ingredients[0].choices[0].id,'minecraft:stone')
       assert.equal(call('server','item','--id','demo:missing').rows.length,0)
+      const smith=call('server','recipe','--input','minecraft:diamond_sword','--type','minecraft:smithing','--details')
+      const sword=smith.rows.find(r=>r.id==='minecraft:netherite_sword_smithing')
+      assert.equal(sword.matchedInput.role,'base')
+      assert.equal(sword.result.id,'minecraft:netherite_sword')
+      assert.deepEqual(sword.ingredients.map(i=>i.role),['template','base','addition'])
+      const unknown=call('server','recipe','--input','minecraft:oak_planks','--unresolved','opaque_ingredients')
+      assert.equal(unknown.view,'unresolved')
+      assert.equal(unknown.rows.length,13)
+      assert.ok(unknown.rows.every(row=>row.implementation&&row.reason==='opaque_ingredients'))
+      const more=await query.server.recipe({input:'minecraft:netherite_ingot',type:'minecraft:smithing',details:true})
+      assert.equal(more.rows.length,4)
+      assert.ok(more.nextOffset>0)
+      const second=await query.server.recipe({input:'minecraft:netherite_ingot',type:'minecraft:smithing',
+        details:true,offset:more.nextOffset})
+      assert.equal(second.rows.length,4)
+      assert.equal(new Set([...more.rows,...second.rows].map(row=>row.id)).size,8)
+      const example=JSON.parse(execute(process.execPath,[join(root,'examples/recipe.ts'),
+        'minecraft:netherite_sword_smithing','minecraft:diamond_sword'],{
+        cwd:tmp.path,env:{...process.env,MCBENCH_DIR:dir,MC_PACK:join(tmp.path,'no-local-instance')}}))
+      assert.equal(example.rows[0].matchedInput.role,'base')
+      assert.equal(example.rows[0].result.id,'minecraft:netherite_sword')
       const dev=devClient(transport.call)
       const checks=await dev.check({files:{
         'data/demo/recipes/new.json':'{"type":"minecraft:smelting","ingredient":{"item":"minecraft:stone"},"result":"minecraft:iron_ingot"}',
