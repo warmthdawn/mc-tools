@@ -162,8 +162,11 @@ def configure(root, opts):
     if getattr(opts,"virtual", False):
         require(opts.bench, "virtual_requires_bench")
         agent = BUILD/"mcbench-input.jar"
-        require(agent.is_file(), "virtual_agent_build_required", path=str(agent))
-        opts.jvm.append("-javaagent:"+str(agent))
+        for asset in (agent, BUILD/"mcbench-device.jar", BUILD/"deps"/"asm-9.7.1.jar"):
+            require(asset.is_file(), "virtual_agent_build_required", path=str(asset), hint="node scripts/host.mjs --virtual")
+        opts.jvm.append("-Dmcbench.virtual=true")
+        opts.virtual_agent="-javaagent:"+str(agent)
+        opts.jvm.append(opts.virtual_agent)
     if not opts.bench:
         return None
     require(os.name=="posix", "unix_socket_required")

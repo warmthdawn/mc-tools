@@ -2,7 +2,7 @@ import { join, resolve, delimiter, dirname } from 'node:path'
 import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, writeFileSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fail,cli,parse } from '../src/common/cli.mjs'
-import { root,build,gameJar,execute,jdk,minecraftHome } from '../src/java/runtime.mjs'
+import { root,build,dependency,gameJar,execute,jdk,minecraftHome } from '../src/java/runtime.mjs'
 import { archive } from '../src/rg/archive.mjs'
 
 const host=join(root,'host')
@@ -90,6 +90,19 @@ function buildExtension(mod,pack,classes,cp,temp){
 function sources(dir){
   return readdirSync(dir,{recursive:true}).filter(p=>p.endsWith('.java')).sort().map(p=>join(dir,p))
 }
+function buildInput(home,tmp){
+  const dir=join(host,'input')
+  const asm=dependency('asm',home,true)
+  const device=join(tmp,'input-device')
+  compileJava(sources(join(dir,'device')),[],device)
+  jar(device,join(build,'mcbench-device.jar'))
+  const agent=join(tmp,'input-agent')
+  compileJava(sources(join(dir,'agent')),[asm],agent)
+  const manifest=join(tmp,'agent.mf')
+  writeFileSync(manifest,'Manifest-Version: 1.0\nPremain-Class: dev.mcbenchinput.Agent\nBoot-Class-Path: mcbench-device.jar\n\n')
+  jar(agent,join(build,'mcbench-input.jar'),manifest)
+  console.log('mcbench-input.jar  + mcbench-device.jar')
+}
 export function buildHost(opts={}){
   const home=minecraftHome(opts)
   const {compile,forge}=libraries(home,opts.forge)
@@ -102,12 +115,13 @@ export function buildHost(opts={}){
     const manifest=join(host,'MANIFEST.MF')
     jar(dir,join(build,'mcbench.jar'),existsSync(manifest)?manifest:null)
     console.log('mcbench.jar  Forge '+forge)
+    if(opts.virtual)buildInput(home,tmp.path)
     for(const mod of new Set(opts.extension||[]))buildExtension(mod,resolve(opts.pack||process.env.MC_PACK||'.'),dir,compile,tmp.path)
   }finally{tmp.remove()}
 }
 if(import.meta.main)await cli('build-host',args=>{
-  const {values:o,positionals}=parse(args,['pack','mc-home','forge','extension'],[],['extension'])
-  if(o.help){console.log('node scripts/host.mjs --mc-home DIR [--forge 47.4.20] [--pack DIR --extension jei --extension emi --extension create --extension kubejs --extension crt]');return}
+  const {values:o,positionals}=parse(args,['pack','mc-home','forge','extension'],['virtual'],['extension'])
+  if(o.help){console.log('node scripts/host.mjs --mc-home DIR [--forge 47.4.20] [--virtual] [--pack DIR --extension jei --extension emi --extension create --extension kubejs --extension crt]');return}
   if(positionals.length)fail('usage','不接受位置参数')
   buildHost(o)
 })

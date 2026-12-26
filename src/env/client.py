@@ -477,7 +477,13 @@ def launch(opts, chain, session_dir=None):
     )
     game = Path(result["directory"])
     if opts.check:
+        # Check the uninstrumented command line. Loading a Java agent runs code even under --dry-run.
+        if getattr(opts, "virtual_agent", None):
+            args = list(args)
+            args.remove(opts.virtual_agent)
         result["check"] = jvm.dry_run(java, args, game, prefix_length=args.index(result["mainClass"]))
+        if getattr(opts, "virtual_agent", None):
+            result["check"]["excluded"] = ["mcbench-input"]
         if os.name == "posix" and Path("/dev/fd").is_dir():
             pipe_start(java, args, game, check=True)
             result["check"]["privateArgumentPipe"] = True
