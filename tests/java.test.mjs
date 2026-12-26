@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {execute,jdk} from '../src/java/runtime.mjs'
 import {navigate} from '../src/java/main.mjs'
 import {classes} from './java-fixture.mjs'
 
@@ -23,4 +24,19 @@ test('mcjava distinguishes overloads, field accesses, handles, annotations and h
   assert.equal(result.rows.length,1)
   assert.equal(result.complete,false)
   assert.equal(result.errors,1)
+})
+
+test('embedded JARs report skipped coverage, stable paths and nullable final offsets',t=>{
+  const {dir}=classes(t)
+  const outer=join(dir,'outer.jar')
+  execute(jdk('jar'),['cf',outer,'sample.jar'],{cwd:dir})
+  const top=navigate('class','demo.Demo',[outer])
+  assert.equal(top.complete,false)
+  assert.equal(top.skippedNested,1)
+  const all=navigate('class','demo.Demo',[outer],{nested:true,mixins:true})
+  assert.equal(all.complete,true)
+  assert.equal(all.nestedRead,1)
+  assert.equal(all.nextOffset,null)
+  assert.equal(all.rows[0].path,outer+'!/sample.jar!/demo/Demo.class')
+  assert.deepEqual(all.rows[0].mixedBy,[])
 })

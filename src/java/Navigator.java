@@ -10,7 +10,7 @@ import org.objectweb.asm.tree.*;
 /** Structural bytecode queries. None of the input archives are ever added to the classpath. */
 public final class Navigator {
     record Request(String op,String query,String[] jars,String mapping,String namespace,
-                   int offset,int limit,boolean game,boolean inherited) {}
+                   int offset,int limit,boolean nested,boolean inherited) {}
     final Request r;
     final Names.Query query;
     final List<Names.Row> aliases;
@@ -19,6 +19,8 @@ public final class Navigator {
     final List<String> issues=new ArrayList<>();
     final Map<String,List<String>> graph=new HashMap<>();
     final Map<String,List<String>> origins=new HashMap<>();
+    final Set<String> nestedRead=new HashSet<>(), nestedSkipped=new HashSet<>();
+    long nestedBudget=512L*1024*1024;
     int count,errors,scanned;
     boolean limited;
     static final int HEADER=ClassReader.SKIP_FRAMES|ClassReader.SKIP_CODE|ClassReader.SKIP_DEBUG;
@@ -83,68 +85,97 @@ public final class Navigator {
         }
         return null;
     }
-    static byte[] bytes(ZipFile z, ZipEntry e) throws IOException {
+    static byte[] bytes(ZipFile z, ZipEntry e,int max) throws IOException {
         long n=e.getSize();
-        if(n<0 || n>16*1024*1024)throw new IOException("oversized class");
+        if(n<0 || n>max)throw new IOException("oversized member");
         try(var in=z.getInputStream(e)){
             var data=in.readNBytes((int)n+1);
             var crc=new CRC32();crc.update(data);
-            if(data.length!=n||crc.getValue()!=e.getCrc())throw new IOException("class size/CRC mismatch");
+            if(data.length!=n||crc.getValue()!=e.getCrc())throw new IOException("member size/CRC mismatch");
             return data;
         }
     }
     void scan(boolean hierarchy) {
+        for(String jar:r.jars) {
+            if(limited)break;
+            scanJar(Path.of(jar),jar,0,hierarchy);
+        }
+    }
+
+    void nested(ZipFile zip, ZipEntry entry, String path, int depth, boolean hierarchy) {
+        if(!r.nested || depth>=3){nestedSkipped.add(path);return;}
+        try {
+            String name=entry.getName();
+            if(name.startsWith("/") || name.contains("!/") || name.contains("\\") || name.contains("//")
+                || Arrays.stream(name.split("/")).anyMatch(s->s.equals(".")||s.equals(".."))
+                || name.chars().anyMatch(Character::isISOControl))throw new IOException("unaddressable JAR");
+            if(nestedRead.add(path))nestedBudget-=entry.getSize();
+            if(nestedRead.size()>2048||nestedBudget<0)throw new IOException("nested archive budget exceeded");
+            var data=bytes(zip,entry,32*1024*1024);
+            // Use a generated private name, never a member-provided filesystem path.
+            Path temp=Files.createTempFile("mcjava-", ".jar");
+            try {
+                Files.write(temp,data);
+                scanJar(temp,path,depth+1,hierarchy);
+            } finally {Files.deleteIfExists(temp);}
+        }catch(IOException|RuntimeException ex){problem(path,ex);}
+    }
+
+    void scanJar(Path file,String jar,int depth,boolean hierarchy) {
         boolean declaration=Set.of("class","members","annotations").contains(r.op);
         boolean refs=r.op.equals("refs")||r.op.equals("callers");
         String[] needles=queries.stream().map(q->q.name().isEmpty()?q.owner():q.name()).distinct().toArray(String[]::new);
         boolean prefilter=refs && !hierarchy && needles.length<20 &&
             Arrays.stream(needles).allMatch(n->n.chars().allMatch(i->i>0 && i<128));
-        for(String jar:r.jars) {
-            if(limited)break;
-            try(var z=new ZipFile(jar)) {
-                var entries=z.entries();
-                Set<String> seen=new HashSet<>();
-                while(entries.hasMoreElements() && !limited) {
-                    var e=entries.nextElement();
-                    String name=e.getName();
-                    if(!name.endsWith(".class")||name.startsWith("META-INF/")||name.equals("module-info.class"))continue;
-                    String cls=name.substring(0,name.length()-6),path=jar+"!/"+name;
-                    if(!seen.add(name)){problem(path,new IOException("duplicate member"));continue;}
-                    if(!hierarchy && declaration && !owner(cls))continue;
-                    if(!hierarchy && r.op.equals("overrides") && ancestor(cls)==null)continue;
-                    try{
-                        var data=bytes(z,e);
-                        if(!hierarchy)scanned++;
-                        if(r.op.equals("mixins") && !new String(data,StandardCharsets.ISO_8859_1)
-                                .contains("Lorg/spongepowered/asm/mixin/Mixin;"))continue;
-                        if(prefilter) {
-                            String raw=new String(data,StandardCharsets.ISO_8859_1);
-                            boolean found=false;
-                            for(String key:needles)if(raw.contains(key)){found=true;break;}
-                            if(!found)continue;
-                        }
-                        var cr=new ClassReader(data);
-                        if(!cr.getClassName().equals(cls))throw new IOException("class name mismatch");
-                        if(hierarchy){
-                            var ps=parents(cr);
-                            List<String> existing=graph.putIfAbsent(cls,ps);
-                            if(existing!=null && !existing.equals(ps))problem(path,new IOException("ambiguous hierarchy"));
-                            origins.computeIfAbsent(cls,k->new ArrayList<>()).add(path);
-                            continue;
-                        }
-                        if(r.op.equals("class")){
-                            add(object("path",path,"kind","class","owner",cls,"access",cr.getAccess(),
-                                       "super",cr.getSuperName(),"interfaces",cr.getInterfaces()));
-                            continue;
-                        }
-                        var node=new ClassNode();
-                        cr.accept(node,refs?ClassReader.SKIP_FRAMES:HEADER);
-                        if(refs)references(node,path);
-                        else declarations(node,path);
-                    }catch(IOException|RuntimeException ex){problem(path,ex);}
+        try(var z=new ZipFile(file.toFile())) {
+            var entries=z.entries();
+            Set<String> seen=new HashSet<>();
+            while(entries.hasMoreElements() && !limited) {
+                var e=entries.nextElement();
+                String name=e.getName();
+                if(name.toLowerCase(Locale.ROOT).endsWith(".jar")){
+                    String member=jar+"!/"+name;
+                    if(!seen.add(name)){problem(member,new IOException("duplicate member"));continue;}
+                    nested(z,e,member,depth,hierarchy);
+                    continue;
                 }
-            }catch(IOException|RuntimeException ex){problem(jar,ex);}
-        }
+                if(!name.endsWith(".class")||name.startsWith("META-INF/")||name.equals("module-info.class"))continue;
+                String cls=name.substring(0,name.length()-6),path=jar+"!/"+name;
+                if(!seen.add(name)){problem(path,new IOException("duplicate member"));continue;}
+                if(!hierarchy && declaration && !owner(cls))continue;
+                if(!hierarchy && r.op.equals("overrides") && ancestor(cls)==null)continue;
+                try{
+                    var data=bytes(z,e,16*1024*1024);
+                    if(!hierarchy)scanned++;
+                    if(r.op.equals("mixins") && !new String(data,StandardCharsets.ISO_8859_1)
+                            .contains("Lorg/spongepowered/asm/mixin/Mixin;"))continue;
+                    if(prefilter) {
+                        String raw=new String(data,StandardCharsets.ISO_8859_1);
+                        boolean found=false;
+                        for(String key:needles)if(raw.contains(key)){found=true;break;}
+                        if(!found)continue;
+                    }
+                    var cr=new ClassReader(data);
+                    if(!cr.getClassName().equals(cls))throw new IOException("class name mismatch");
+                    if(hierarchy){
+                        var ps=parents(cr);
+                        List<String> existing=graph.putIfAbsent(cls,ps);
+                        if(existing!=null && !existing.equals(ps))problem(path,new IOException("ambiguous hierarchy"));
+                        origins.computeIfAbsent(cls,k->new ArrayList<>()).add(path);
+                        continue;
+                    }
+                    if(r.op.equals("class")){
+                        add(object("path",path,"kind","class","owner",cls,"access",cr.getAccess(),
+                                   "super",cr.getSuperName(),"interfaces",cr.getInterfaces()));
+                        continue;
+                    }
+                    var node=new ClassNode();
+                    cr.accept(node,refs?ClassReader.SKIP_FRAMES:HEADER);
+                    if(refs)references(node,path);
+                    else declarations(node,path);
+                }catch(IOException|RuntimeException ex){problem(path,ex);}
+            }
+        }catch(IOException|RuntimeException ex){problem(jar,ex);}
     }
     static List<AnnotationNode> all(List<AnnotationNode> a,List<AnnotationNode> b){
         var out=new ArrayList<AnnotationNode>();
@@ -289,7 +320,8 @@ public final class Navigator {
         }
         return object("ok",errors==0,"op",r.op,"query",r.query,"namespace",r.namespace,
                       "rows",rows,"limited",limited,"offset",r.offset,"nextOffset",limited?r.offset+rows.size():null,
-                      "complete",errors==0&&!limited,"archives",r.jars.length,"classesRead",scanned,
+                      "complete",errors==0&&!limited&&nestedSkipped.isEmpty(),"archives",r.jars.length,
+                      "nestedRead",nestedRead.size(),"skippedNested",nestedSkipped.size(),"classesRead",scanned,
                       "mappingHits",aliases.size(),"errors",errors,"issues",issues);
     }
     public static void main(String[] args) throws Exception {

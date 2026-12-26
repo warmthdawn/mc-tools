@@ -16,7 +16,7 @@ const help = `mcjava OP SYMBOL [JAR|DIR ...] [--game] [--mapped] [--json]
   map          查本机的 named / SRG / obf 别名
 
   --pack DIR       相对路径基准，默认 MC_PACK 或当前目录。未传 JAR 时扫描 mods/
-  --game           追加本机 Forge 1.20.1 的 client-srg.jar
+  --nested         扫描内嵌 JAR，返回可交给 mcdecomp 的路径\n  --game           追加本机 Forge 1.20.1 的 client-srg.jar
   --mapped         使用 MC_HOME 中 Forge 1.20.1 的映射解析目标符号
   --mc-home DIR    指定含 libraries 的游戏共享目录
   --mappings FILE  使用指定映射表，也可设置 MC_MAPPINGS
@@ -61,10 +61,10 @@ export function navigate(op,query,paths=[],opts={}){
   const limit=integer(opts.limit??50,'--limit',1,10000), offset=integer(opts.offset??0,'--offset')
   const run=compiler(home,['Names','Navigator'],['asm','commons','tree','gson'])
   const result=JSON.parse(run('Navigator',[],{input:JSON.stringify({op,query,jars,namespace,
-    mapping,limit,offset,inherited:Boolean(opts.inherited)})}))
+    mapping,limit,offset,nested:Boolean(opts.nested),inherited:Boolean(opts.inherited)})}))
   if(opts.mixins && result.rows.length){
     const mix=JSON.parse(run('Navigator',[],{input:JSON.stringify({
-      op:'mixins',query,jars,namespace,mapping,limit:10000,offset:0
+      op:'mixins',query,jars,namespace,mapping,nested:Boolean(opts.nested),limit:10000,offset:0
     })}))
     const byTarget=new Map()
     for(const row of mix.rows){
@@ -85,7 +85,7 @@ export function navigate(op,query,paths=[],opts={}){
     result.complete&&=mix.complete
     result.ok&&=mix.ok
   }
-  return {...result,scope:op==='map'?{mapping}:{directories:'top-level',jars:jars.length,
+  return {...result,nextOffset:result.nextOffset??null,scope:op==='map'?{mapping}:{directories:'top-level',jars:jars.length,nested:!!opts.nested,
     mapped:!!mapping,inherited:!!opts.inherited}}
 }
 
@@ -100,12 +100,13 @@ function asText(row) {
 }
 export function main(args){
   const {values:o,positionals:[op,query,...paths]}=parse(args,
-    ['mc-home','pack','namespace','mappings','limit','offset'],['game','mapped','inherited','mixins'])
+    ['mc-home','pack','namespace','mappings','limit','offset'],['game','mapped','inherited','mixins','nested'])
   if(o.help){console.log(help);return}
   const result=navigate(op,query,paths,o)
   if(o.json)console.log(JSON.stringify(result))
   else{
     for(const row of result.rows)console.log(asText(row))
+    if(result.skippedNested)console.error('mcjava: 跳过 '+result.skippedNested+' 个内嵌 JAR，'+(o.nested?'已达深度上限':'需要时加 --nested'))
     if(result.limited)console.error('还有结果，继续用 --offset '+result.nextOffset)
     for(const message of result.issues)console.error('mcjava: '+message)
   }

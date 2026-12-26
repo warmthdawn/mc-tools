@@ -15,7 +15,7 @@ mcjava class net.minecraft.world.item.ItemStack mods --game --mixins --json
 mcjava annotations example.Machine
 ```
 
-使用 JDK 17 或更新版本。依赖准备命令从游戏库、Gradle 和 Maven 缓存寻找固定摘要的依赖，缺少时可显式加 `--fetch`。不会执行被查模组。查询默认读取 `MC_PACK/mods` 顶层 JAR，或指定 JAR 和目录列表。只有 --game 追加游戏的 SRG 客户端 JAR，单用 --game 就只查游戏。多版本 JAR 的 META-INF 与内嵌 JAR 不在 Java 扫描范围。
+使用 JDK 17 或更新版本。依赖准备命令从游戏库、Gradle 和 Maven 缓存寻找固定摘要的依赖，缺少时可显式加 `--fetch`。不会执行被查模组。查询默认读取 `MC_PACK/mods` 顶层 JAR，或指定 JAR 和目录列表。只有 --game 追加游戏的 SRG 客户端 JAR，单用 --game 就只查游戏。默认跳过内嵌 JAR 并返回 skippedNested 和 complete=false。--nested 最多进入三层，每个内嵌 JAR 最大 32 MiB，总计 512 MiB、2048 个。返回的 !/ 路径可以直接交给 mcdecomp。多版本 JAR 的 META-INF 下版本覆盖类仍未纳入。
 
 符号为完整类名或精确短名，支持 `Owner#method(I)V`、`Owner#method(I)` 或 `Owner#field:I`。短名可能命中多个包。class 给出声明与直接父类，parents、children 沿所选 JAR 继续查，缺失的父类标成 unresolved。overrides 给出子类型里同签名的实例方法候选，尚未模拟 JVM 的访问权限和动态分派。refs 读取类型、调用、句柄、字段等指令或声明，callers 只读调用和方法句柄。加 --inherited 可追踪符号所有者为子类的引用。静态扫描无法证明反射、脚本和运行时注入的结果。
 
