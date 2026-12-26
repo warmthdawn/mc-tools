@@ -20,7 +20,7 @@ public final class Slice {
         if(!seen.add(owner))return;
         ZipEntry e=z.getEntry(owner+".class");
         if(e==null)return;
-        var reader=new ClassReader(Navigator.bytes(z,e));
+        var reader=new ClassReader(Navigator.classBytes(z,e));
         parents.put(owner,Navigator.parents(reader));
         for(String p:parents.get(owner))hierarchy(z,p);
     }
@@ -86,7 +86,7 @@ public final class Slice {
                 String name=className(file);
                 if(!selections.contains(outer(name)))continue;
                 if(!valid(name)||files.size()>=512)throw new IOException("invalid or oversized selection");
-                byte[] raw=Navigator.bytes(z,e);
+                byte[] raw=Navigator.classBytes(z,e);
                 if((bytes+=raw.length)>64*1024*1024)throw new IOException("selection larger than 64 MiB");
                 var reader=new ClassReader(raw);
                 if(!reader.getClassName().equals(name))throw new IOException("entry name and class name differ");

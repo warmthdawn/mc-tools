@@ -85,7 +85,10 @@ public final class Navigator {
         }
         return null;
     }
-    static byte[] bytes(ZipFile z, ZipEntry e,int max) throws IOException {
+    static byte[] classBytes(ZipFile z, ZipEntry e) throws IOException {
+        return bytes(z,e,16*1024*1024);
+    }
+    private static byte[] bytes(ZipFile z, ZipEntry e,int max) throws IOException {
         long n=e.getSize();
         if(n<0 || n>max)throw new IOException("oversized member");
         try(var in=z.getInputStream(e)){
@@ -145,7 +148,7 @@ public final class Navigator {
                 if(!hierarchy && declaration && !owner(cls))continue;
                 if(!hierarchy && r.op.equals("overrides") && ancestor(cls)==null)continue;
                 try{
-                    var data=bytes(z,e,16*1024*1024);
+                    var data=classBytes(z,e);
                     if(!hierarchy)scanned++;
                     if(r.op.equals("mixins") && !new String(data,StandardCharsets.ISO_8859_1)
                             .contains("Lorg/spongepowered/asm/mixin/Mixin;"))continue;
