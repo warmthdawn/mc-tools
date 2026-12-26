@@ -1,0 +1,109 @@
+import { createHash } from 'node:crypto'
+import { join, resolve, dirname, delimiter, basename } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, mkdtempSync, renameSync, rmSync, statSync, copyFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { spawnSync } from 'node:child_process'
+import { fail } from '../common/cli.mjs'
+
+export const root = resolve(import.meta.dirname,'../..')
+export const build = join(root,'build')
+export const cache = resolve(process.env.MCTOOLS_CACHE || join(process.env.XDG_CACHE_HOME||join(homedir(),'.cache'),'mc-tools'))
+export const version='1.20.1-20230612.114412'
+
+export function minecraftHome(opts={}) {
+  if(opts['mc-home']||process.env.MC_HOME) return resolve(opts['mc-home']||process.env.MC_HOME)
+  const pack=resolve(opts.pack||process.env.MC_PACK||'.')
+  if(basename(dirname(pack))==='versions')return dirname(dirname(pack))
+  if(existsSync(join(pack,'.mcenv.json'))){
+    const ref=JSON.parse(readFileSync(join(pack,'.mcenv.json'),'utf8'))
+    if(ref.root) return resolve(ref.root)
+  }
+  return pack
+}
+
+export function execute(exe, args, opts={}) {
+  const run=spawnSync(exe,args,{encoding:'utf8',timeout:120000,maxBuffer:64<<20, ...opts})
+  if(run.error?.code==='ENOENT')fail('executable_missing','找不到 '+exe+'，请设置 JAVA_HOME 或 PATH')
+  if(run.error) throw run.error
+  if(run.status!==0)fail('process_failed',(run.stderr || run.stdout || String(run.signal)).trim().slice(-2500))
+  return run.stdout
+}
+export function jdk(name='java') {
+  const base=process.env.JAVA_HOME
+  return base?join(base,'bin',name):name
+}
+export const artifacts={
+  asm:['org.ow2.asm','asm','9.7.1','8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281'],
+  commons:['org.ow2.asm','asm-commons','9.7.1','9a579b54d292ad9be171d4313fd4739c635592c2b5ac3a459bbd1049cddec6a0'],
+  tree:['org.ow2.asm','asm-tree','9.7.1','9929881f59eb6b840e86d54570c77b59ce721d104e6dfd7a40978991c2d3b41f'],
+  gson:['com.google.code.gson','gson','2.10.1','4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593'],
+  srg:['net.minecraftforge','srgutils','0.5.6','1aaf0178677961242c52e101c1ba8e1ee96dad054295e20eb15b98f4e6fe2e3d'],
+  vineflower:['org.vineflower','vineflower','1.10.1','b9b208e50793b64657a6b6292067526613f549de7405f9243624b02f4276e409']
+}
+function hash(paths){
+  const h=createHash('sha256')
+  for(const p of paths) h.update(readFileSync(p))
+  return h.digest('hex')
+}
+export function dependency(key,home,prepare=false,download=false) {
+  if(key==='vineflower' && process.env.VINEFLOWER_JAR && !prepare) return resolve(process.env.VINEFLOWER_JAR)
+  const [group,name,v,expected]=artifacts[key], file=name+'-'+v+'.jar'
+  const rel=group.replaceAll('.','/')+'/'+name+'/'+v+'/'+file
+  const url=(key==='srg'?'https://maven.minecraftforge.net/':'https://repo.maven.apache.org/maven2/')+rel
+  const gradle=join(process.env.GRADLE_USER_HOME||join(homedir(),'.gradle'),'caches/modules-2/files-2.1',group,name,v)
+  const dest=join(build,'deps',file)
+  const paths=[dest, join(home,'libraries',rel), join(homedir(),'.m2/repository',rel)]
+  if(existsSync(gradle)) for(const part of readdirSync(gradle))paths.push(join(gradle,part,file))
+  const src=paths.find(p=>existsSync(p)&&hash([p])===expected)
+  if(src && (!prepare||src===dest))return src
+  if(!src&&!download)fail('dependency_missing','缺少 '+file+'，设置 MC_HOME 或运行 node scripts/deps.mjs --fetch')
+  mkdirSync(dirname(dest),{recursive:true})
+  const tmp=mkdtempSync(join(dirname(dest),'.prepare-')), part=join(tmp,file)
+  try{
+    if(src)copyFileSync(src,part)
+    else execute('curl',['--disable','--fail','--silent','--show-error','--proto','=https','--max-time','90','--max-filesize','16777216','-o',part,url])
+    if(hash([part])!==expected)fail('digest_mismatch',file+' 的 SHA-256 不匹配')
+    renameSync(part,dest)
+  } finally {rmSync(tmp,{recursive:true,force:true})}
+  return dest
+}
+
+export function compiler(home, sources, libs) {
+  const java=sources.map(n=>join(root,'src/java',n+'.java'))
+  const deps=libs.map(n=>dependency(n,home))
+  const tag=hash([...java,...deps]).slice(0,24)
+  const base=join(cache,'java'), dir=join(base,tag)
+  if(!existsSync(dir)) {
+    mkdirSync(base,{recursive:true,mode:0o700})
+    const temp=mkdtempSync(join(base,'.javac-'))
+    try {
+      execute(jdk('javac'),['-encoding','UTF-8','--release','17','-proc:none','-cp',deps.join(delimiter),'-d',temp,...java])
+      try {renameSync(temp,dir)}catch(e){if(!existsSync(dir))throw e}
+    }finally{rmSync(temp,{recursive:true,force:true})}
+  }
+  return (name,args,opts)=>execute(jdk(),['-Xmx768m','-cp',[dir,...deps].join(delimiter),name,...args],opts)
+}
+
+export function gameJar(home) {
+  return join(home,'libraries/net/minecraft/client',version,'client-'+version+'-srg.jar')
+}
+export function mappings(opts,home) {
+  let manual=opts.mappings || process.env.MC_MAPPINGS
+  if(manual){
+    manual=resolve(manual)
+    return statSync(manual).isDirectory()?join(manual,'members.tsv'):manual
+  }
+  const named=join(dirname(gameJar(home)),'client-'+version+'-mappings.txt')
+  const srg=join(home,'libraries/de/oceanlabs/mcp/mcp_config',version,'mcp_config-'+version+'-mappings-merged.txt')
+  if(!existsSync(named)||!existsSync(srg))fail('mappings_missing','请提供 Forge 1.20.1 的 MC_HOME 或 --mappings members.tsv')
+  const dir=join(cache,'mappings'), dest=join(dir,version+'-'+hash([named,srg,join(root,'src/java/BuildNames.java')]).slice(0,16)+'.tsv')
+  if(!existsSync(dest)){
+    mkdirSync(dir,{recursive:true,mode:0o700})
+    const tmp=mkdtempSync(join(dir,'.mapping-')), part=join(tmp,'members.tsv')
+    try {
+      compiler(home,['BuildNames'],['srg'])('BuildNames',[named,srg,part])
+      renameSync(part,dest)
+    }finally{rmSync(tmp,{recursive:true,force:true})}
+  }
+  return dest
+}
