@@ -1,0 +1,69 @@
+package dev.mcbench;
+
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraft.client.Minecraft;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import static dev.mcbench.Wire.*;
+
+@Mod("mcbench")
+public final class Workbench {
+    private static final String DIRECTORY=System.getProperty("mcbench.dir","");
+    private static final AtomicBoolean started=new AtomicBoolean();
+    static boolean enabled(){ return !DIRECTORY.isBlank(); }
+
+    private static void start(Wire.Session host){
+        if(!enabled() || !started.compareAndSet(false,true))return;
+        var thread=new Thread(()->{
+            try{Wire.listen(Path.of(DIRECTORY),()->host);}
+            catch(Exception ex){System.err.println("[mcbench] Host disabled: "+ex);}
+        },"mcbench-local");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    @Mod.EventBusSubscriber(modid="mcbench",value=Dist.DEDICATED_SERVER)
+    public static final class Dedicated {
+        @SubscribeEvent public static void ready(ServerStartedEvent event) {
+            if(enabled())start(new ServerSession(event.getServer()));
+        }
+    }
+
+    @Mod.EventBusSubscriber(modid="mcbench",value=Dist.CLIENT)
+    public static final class Client implements Wire.Session {
+        private final Minecraft mc;
+        private volatile GameSession current;
+        private static Client host;
+        Client(Minecraft mc){this.mc=mc;}
+
+        @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
+            if(!enabled() || event.phase!=TickEvent.Phase.END)return;
+            if(host==null){host=new Client(Minecraft.m_91087_());start(host);}
+            if(host.mc.f_91073_==null)host.current=null;
+        }
+
+        @Override public JsonElement call(String op, JsonObject args){
+            return dispatch(op,args);
+        }
+        private synchronized JsonElement dispatch(String op,JsonObject args){
+            // One world owns references, independent of how many short-lived CLI processes attach.
+            var session=current;
+            if(session==null || session.expired()) {
+                current=null;
+                try{current=session=new GameSession(mc);}
+                catch(Fault f){
+                    if(!op.equals("session.describe") || !f.getMessage().equals("no_local_world"))throw f;
+                    return obj("mode","client","protocol",VERSION,"world",false,
+                               "operations",java.util.List.of("session.describe"));
+                }
+            }
+            return session.call(op,args);
+        }
+    }
+}

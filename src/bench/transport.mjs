@@ -1,0 +1,85 @@
+import { createConnection } from 'node:net'
+import { lstatSync } from 'node:fs'
+import { resolve,join } from 'node:path'
+import { integer } from '../common/cli.mjs'
+
+const fault=(code,message,detail)=>Object.assign(new Error(message||code),{code,detail})
+const hints={
+  no_local_world:'客户端还没有进入本地单人世界',
+  not_private_singleplayer:'需要未向局域网开放的本地单人世界',
+  viewer_unavailable:'当前客户端没有所选查看器或对应 Host 扩展',
+  unsupported:'Host 未提供这项操作，先用 mcquery session 查看能力',
+  stale_ref:'引用已失效，请重新观察或查询',
+  unconfirmed:'动作可能已送达，请先复查当前状态',
+  world_changed:'世界或玩家已变化，请重新观察'
+}
+
+export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs=15000}={}){
+  integer(timeoutMs,'timeoutMs',1,300000)
+  if(!directory)throw fault('session_required','请用 --session DIR 或 MCBENCH_DIR 指定 Host，可用 mcenv session -C DIR 定位')
+  const dir=resolve(directory),path=join(dir,'game.sock')
+  try{
+    const stat=lstatSync(dir)
+    if(!stat.isDirectory() || stat.uid!==process.getuid?.() || (stat.mode&0o077)!==0)
+      throw fault('private_session_required','需要当前用户私有的 Host 目录')
+    const socket=lstatSync(path)
+    if(!socket.isSocket() || socket.uid!==stat.uid)throw fault('invalid_session','目录中的 game.sock 不是当前用户的套接字')
+  }catch(e){
+    if(e.code==='ENOENT')throw fault('host_unavailable','未找到 Host 套接字 '+path)
+    throw e
+  }
+  const socket=createConnection({path})
+  socket.setEncoding('utf8')
+  let closed=false,id=0,pending,buffer='',tail=Promise.resolve()
+  function close(code='closed'){
+    if(closed)return
+    closed=true
+    if(pending){
+      clearTimeout(pending.timer)
+      pending.reject(fault(code,'连接中断或请求超时，操作结果未知',{op:pending.op,delivery:'unknown'}))
+      pending=null
+    }
+    socket.destroy()
+  }
+  socket.on('error',err=>close(err.code||'socket_error'))
+  socket.on('close',()=>close('disconnected'))
+  socket.on('data',chunk=>{
+    buffer+=chunk
+    if(buffer.length>24*1024*1024)return close('oversized_reply')
+    const at=buffer.indexOf('\n')
+    if(at<0)return
+    if(!pending||at!==buffer.length-1)return close('unexpected_frame')
+    let response
+    try{response=JSON.parse(buffer)}catch{return close('malformed_reply')}
+    buffer=''
+    if(response?.id!==pending.id || (!response.error&&!Object.hasOwn(response,'result')))return close('reply_mismatch')
+    const job=pending
+    pending=null
+    clearTimeout(job.timer)
+    if(response.error){
+      const code=response.error.code
+      job.reject(fault(code,hints[code]??code,{op:job.op,...response.error}))
+    }else job.resolve(response.result)
+  })
+  function request(op,args){
+    if(closed)throw fault('session_closed','连接已关闭',{sent:false})
+    const frame=JSON.stringify({id:id+1,op,args})+'\n'
+    if(Buffer.byteLength(frame)>4*1024*1024)throw fault('request_too_large','请求超过 4 MiB',{sent:false})
+    id++
+    return new Promise((resolve,reject)=>{
+      pending={id,op,resolve,reject,timer:setTimeout(()=>close('response_timeout'),Number(timeoutMs))}
+      socket.write(frame)
+    })
+  }
+  function call(op,args={}){
+    const payload=structuredClone(args)
+    const result=tail.then(()=>request(op,payload))
+    tail=result.catch(()=>{})
+    return result
+  }
+  try{
+    const hello=await call('session.open',{version:1})
+    if(hello.version!==1)throw fault('incompatible_protocol')
+    return {call,close,directory:dir}
+  }catch(e){close();throw e}
+}

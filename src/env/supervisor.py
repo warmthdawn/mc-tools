@@ -64,9 +64,13 @@ def snapshot(home, run_id=None):
     return state
 
 
+def ready(folder):
+    return bool(folder and (Path(folder)/"ready").is_file() and (Path(folder)/"game.sock").is_socket())
+
+
 def summary(state):
     return dict(state, hostReady=bool(state.get("session") and state.get("status") in ("ready","starting")
-                                      and (Path(state["session"])/"game.sock").is_socket()))
+                                      and ready(state["session"])))
 
 
 def publish(home, state):
@@ -168,7 +172,7 @@ def worker(data):
                         pending = b"" if done else lines.pop()[-65536:]
                         for line in lines:
                             classify(state, line.decode("utf-8","replace"))
-                elif state["status"] == "starting" and (Path(state["session"])/"game.sock").is_socket():
+                elif state["status"] == "starting" and ready(state["session"]):
                     state.update(status="ready", readiness="socket", readyAt=time.time())
                 if done:
                     break

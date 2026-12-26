@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="All Rights Reserved"
+[[mods]]
+modId="mcbench"
+version="0.1.0"
+displayName="MC Bench Host"
+description='''Local development Host for Forge. Disabled unless mcbench.dir is set.'''
+displayTest="IGNORE_ALL_VERSION"
+[[dependencies.mcbench]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"

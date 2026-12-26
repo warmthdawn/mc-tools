@@ -1,0 +1,38 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempDisposableSync,existsSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join,delimiter} from 'node:path'
+import {once} from 'node:events'
+import {setTimeout as delay} from 'node:timers/promises'
+import {spawn} from 'node:child_process'
+import {root,minecraftHome,dependency,jdk} from '../src/java/runtime.mjs'
+import {compileJava} from '../scripts/host.mjs'
+import {openTransport} from '../src/bench/transport.mjs'
+
+test('private Host accepts independent clients and queues operations without replaying input',async t=>{
+  const tmp=mkdtempDisposableSync(join(process.platform==='darwin'?'/tmp':tmpdir(),'bench-wire-'))
+  const dir=join(tmp.path,'session')
+  t.after(()=>tmp.remove())
+  const gson=dependency('gson',minecraftHome())
+  compileJava(['host/src/Wire.java','host/test/WireSmoke.java'].map(p=>join(root,p)),[gson],tmp.path)
+  const child=spawn(jdk(),['-cp',[tmp.path,gson].join(delimiter),'dev.mcbench.WireSmoke',dir],{cwd:tmp.path})
+  let errors='', ready=false
+  child.stdout.on('data',b=>{if(b.toString().includes('listening'))ready=true})
+  child.stderr.on('data',b=>errors+=b)
+  t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit')}})
+  for(let i=0;i<100&&!ready&&child.exitCode===null;i++)await delay(30)
+  assert.ok(ready&&existsSync(join(dir,'game.sock')),errors)
+  const a=await openTransport(dir)
+  t.after(()=>a.close())
+  const b=await openTransport(dir)
+  t.after(()=>b.close())
+  const payload='👋'.repeat(40000)
+  const values=await Promise.all([a.call('echo',{message:payload}),a.call('echo',{message:'two'})])
+  assert.equal(values[0].message,payload)
+  assert.equal(values[1].call,2)
+  assert.equal((await b.call('session.describe')).calls,2)
+  await assert.rejects(a.call('uncertain'),e=>e.detail.sent===true)
+  await assert.rejects(a.call('nope'),{code:'unsupported'})
+  assert.equal((await a.call('session.describe')).calls,2)
+})
