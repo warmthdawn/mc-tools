@@ -14,6 +14,7 @@
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |
 | `mcdecomp.read(path,{method:symbol})` | 带来源的 files 数组和 code |
 | `mcnbt.read(path,{path:'/size'})` | 带类型的 SNBT 与转换告警 |
+| `mcnbt.diff(before,after,{path:"/Data"})` | 两棵标签树中产生变化的字段、类型与值 |
 | `await mcdev.check({files})` | 本地检查，无 Host 的阶段明示跳过 |
 | `await mcbench.connect({session})` | 共享同一游戏会话的 query、play、watch、ctl、dev |
 

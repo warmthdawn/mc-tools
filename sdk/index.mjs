@@ -5,6 +5,7 @@ import {run as search} from '../src/rg/main.mjs'
 import {root} from '../src/java/runtime.mjs'
 import {navigate,navigationOps} from '../src/java/main.mjs'
 import {decompile} from '../src/java/decompile.mjs'
+import {diff} from '../src/nbt/diff.mjs'
 import {readNBT} from '../src/nbt/main.mjs'
 import {binary,encode,at,types} from '../src/nbt/codec.mjs'
 import {parseText,stringify} from '../src/nbt/text.mjs'
@@ -95,7 +96,7 @@ export const mcrg={
 export const mcjava=Object.fromEntries(navigationOps.map(op=>[op,(symbol,{paths=[],...opts}={})=>
   navigate(op,symbol,array(paths),options(opts))]))
 export const mcdecomp={read:(path,opts)=>decompile(path,options(opts))}
-export const mcnbt={read:readNBT,parse:parseText,stringify,encode,decode:bytes=>binary(Buffer.from(bytes)),at,types}
+export const mcnbt={read:readNBT,diff,parse:parseText,stringify,encode,decode:bytes=>binary(Buffer.from(bytes)),at,types}
 export const mcdev=devClient()
 
 async function connect({session,timeoutMs=15000}={}){

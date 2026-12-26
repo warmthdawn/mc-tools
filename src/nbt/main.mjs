@@ -5,10 +5,12 @@ import { isUtf8 } from 'node:buffer'
 import { parse,integer,fail } from '../common/cli.mjs'
 import { readMember } from '../common/member.mjs'
 import { MAX,types,binary,encode,at } from './codec.mjs'
+import { diff } from './diff.mjs'
 import { parseText,stringify } from './text.mjs'
 
 const help=[
   'mcnbt INPUT [--path /Data/LevelName] [--pretty] [--json]',
+  'mcnbt before.nbt --diff after.nbt [--path /Data] [--limit 50] [--json]',
   'mcnbt r.-1.0.mca --chunk -1 4 --path /sections/0',
   'mcnbt - --from snbt --to nbt --compression gzip --out new.nbt',
   '  INPUT 可以是文件、JAR!/路径 或标准输入 -，相对路径取 --pack 或 MC_PACK',
@@ -66,7 +68,7 @@ function inflate(data,mode){
   return fn?fn(data,{maxOutputLength:MAX}):data
 }
 
-export function readNBT(path,o={}){
+function load(path,o){
   const base=resolve(o.pack||process.env.MC_PACK||'.')
   let from=o.from??'auto', to=o.to??'snbt', chunk=o.chunk??null
   if(!['auto','nbt','snbt','mca'].includes(from)||!['nbt','snbt'].includes(to))fail('usage','无效的 --from 或 --to')
@@ -93,6 +95,12 @@ export function readNBT(path,o={}){
   }
   if(from==='snbt'&&!isUtf8(data))fail('invalid_snbt','需要 UTF-8 文本')
   const {root,name}=from==='snbt'?parseText(data.toString()):binary(data)
+  return {root,name,chunk,compression,from}
+}
+
+export function readNBT(path,o={}){
+  const {root,name,chunk,compression,from}=load(path,o)
+  const to=o.to??'snbt'
   const pointer=o.path??'',node=at(root,pointer)
   const result={path,chunk,pointer,type:types[node.type],name,compression,from}
   if(to==='nbt'){
@@ -112,10 +120,19 @@ export function main(args){
   const copy=[...args], i=copy.indexOf('--chunk')
   let chunk
   if(i>=0)chunk=copy.splice(i,3).slice(1)
-  const {values:o,positionals}=parse(copy,['pack','from','to','path','out','compression'],['pretty'])
+  const {values:o,positionals}=parse(copy,['pack','from','to','path','out','compression','diff','limit'],['pretty'])
   if(o.help){console.log(help);return}
   if(positionals.length!==1)fail('usage','需要输入文件名或 -，参见 mcnbt --help')
   try{
+    if(o.diff){
+      if(o.to||o.out||o.compression||o.pretty)fail('usage','--diff 不能和转换选项合用')
+      if(positionals[0]==='-'&&o.diff==='-')fail('usage','标准输入只能读取一次')
+      const before=load(positionals[0],{...o,chunk}),after=load(o.diff,{...o,chunk})
+      const result=diff(before.root,after.root,o)
+      console.log(JSON.stringify({ok:true,before:positionals[0],after:o.diff,...result}))
+      return
+    }
+    if(o.limit)fail('usage','--limit 需要 --diff')
     const result=readNBT(positionals[0],{...o,chunk})
     if(o.json)console.log(JSON.stringify({ok:true,...result}))
     else {

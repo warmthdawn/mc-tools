@@ -50,3 +50,20 @@ test('invalid list, integer and duplicate key are not rewritten',()=>{
   for(const input of ['[1,2b]','[B;1]','{n:256b}','{n:1,n:2}','[L;9223372036854775808L]'])
     assert.throws(()=>parseText(input),{code:'invalid_snbt'})
 })
+
+test('typed NBT differences preserve long values, list types, field escapes and limits',async()=>{
+  const {mcnbt}=await import('mc-tools')
+  const a=parseText('{"a/b~":1b,list:[L;9007199254740992L],a:{},remove:1}').root
+  const b=parseText('{a:{},list:[L;9007199254740993L],"a/b~":1,add:2}').root
+  const report=mcnbt.diff(a,b)
+  assert.equal(report.changed,true)
+  assert.deepEqual(report.rows.map(r=>r.path),['/a~1b~0','/list/0','/remove','/add'])
+  assert.equal(report.rows[0].before.type,'byte')
+  assert.equal(report.rows[1].after.snbt,'9007199254740993L')
+  assert.equal(mcnbt.diff(a,b,{path:'/add'}).rows[0].before,null)
+  assert.equal(mcnbt.diff(a,b,{limit:2}).truncated,true)
+  assert.equal(mcnbt.diff(a,b,{limit:4}).truncated,false)
+  assert.equal(mcnbt.diff(parseText('{k:2,y:3}').root,parseText('{y:3,k:2}').root).changed,false)
+  assert.equal(mcnbt.diff({type:9,element:3,value:[]},{type:9,element:1,value:[]}).changed,true)
+  assert.throws(()=>mcnbt.diff(a,b,{path:'/missing'}),{code:'missing_field'})
+})

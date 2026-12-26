@@ -98,7 +98,10 @@ export const mcdecomp:{read(path:string,options?:JavaBase & {class?:string,metho
 export type Tag = {type:1|2|3|5|6,value:number}|{type:4,value:bigint}|{type:8,value:string}|{type:10,value:Map<string,Tag>}|{type:7|9|11|12,value:Tag[],element:number}
 type Nbt = {name:string,root:Tag}
 type NbtOptions = {pack?:string,from?:'auto'|'nbt'|'snbt'|'mca',to?:'nbt'|'snbt',chunk?:readonly [number,number],compression?:'keep'|'gzip'|'zlib'|'none',path?:string,out?:string,input?:string|Uint8Array,pretty?:boolean}
+type TagPreview={type:string,snbt?:string,size?:number,element?:string,truncated?:boolean,preview?:string}
 export const mcnbt:{
+  diff(before:Tag,after:Tag,options?:{path?:string,limit?:number}):{changed:boolean,truncated:boolean,
+    rows:{path:string,before:TagPreview|null,after:TagPreview|null}[]}
   read(path:string,options?:NbtOptions):{path:string,pointer:string,type:string,out?:string,snbt?:string,warnings?:string[]}
   parse(source:string):Nbt
   stringify(tag:Tag,pretty?:boolean):{snbt:string,warnings:string[]}
@@ -116,7 +119,7 @@ type CatalogEntry=Data & MixinEvidence & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
 type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[],content?:string,
   partial?:boolean,skipped?:'too_large'|'binary'|'not_utf8'|'read_failed',maxBytes?:number,bytes?:number,sha256?:string}
-type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string,empty?:boolean,variant:string}
+type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string|null,empty?:boolean,variant:string}
 type Ingredient={id:string|null,count:number}
 type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,result?:Ingredient,
   ingredients?:{choices:Ingredient[],total:number}[],outputs?:(Ingredient & {chance?:number|null})[],

@@ -17,13 +17,13 @@ description: 用 mc-tools 为 Minecraft 整合包定位本地模组与依赖、�
 
 - **本地依赖**　用 `mcenv mods --id "$ID" --details`，向下查 `--deps "$ID"`，排查移除影响用 `--why "$ID" --tree`。两包对比先用 `--diff "$OTHER" --top-level`，再按 ID 看内嵌来源。读 `--issues` 的 dependencyCheck、coverage 和 issues。unknown 需要查证，别据此补装。远端发布页、版本、下载才用 [mcget](../../../docs/mcget.md)。
 - **配方为何消失**　从 `mcrg --output "$ITEM" --ids` 找到原始配方，按具体 ID 用 `--id "$RECIPE" -t recipe --field result --field 'results/*'` 取值。陌生结构先用 --field '*' 查看顶层。再用 `mcrg -F -t script -C2 -e "$RECIPE" -e "$ITEM"` 同查按 ID 删除和按产物替换。必要时检查标签、统一替换规则及脚本生成的 ID。对照 `mcquery server recipe --output "$ITEM"` 和单个 `--id "$RECIPE" --details` 的 outputs、fluids、partial 与 skipped。查看器索引、原始文件、服务端成品分别说明。
-- **资源和代码来源**　先用 [mcrg](../../../docs/mcrg.md) 的 --field、--group-by 和 --cat 缩小范围。查加载顺序用 `mcquery server resource --id "$RESOURCE"`，客户端资源改用 client。查类用 `mcjava class "$CLASS" mods --game --mixins --json`。skippedNested 非零时按需限定 JAR 并加 --nested。mixedBy 的 declared 只表明注解目标，运行时 --mixins 也只覆盖可观察到的合并方法。定位到方法后才用 mcdecomp。
+- **资源和代码来源**　先用 [mcrg](../../../docs/mcrg.md) 的 --field、--group-by 和 --cat 缩小范围。查加载顺序用 `mcquery server resource --id "$RESOURCE"`，客户端资源改用 client，必要时加 --content 读取胜出文件。查类用 `mcjava class "$CLASS" mods --game --mixins --json`。skippedNested 非零时按需限定 JAR 并加 --nested。mixedBy 的 declared 只表明注解目标，运行时 --mixins 也只覆盖可观察到的合并方法。定位到方法后才用 mcdecomp。
 - **启动失败**　先读 mcenv 返回的 diagnostic。用 `mcenv diagnose --run-id "$RUN"` 取同次异常链，缺上下文时按 source 取 --full。外部启动用 --local，核对文件时间。保留异常、Caused by、相关文件和行号，分清首个错误与退出时的连带异常。只引用脱敏内容。
 
 ## 修改和确认
 
 1. 从 [mcquery](../../../docs/mcquery.md) 查目标阶段支持的事件、签名与注册表。把候选交给 `mcdev check - --path "$RELATIVE_PATH"`，磁盘文件可用 --pack 指定根。按 diagnostics 中的 lookup 缩小查询。partial、unsupported 和 skipped 说明哪些检查尚未覆盖。
 2. 用编辑器做最小修改。数据包用 `mcctl reload data`，资源包用 `mcctl reload resources`。脚本按引擎的实际阶段选择重载或重启。检查返回值，再查一次修改目标。
-3. 涉及玩家时用 `mcplay stack --hand main --nbt`、observe 或 inspect 读取现场。动作前 `mcwatch mark`，之后按同一 stream 和 cursor 读取，检查 dropped，最后回读状态。需要反复做时按 [SDK 示例](../../../docs/sdk.md) 组合脚本，只返回差异和必要证据。
+3. 涉及玩家时用 `mcplay stack --hand main --nbt`、observe 或 inspect 读取现场。动作前 `mcwatch mark`，之后按同一 stream 和 cursor 读取，用 --where 限制事件的 ID、坐标或物品，检查 dropped，最后回读状态。大段标签用 [mcnbt](../../../docs/mcnbt.md) 比较。需要反复做时按 [SDK 示例](../../../docs/sdk.md) 组合脚本，只返回差异和必要证据。
 
 报告结论时注明实例、证据来源、关键路径或 ID、未覆盖范围。静态搜索无命中时先核对范围、退出码、错误和分页。不要把未运行的步骤写成已验证。

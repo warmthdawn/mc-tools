@@ -3,7 +3,7 @@ import type {Host} from 'mc-tools'
 
 async function declarations(host:Host){
   const mark=await host.watch.mark()
-  await host.watch.read({after:mark,kind:'block.use'})
+  await host.watch.read({after:mark,kind:'block.use',where:{pos:[1,2,3]}})
   await host.ctl.withPaused(async ({step})=>step(2))
   await host.play.stack({hand:'main',nbt:true})
   await host.query.client.item({id:'minecraft:stone'})
@@ -18,6 +18,7 @@ async function declarations(host:Host){
   await mcdev.check({content:'...'})
   const item=mcnbt.parse('{a: 1L}').root
   mcnbt.encode(item)
+  mcnbt.diff(item,item).rows[0]?.before?.snbt
   mcjava.callers('A#field',{paths:['mod.jar']})
   return mcbench.connect()
 }
