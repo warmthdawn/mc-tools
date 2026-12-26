@@ -62,6 +62,12 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 3. 用普通编辑器和 Git 保存改动。在隔离副本中按内容选择 mcctl 重载或 mcenv 重启。先取 mcwatch 游标，再用 mcplay 做玩家操作并读取现场。
 4. 需要重复的流程直接用 [JS / TS SDK](docs/sdk.md) 组合。工具返回来源、诊断和结果，脚本负责判断是否达到魔改目标。
 
+## 运行检查
+
+仓库内执行 `node scripts/test.mjs` 会跑 Python 与 Node 测试，包括私有套接字测试。需要 Python 3.11+、Node 24.12+、JDK、rg、可用的本机 Unix 套接字和上文的 Java 依赖。测试默认不加载个人实例的模组或脚本。
+
+需要验证可选模块时，见 [Forge 集成测试](docs/host.md#集成测试)。[SDK 用法](docs/sdk.md) 说明如何组合不同的命令。可以直接运行 TypeScript 示例，严格类型检查另用 tsc。
+
 ## 开发约定
 
 每个工具单独提交。仓库独立构建，不引用父目录里的研究原型。不要提交游戏文件、账号、存档、会话、下载缓存或构建结果。测试在临时目录进行，引用已有实例时只读。文件声明、加载结果、玩家观察分别标明来源。

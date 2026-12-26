@@ -22,6 +22,7 @@ def run():
     p.add_argument("--virtual", action="store_true")
     p.add_argument("--scripts", action="store_true", help="load the trusted KubeJS and CraftTweaker mods in isolation")
     p.add_argument("--create", action="store_true", help="load Create and check real processing outputs")
+    p.add_argument("--viewers", action="store_true", help="check JEI and EMI adapter registration")
     args = p.parse_args()
     if not args.pack:
         p.error("set MC_PACK or pass --pack")
@@ -60,15 +61,20 @@ def run():
         natives.mkdir(parents=True,exist_ok=True)
         (game/"config").mkdir()
         (game/"config/fml.toml").write_text("earlyWindowControl = false\nversionCheck = false\n")
+        extensions, patterns = [], []
         if args.scripts:
-            for pattern in (r"architectury-9\..*-forge",r"kubejs-forge-2001\.6\.5-.*",
-                            r"rhino-forge-2001\.2\..*",r"CraftTweaker-forge-1\.20\.1-14\..*"):
-                jars = [f for f in (origin/"mods").iterdir() if re.fullmatch(pattern+r"\.jar", f.name, re.I)
-                        and f.is_file() and not f.is_symlink()]
-                if len(jars)!=1:
-                    raise RuntimeError("Expected one trusted JAR for "+pattern)
-                shutil.copyfile(jars[0],game/"mods"/jars[0].name)
-        extensions = ["kubejs","crt"] if args.scripts else []
+            extensions.extend(["kubejs","crt"])
+            patterns.extend([r"architectury-9\..*-forge",r"kubejs-forge-2001\.6\.5-.*",
+                             r"rhino-forge-2001\.2\..*",r"CraftTweaker-forge-1\.20\.1-14\..*"])
+        if args.viewers:
+            extensions.extend(["jei","emi"])
+            patterns.extend([r"jei-1\.20\.1-forge-15\..*",r"emi-1\.1\..*1\.20\.1.*forge"])
+        for pattern in patterns:
+            jars = [f for f in (origin/"mods").iterdir() if re.fullmatch(pattern+r"\.jar", f.name, re.I)
+                    and f.is_file() and not f.is_symlink()]
+            if len(jars)!=1:
+                raise RuntimeError("Expected one trusted JAR for "+pattern)
+            shutil.copyfile(jars[0],game/"mods"/jars[0].name)
         if args.create:
             create = origin/"mods/create-1.20.1-6.0.8.jar"
             if create.is_symlink() or not create.is_file():
@@ -96,6 +102,8 @@ def run():
             flags.extend(["-Dmcbench.test.scripts=true","-Dhttps.proxyHost=127.0.0.1","-Dhttps.proxyPort=1"])
         if args.create:
             flags.append("-Dmcbench.test.create=true")
+        if args.viewers:
+            flags.append("-Dmcbench.test.viewers=true")
         if args.virtual:
             flags.extend(["-Dmcbench.virtual=true","-Dmcbench.dir="+str(game/"session"),
                           "-javaagent:"+str(ROOT/"build/mcbench-input.jar")])

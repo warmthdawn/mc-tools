@@ -78,6 +78,13 @@ public final class BenchData extends ForgeClientLaunchHandler {
                 System.out.println("MCBENCH "+task[0]+" "+result.substring(0,Math.min(320,result.length())));
             }
         }
+        if(Boolean.getBoolean("mcbench.test.viewers")){
+            var names=loader.loadClass("dev.mcbench.RecipeViewers").getDeclaredMethod("names");
+            names.setAccessible(true);
+            var registered=names.invoke(null);
+            if(!java.util.List.of("emi","jei").equals(registered))throw new AssertionError(registered);
+            System.out.println("MCBENCH registered client readers "+registered);
+        }
         if(Boolean.getBoolean("mcbench.test.create"))verifyProcessing(loader);
         System.out.println("MCBENCH-DATA-OK Host and ServerLevel hook are present");
     }

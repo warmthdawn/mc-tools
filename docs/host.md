@@ -25,3 +25,22 @@ mcenv host -C "$LAB" --install --extension kubejs --extension crt
 ```
 
 按目标实例选择扩展。kubejs 对应 KubeJS Forge 2001.6.5 和 Rhino 2001.2，crt 对应 CraftTweaker Forge 14。构建使用 MC_PACK/mods 内的实际 JAR。两项扩展支持独立服务端及集成服。客户端侧查询需要客户端。
+
+## 集成测试
+
+使用可信的 Forge 1.20.1 安装，设置 MC_HOME、MC_PACK、JAVA_HOME。先运行 README 的 deps 命令。以下命令适用于同时安装相关模组的实例，可以按上文选择部分扩展并删去对应测试开关。
+
+```sh
+node scripts/host.mjs --virtual --extension kubejs --extension crt --extension create --extension jei --extension emi
+node scripts/test-host.mjs
+node scripts/test-input.mjs
+node scripts/test-engines.mjs
+python3 -EBs scripts/test-forge.py --virtual --scripts --create --viewers
+```
+
+- test-host 使用原版注册表、配方管理器、临时数据包与私有套接字，验证客户端和 SDK。无套接字环境可以加 --data-only。
+- test-input 在测试 JVM 内以合成窗口句柄调用真实 LWJGL 绑定。test-engines 使用实际 Rhino 和 ZenScript 解析器，两种脚本扩展都需要提前构建。
+- test-forge 只运行受信任的版本及所选模组代码。默认启动 Forge 数据生成入口，在新临时目录检查 Host 和 ServerLevel 注入。--scripts 复制 KubeJS、Rhino、Architectury 和 CraftTweaker，使用空的服务端脚本集验证查询和候选检查。--viewers 验证 JEI、EMI 读取器的注册。--virtual 附加虚拟输入组件。
+- --create 将加载阶段限定在 Forge 初始化模组、建立注册表之后，避免触发开发映射专用的 Registrate 数据生成器。使用 Create 6.0.8 自带的砂砾配方，先后放入原始和单项修改的 JSON，核对全部产物及加工时间。
+
+这些检查不复制用户脚本、账号、存档或配置，也不启动游戏世界。界面操作、实际机器产出、完整重载和查看器索引需要在真实测试实例中另行确认。
