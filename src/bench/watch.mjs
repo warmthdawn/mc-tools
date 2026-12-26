@@ -2,11 +2,13 @@ import { fail, integer } from '../common/cli.mjs'
 import { allowed, argumentsFor, emit } from './args.mjs'
 import { openTransport } from './transport.mjs'
 
-const keys=['after','stream','limit','wait','side','kind']
+const keys=['after','stream','limit','wait','side','kind','where']
 export function watchClient(call){
   async function read(options={}){
     allowed(options,keys)
     const a={...options}
+    if(a.where!==undefined&&(!a.where||Array.isArray(a.where)||typeof a.where!=='object'))
+      fail('bad_where','--where 需要事件 data 的 JSON 对象')
     if(typeof a.after==='object'&&a.after!==null){
       if(a.stream!==undefined&&a.stream!==a.after.stream)fail('usage','游标与事件流不匹配')
       a.stream=a.after.stream
@@ -35,8 +37,9 @@ export async function main(args){
     console.log([
       'mcwatch mark [--session DIR]',
       'mcwatch [read] [--after CURSOR --stream ID] [--kind block.use] [--side server] [--limit 64]',
-      '               [--wait 0..30000] [--follow] [--session DIR]',
+      '               [--where JSON] [--wait 0..30000] [--follow] [--session DIR]',
       '  mcwatch --follow --kind player.hands',
+      `  mcwatch --kind item.craft --where '{"stack":{"id":"minecraft:bread"}}' --limit 1`,
       '  mcwatch --after 42 --kind block --side server --wait 3000'
     ].join('\n'))
     return

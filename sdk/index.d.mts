@@ -177,7 +177,7 @@ export type EventMark={stream:string,cursor:number}
 type EventSide='server'|'client'|'host'
 export type EventRow={seq:number,at:number,kind:string,side:EventSide,source:string,data:Data}
 export type EventBatch=EventMark & {dropped:number,more:boolean,rows:EventRow[]}
-type Events={after?:number|EventMark,stream?:string,limit?:number,wait?:number,side?:EventSide,kind?:string}
+type Events={after?:number|EventMark,stream?:string,limit?:number,wait?:number,side?:EventSide,kind?:string,where?:Data}
 export interface Watch {
   mark():Async<EventMark>
   read(options?:Events):Async<EventBatch>

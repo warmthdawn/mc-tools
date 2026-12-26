@@ -27,5 +27,9 @@ test('follow reads from a mark, preserves stream identity, exposes dropped recor
     break
   }
   assert.deepEqual(seen[1],['events.read',{after:1,stream:'world1',wait:3000}])
+  const where={stack:{id:'minecraft:bread'}}
+  await watch.read({after:mark,where})
+  assert.deepEqual(seen[2],['events.read',{after:1,stream:'world1',where}])
+  await assert.rejects(watch.read({where:[]}),{code:'bad_where'})
   await assert.rejects(watch.read({wait:99999}),{code:'usage'})
 })
