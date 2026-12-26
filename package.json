@@ -15,7 +15,8 @@
     "mcnbt": "bin/mcnbt",
     "mcquery": "bin/mcquery",
     "mcplay": "bin/mcplay",
-    "mcwatch": "bin/mcwatch"
+    "mcwatch": "bin/mcwatch",
+    "mcctl": "bin/mcctl"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs"

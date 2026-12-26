@@ -37,6 +37,7 @@ final class GameSession implements Wire.Session {
     private volatile boolean sent;
     private String operation;
     private volatile boolean closed;
+    private final long generation=Controls.changes.get();
     static final List<String> OPERATIONS=List.of(
         "session.describe","observe","player.turn","player.attack","player.respawn","player.read","player.select","player.lookAt","player.inventory","player.use",
         "player.lookAtPoint","player.usePoint","hud.read","hud.capture","block.surface",
@@ -45,13 +46,15 @@ final class GameSession implements Wire.Session {
         "world.providers","world.blocks","world.inspect","recipes.find","runtime.find","player.stack");
 
     boolean expired() {
-        return closed || on(mc,()->mc.m_91092_()!=server || mc.f_91074_!=player || mc.f_91073_!=world);
+        return closed || generation!=Controls.changes.get() || on(mc,()->mc.m_91092_()!=server || mc.f_91074_!=player || mc.f_91073_!=world);
     }
     private static List<String> operations(){
         var all=new ArrayList<>(OPERATIONS);
         all.addAll(ClientQueries.OPS);
         all.addAll(GameQueries.SERVER);
         all.addAll(Events.OPS);
+        all.addAll(Controls.OPS);
+        all.add("control.resources");
         all.addAll(Scene.OPS);
         return all;
     }
@@ -299,6 +302,10 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(op.equals("control.resources"))
+                return Controls.await(client(()->Controls.reload(mc.m_91391_(),"client")));
+            if(Controls.OPS.contains(op))
+                return Controls.await(service(p->Controls.start(server,p,op,a)));
             if(a.has("dimension")){
                 if(!service(p->views.level.m_46472_().m_135782_().toString()).equals(str(a,"dimension")))throw fail("wrong_dimension");
                 a.remove("dimension");

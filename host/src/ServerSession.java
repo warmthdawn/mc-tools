@@ -11,6 +11,7 @@ final class ServerSession implements Wire.Session {
     static final List<String> OPS=List.of("session.describe","runtime.find","recipes.find",
         "block.read","block.inspect","block.simulate","world.providers","world.blocks","world.inspect");
     private final MinecraftServer server;
+    private long generation;
     private final Map<ServerLevel,ServerViews> dimensions=new IdentityHashMap<>();
     ServerSession(MinecraftServer server){this.server=server;}
 
@@ -18,10 +19,12 @@ final class ServerSession implements Wire.Session {
         var all=new ArrayList<>(OPS);
         all.addAll(GameQueries.SERVER);
         all.addAll(Events.OPS);
+        all.addAll(Controls.OPS);
         all.addAll(Scene.OPS);
         return all;
     }
     private JsonElement dispatch(String op,JsonObject args){
+        if(generation!=Controls.changes.get()){dimensions.clear();generation=Controls.changes.get();}
         if(!server.m_130010_())throw fail("server_stopping");
         if(op.equals("session.describe"))return obj("source","game","mode","dedicated",
             "minecraft","1.20.1","protocol",VERSION,"operations",operations(),"tick",server.m_129921_());
@@ -43,6 +46,10 @@ final class ServerSession implements Wire.Session {
 
     @Override public JsonElement call(String op,JsonObject args){
         if(!operations().contains(op) || (op.equals("recipes.find") && args.has("viewer")))throw fail("unsupported");
+        if(Controls.OPS.contains(op)){
+            var started=CompletableFuture.supplyAsync(()->Controls.start(server,null,op,args),server);
+            return Controls.await(started.thenCompose(f->f));
+        }
         var future=new CompletableFuture<JsonElement>();
         server.execute(()->{
             if(future.isDone())return;
