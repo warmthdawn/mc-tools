@@ -8,7 +8,8 @@
   },
   "bin": {
     "mcget": "bin/mcget",
-    "mcenv": "bin/mcenv"
+    "mcenv": "bin/mcenv",
+    "mcrg": "bin/mcrg"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs"

@@ -1,0 +1,255 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempDisposableSync, mkdirSync, writeFileSync, symlinkSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname,join,resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { crc32,deflateRawSync } from 'node:zlib'
+import { spawnSync } from 'node:child_process'
+import { parse,run } from '../src/rg/main.mjs'
+const cli=resolve(import.meta.dirname,'../bin/mcrg')
+// Tiny data-only ZIP fixtures, including names an extractor should never write.
+function zip(entries,store=false) {
+  const data=[],index=[]
+  let n=0
+  for(const [name,content] of Object.entries(entries)){
+    const key=Buffer.from(name),raw=Buffer.from(content),body=store?raw:deflateRawSync(raw)
+    const h=Buffer.alloc(30),c=Buffer.alloc(46)
+    h.writeUInt32LE(0x04034b50)
+    h.writeUInt16LE(20,4);h.writeUInt16LE(0x800,6);h.writeUInt16LE(store?0:8,8)
+    h.writeUInt32LE(crc32(raw),14);h.writeUInt32LE(body.length,18)
+    h.writeUInt32LE(raw.length,22);h.writeUInt16LE(key.length,26)
+    c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4)
+    h.copy(c,6,4);c.writeUInt32LE(n,42)
+    data.push(h,key,body);index.push(c,key)
+    n+=h.length+key.length+body.length
+  }
+  const end=Buffer.alloc(22),directory=Buffer.concat(index)
+  end.writeUInt32LE(0x06054b50);end.writeUInt16LE(index.length/2,8);end.writeUInt16LE(index.length/2,10)
+  end.writeUInt32LE(directory.length,12);end.writeUInt32LE(n,16)
+  return Buffer.concat([...data,directory,end])
+}
+async function invoke(args) {
+  let out='',err=''
+  const code=await run(args,{write:s=>out+=s,diagnose:s=>err+=s})
+  return {code,out,err,lines:out.trimEnd().split('\n').filter(Boolean),json:()=>out.trim().split('\n').map(x=>JSON.parse(x))}
+}
+function pack(t) {
+  const tmp=mkdtempDisposableSync(join(tmpdir(),'mc rg test-'))
+  t.after(()=>tmp.remove())
+  const root=tmp.path
+  const put=(key,data)=>{
+    const p=join(root,key)
+    mkdirSync(dirname(p),{recursive:true})
+    writeFileSync(p,data)
+    return p
+  }
+  const query=(...args)=>invoke(['--pack',root,...args])
+  return {put,root,query}
+}
+test('same line numbers as rg, with CRLF, UTF-8, last line without LF, repeated patterns and byte columns',async t=>{
+  const {put,query}=pack(t)
+  const file=put('a中文.js','Hello\n一二 Hello & hello\r\nanother\nHello1\nHELLO')
+  const args=['-iw','-e','hello','-e','another']
+  const native=spawnSync('rg',['--no-config','--json',...args,file],{encoding:'utf8'})
+  assert.equal(native.status,0)
+  const expected=native.stdout.trim().split('\n').map(JSON.parse).filter(x=>x.type==='match')
+    .map(({data:d})=>[d.line_number,d.submatches[0].start+1,d.lines.text.replace(/\r?\n$/,'')])
+  const result=await query(...args,'--json')
+  assert.equal(result.code,0)
+  assert.deepEqual(result.json().map(r=>[r.line,r.column,r.text]),expected)
+  assert.deepEqual((await query('-io','hello')).lines.map(s=>s.split(':')[1]),['1','2','2','4','5'])
+  assert.deepEqual((await query('-vx','Hello')).lines.map(s=>s.split(':')[1]),['2','3','4','5'])
+  assert.equal((await query('-NIF','Hello1')).out,'Hello1\n')
+  assert.equal((await query('-F','-e','[')).code,1)
+})
+test('context and file limits reset inside archives, paths round-trip to --cat, file listing supports NUL',async t=>{
+  const {query,put}=pack(t)
+  const path='mods/a b.jar'
+  put(path,zip({'a.txt':'no\nhit\nlast','dir/b.md':'hit\nhit\nend\n','x.png':Buffer.from([0,1,2])}))
+  const r=await query('-C1','hit','--json')
+  assert.deepEqual(r.json().map(x=>[x.path,x.kind,x.line]),[
+    [path+'!/a.txt','context',1],[path+'!/a.txt','match',2],[path+'!/a.txt','context',3],
+    [path+'!/dir/b.md','match',1],[path+'!/dir/b.md','match',2],[path+'!/dir/b.md','context',3]])
+  assert.equal((await query('-cm1','hit')).out,path+'!/a.txt:1\n'+path+'!/dir/b.md:1\n')
+  assert.equal((await query('-l0','hit')).out,path+'!/a.txt\0'+path+'!/dir/b.md\0')
+  assert.equal((await query('--limit','1','hit')).lines.length,1)
+  assert.equal((await query('--files','-0','-g','*.md')).out,path+'!/dir/b.md\0')
+  assert.equal((await query('--cat',r.json()[1].path)).out,'no\nhit\nlast')
+  assert.equal((await query('--cat',path+'!/missing.txt')).code,2)
+  await assert.rejects(query('--cat',path),/文件路径/)
+  assert.equal((await query('-q','hit')).out,'')
+  assert.equal((await query('-q','not found')).code,1)
+})
+test('JAR, ZIP data pack and nested mod, matching outer or inner paths without extraction',async t=>{
+  const {query,put,root}=pack(t)
+  put('mods/demo.jar',zip({'assets/demo/lang/zh_cn.json':'{"item.demo.gear":"齿轮"}',
+    'META-INF/jarjar/inner.jar':zip({'fabric.mod.json':'{"id":"gear"}'},true)}))
+  put('datapacks/a.zip',zip({'data/demo/loot_table/blocks/测试.json':'{"gear":1}'}))
+  const inner='mods/demo.jar!/META-INF/jarjar/inner.jar!/fabric.mod.json'
+  assert.equal((await query('-t','manifest','gear')).code,1)
+  assert.equal((await query('--nested','-l','-t','manifest','gear')).out,inner+'\n')
+  assert.equal((await query('--cat',inner)).out,'{"id":"gear"}')
+  assert.equal((await query('-g','demo*.jar','gear')).lines.length,1)
+  assert.equal((await query('-g','*.json','-g','!*.jar','gear')).lines.length,1)
+  assert.equal((await query('-g','assets/**','齿轮')).lines.length,1)
+  assert.equal((await query('-t','loot','gear')).lines.length,1)
+  assert.equal((await query('-t','lang','齿轮')).lines.length,1)
+  assert.deepEqual(readdirSync(root).sort(),['datapacks','mods'])
+})
+test('arbitrary JSON fields, wildcards, JSON Pointer escaping, JSONL and array indices',async t=>{
+  const {query,put}=pack(t)
+  put('data/demo/loot_tables/chests/a.json',JSON.stringify({pools:[{conditions:[{condition:'forge:enabled'}]}],'a/b':{'~name':'ok'}}))
+  put('data/demo/custom/weird.jsonl','{"amount":1}\n{"amount":2}\n')
+  const hit=await query('-t','loot','--field','**/condition','enabled','--json')
+  assert.equal(hit.json()[0].location,'/pools/0/conditions/0/condition')
+  assert.equal(hit.json()[0].record,'forge:enabled')
+  assert.equal((await query('--field','pools/*/conditions/*/condition','^forge:')).lines.length,1)
+  assert.equal((await query('--field','/a~1b/~0name','^ok$')).lines.length,1)
+  assert.equal((await query('--field','/amount','^2$','--json')).json()[0].location,'L2/amount')
+  assert.equal((await query('--field','/amount','^2$','--json')).json()[0].record,2)
+  put('bad.json','not JSON')
+  assert.equal((await query('--field','**/condition','enabled')).code,2)
+})
+test('slot filters keep singular and plural folders, exact IDs, chance and duplicate origins',async t=>{
+  const {query,put}=pack(t)
+  const r={type:'mod:crush',ingredients:[{item:'m:rock'}],results:[{item:'m:stone'},{id:'m:dust',chance:0.125}]}
+  put('data/m/recipe/raw.json',JSON.stringify(r))
+  put('mods/x.jar',zip({'data/m/recipes/raw.json':JSON.stringify(r)}))
+  put('kubejs/server_scripts/recipe.js',"event.remove({output:'m:dust'})")
+  const args=['--recipe-type','mod:crush','--input','m:rock','--output','m:dust','--json']
+  const rows=(await query(...args)).json()
+  assert.equal(rows.length,2)
+  assert.equal(rows[0].record.id,'m:raw')
+  assert.equal(rows[0].record.matches[1].value.chance,0.125)
+  assert.equal((await query(...args,'data/m/recipe')).json().length,1)
+  assert.equal((await query('--output','m:du')).code,1)
+  assert.equal((await query('--input','m:dust')).code,1)
+  assert.equal((await query('--output','m:dust','-g','*.js')).code,1)
+})
+test('does not execute scripts, follow symlinks or implicitly scan worlds, logs or hidden files',async t=>{
+  const {put,query,root}=pack(t)
+  const text='throw Error("needle")'
+  const source=put('scripts/a.js',text)
+  for(const name of ['saves/w/data/test.js','logs/latest.log','.cache/demo.js','backups/a.js','usercache.json'])put(name,text)
+  symlinkSync(source,join(root,'link.js'))
+  assert.deepEqual((await query('-l','needle')).lines,['scripts/a.js'])
+  assert.deepEqual((await query('-l','needle','logs')).lines,['logs/latest.log'])
+  assert.deepEqual((await query('-l','--hidden','needle')).lines,['.cache/demo.js','scripts/a.js'])
+  assert.equal(readFileSync(source,'utf8'),text)
+})
+test('partial errors are distinct from absence, unread or invalid members are not silently served',async t=>{
+  const {put,query}=pack(t)
+  const good=zip({'data/a.json':'"needle"'},true)
+  const bad=Buffer.from(good)
+  bad[30+'data/a.json'.length]^=1
+  put('bad.jar',bad)
+  put('invalid.zip','bad ZIP')
+  put('unsafe.jar',zip({'../escape.js':'needle'}))
+  put('a.js','needle')
+  assert.equal((await query('--files','bad.jar')).code,0)
+  const r=await query('needle')
+  assert.equal(r.code,2)
+  assert.deepEqual(r.lines,['a.js:1:needle'])
+  assert.match(r.err,/CRC mismatch/)
+  assert.match(r.err,/unaddressable/)
+  assert.match(r.err,/missing central directory/)
+})
+
+test('optional bytecode constants use constant indices, never pretending to be source lines',async t=>{
+  const {put,query}=pack(t)
+  const b=Buffer.from('cafebabe0000003d000301000446696e64010004e4b88061','hex')
+  put('demo.jar',zip({'a/Example.class':b}))
+  assert.equal((await query('Find')).code,1)
+  assert.equal((await query('--files','-t','class')).out,'demo.jar!/a/Example.class\n')
+  const row=(await query('-t','class','^一a$','--json')).json()[0]
+  assert.deepEqual([row.line,row.location,row.source],[null,'cp[2]','class'])
+  assert.equal((await query('-t','class','^Find$')).lines.length,1)
+  await assert.rejects(query('--java','demo.jar'),/--java/)
+  await assert.rejects(query('--java','demo.jar!/a/Example.class','two.jar'),/--java/)
+})
+test('executable reads stdin explicitly, preserves exit codes, pipeline-friendly JSON and invalid options',()=>{
+  const call=(args,input='foo\nbar\nfoo')=>spawnSync(process.execPath,[cli,...args],{input,encoding:'utf8',timeout:10000})
+  const result=call(['--json','foo','-'])
+  assert.equal(result.status,0)
+  assert.deepEqual(result.stdout.trim().split('\n').map(line=>JSON.parse(line).line),[1,3])
+  assert.equal(call(['x','-']).status,1)
+  assert.equal(call(['--','-dash','-'],'-dash').status,0)
+  for(const args of [['--bogus'],['[','-'],['--input','bad'],['--viewer','jei','x'],['--limit','0','x'],
+    ['--live','item','--input','m:x'],['--live','recipe','--viewer','jei'],['--cat','a','b']]) {
+    const r=call(args)
+    assert.equal(r.status,2,args)
+    assert.equal(r.stdout,'')
+  }
+})
+test('ID lookup reads only filenames, distinguishes tag registries and keeps duplicate sources',async t=>{
+  const {query,put}=pack(t)
+  put('data/mod/recipe/part/item.json','{"result":{"id":"mod:other"}}')
+  put('mods/test.jar',zip({
+    'data/mod/recipes/part/item.json':'invalid JSON is still a file',
+    'data/mod/tags/items/part/item.json':'{}',
+    'data/mod/tags/blocks/part/item.json':'{}',
+    'data/mod/tags/worldgen/biome/cold.json':'{}',
+    'data/mod/worldgen/biome/cold.json':'{}',
+    'data/mod/recipe/x/part/item.json':'{}',
+    'data/other/recipe/part/item.json':'{}'}))
+  const r=await query('--id','mod:part/item','-t','recipe','--stats')
+  assert.equal(r.lines.length,2)
+  assert.equal(JSON.parse(r.err).bytes,0)
+  assert.equal((await query('--id','#mod:part/item')).lines.length,2)
+  assert.equal((await query('--id','mod:cold')).lines.length,2)
+  assert.equal((await query('--id','#mod:cold','--json')).json()[0].resource.domain,'tags/worldgen/biome')
+  assert.equal((await query('-F','mod:part/item')).code,1)
+  const restricted=await query('--id','mod:part/item','-t','recipe','-e','other','--stats')
+  assert.equal(restricted.lines.length,1)
+  assert.equal(JSON.parse(restricted.err).documents,2)
+  assert.equal((await query('--id','mod:part/item','--output','mod:other','data')).lines.length,1)
+  assert.equal((await query('--files','-g','*.jar')).out,'mods/test.jar\n')
+  await assert.rejects(query('--id','part/item'),/namespace/)
+  await assert.rejects(query('--id','mod:part/item','-e','call','--symbol','ItemStack#getCount'),/--symbol/)
+})
+test('arbitrary pack formats, language aliases and binary file handling',async t=>{
+  const {query,put}=pack(t)
+  put('unknown.vendorformat','foo')
+  put('x/READ','foo')
+  put('mods/x.jar',zip({'config/sample.foo':'foo','assets/custom/opaque':Buffer.from([0,102,111,111])}))
+  assert.equal((await query('-l','foo')).lines.length,3)
+  assert.equal((await query('-t','config','foo')).lines.length,1)
+  assert.equal((await query('-g','!*.jar','foo')).lines.length,2)
+  assert.equal((await query('--files','-g','*.vendorformat')).out,'unknown.vendorformat\n')
+})
+test('a verifier can pipe JSON or JSONL to the same field reader',()=>{
+  const call=input=>spawnSync(process.execPath,[cli,'--field','**/id','-'],{input,encoding:'utf8'})
+  assert.equal(call('{"output":[{"id":"x:demo"}]}').stdout,'<stdin>#/output/0/id:x:demo\n')
+  assert.equal(call('{"id":"x:first"}\n{"id":"x:second"}\n').stdout,'<stdin>#L1/id:x:first\n<stdin>#L2/id:x:second\n')
+  assert.equal(call('null\n{"id":"x:second"}\n\n42\n').stdout,'<stdin>#L2/id:x:second\n')
+  assert.equal(call('{\n "id":"x:pretty"\n}').stdout,'<stdin>#/id:x:pretty\n')
+  const partial=call('{"id":"x:good"}\ninvalid\n{"id":"x:third"}\n')
+  assert.equal(partial.status,2)
+  assert.equal(partial.stdout,'<stdin>#L1/id:x:good\n<stdin>#L3/id:x:third\n')
+})
+test('asset IDs retain the item or block prefix, full file IDs include custom domains',async t=>{
+  const {put,query}=pack(t)
+  put('mods/x.jar',zip({
+    'assets/x/models/item/part.json':'{"textures":{"all":"x:item/part"}}','assets/x/models/block/part.json':'{}',
+    'assets/x/textures/item/part.png':Buffer.from([0,1]),
+    'assets/x/textures/item/part.png.mcmeta':'{}','assets/x/blockstates/part.json':'{}',
+    'assets/x/docs/part.md':'example', 'data/x/my_mod/part.csv':'a,b',
+    'data/x/recipe/item/part.json':'{}'
+  }))
+  const rows=await query('--id','x:item/part','-t','asset','--json','--stats')
+  assert.deepEqual(rows.json().map(r=>r.resource.fileId),['x:models/item/part.json','x:textures/item/part.png'])
+  assert.equal(JSON.parse(rows.err).bytes,0)
+  const field=await query('--id','x:item/part','--field','textures/*','--stats')
+  assert.equal(field.out,'mods/x.jar!/assets/x/models/item/part.json#/textures/all:x:item/part\n')
+  assert.equal(JSON.parse(field.err).documents,2) // recipe and model share this exact ID
+  const onlyModel=await query('--id','x:item/part','-t','model','--field','textures/*','--stats')
+  assert.equal(onlyModel.out,field.out)
+  assert.equal(JSON.parse(onlyModel.err).documents,1)
+  assert.equal((await query('--id','x:item/part','-t','data')).lines.length,1)
+  assert.equal((await query('--id','x:part','-t','model')).code,1)
+  assert.equal((await query('--id','x:part','-t','blockstate')).lines.length,1)
+  assert.equal((await query('--id','x:docs/part.md')).out,'mods/x.jar!/assets/x/docs/part.md\n')
+  assert.equal((await query('--id','x:my_mod/part.csv')).out,'mods/x.jar!/data/x/my_mod/part.csv\n')
+  assert.equal((await query('--files','-t','texture')).lines.length,2)
+  assert.equal((await query('--id','#x:item/part')).code,1)
+})
