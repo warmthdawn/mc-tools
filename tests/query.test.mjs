@@ -18,6 +18,10 @@ test('server, JEI and EMI are explicit sources, no automatic retry on empty resp
   assert.deepEqual(queryRequest('server','recipe',{input:'#m:ores',output:'m:ingot',type:'m:machine',serializer:'m:melt'}),
     ['runtime.find',{kind:'recipe',input:'#m:ores',output:'m:ingot',type:'m:machine',serializer:'m:melt'}])
   assert.throws(()=>queryRequest('server','recipe',{id:'m:test',output:'m:ingot',details:true}),{code:'bad_filter'})
+  for(const side of ['server','client']){
+    const args={id:'test:demo.json',content:true}
+    assert.deepEqual(queryRequest(side,'resource',args),[side+'.resource',args])
+  }
   assert.throws(()=>queryRequest('client','stack',{hand:'off',id:'m:ingot'}))
   assert.throws(()=>queryRequest('server','at',{pos:[1,2,3],ref:'b1'}))
   assert.throws(()=>queryRequest('emi','recipe',{includeHidden:true,output:'m:ingot'}))

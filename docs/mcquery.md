@@ -18,7 +18,7 @@ mcquery server recipe --id create:crushing/gravel --details
 mcquery server functions --text load
 mcquery server command --text "give "
 mcquery server packs
-mcquery server resource --id minecraft:recipes/bread.json
+mcquery server resource --id minecraft:recipes/bread.json --content
 mcquery client resource --id minecraft:models/item/iron_ingot.json
 mcquery client item --id minecraft:iron_ingot
 mcquery client bindings --text inventory
@@ -30,6 +30,8 @@ mcquery emi recipe --input fluid:minecraft:water
 - `client` 读取客户端模组、资源包、已配置的按键绑定和按 ID 创建的默认物品样本。前述查询在主菜单也可使用。资源结果的 `selected` 标出胜出的来源，`stack` 保留资源管理器顺序。
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
+
+查询 server 或 client 的 resource 时，加 --content 读取胜出的 UTF-8 文本。至多读取 256 KiB 的完整内容，附原始字节数和 SHA-256。超限、二进制或读取失败时返回 partial 与 skipped，保留来源信息。这里看到的是资源管理器选中的文件。脚本可能进一步替换配方，应另查 server recipe 确认最终结果。
 
 ### 当前会话的能力
 

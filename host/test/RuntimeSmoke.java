@@ -33,6 +33,24 @@ public final class RuntimeSmoke {
             SimpleReloadInstance.m_10815_(data,List.of(tags,recipes),Runnable::run,Runnable::run,
                 CompletableFuture.completedFuture(net.minecraft.util.Unit.INSTANCE)).m_7237_().join();
             for (var result:tags.m_203904_()) bind(access,result);
+            var args=obj("id","demo:recipes/iron_from_stone.json","content",true);
+            var selected=GameQueries.resource(data,args,"server");
+            boolean expected=pack!=null&&Files.exists(pack.resolve("data/demo/recipes/iron_from_stone.json"));
+            if(expected!=selected.get("found").getAsBoolean()||expected!=selected.has("content"))throw new AssertionError(selected);
+            if(expected){
+                if(!str(selected,"content").contains("minecraft:iron_ingot")||str(selected,"sha256").length()!=64
+                    ||!str(selected,"selected").equals("lookup-demo"))throw new AssertionError(selected);
+                var large=GameQueries.resource(data,obj("id","demo:extras/large.txt","content",true),"server");
+                if(!"too_large".equals(str(large,"skipped"))||large.has("content"))throw new AssertionError(large);
+                var invalid=GameQueries.resource(data,obj("id","demo:extras/test.bin","content",true),"server");
+                if(!"not_utf8".equals(str(invalid,"skipped"))||invalid.has("content"))throw new AssertionError(invalid);
+                var names=GameQueries.resource(data,obj("id","demo:extras/test.bin"),"server");
+                if(names.has("content")||names.has("sha256"))throw new AssertionError(names);
+            }
+            try{
+                GameQueries.resource(data,obj("id","demo:/relative.txt","content",true),"server");
+                throw new AssertionError("invalid resource path");
+            }catch(Fault e){if(!"bad_id".equals(e.getMessage()))throw e;}
         }
     }
     public static void main(String[] args) throws Exception {
@@ -48,6 +66,9 @@ public final class RuntimeSmoke {
         var tag=pack.resolve("data/demo/tags/items/test.json");
         Files.createDirectories(recipe.getParent());
         Files.createDirectories(tag.getParent());
+        var extras=Files.createDirectories(pack.resolve("data/demo/extras"));
+        Files.write(extras.resolve("test.bin"),new byte[]{(byte)0xff});
+        Files.write(extras.resolve("large.txt"),new byte[256*1024+1]);
         Files.writeString(recipe,"""
           {"type":"minecraft:smelting","ingredient":{"item":"minecraft:stone"},
            "result":"minecraft:iron_ingot","experience":0,"cookingtime":10}

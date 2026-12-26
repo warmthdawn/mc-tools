@@ -1,6 +1,11 @@
 package dev.mcbench;
 
 import com.google.gson.*;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.function.Function;
 import java.util.concurrent.ConcurrentSkipListMap;
@@ -152,10 +157,32 @@ public final class GameQueries {
     }
     static JsonObject resource(ResourceManager manager,JsonObject a,String side){
         var key=id(a,"id");
+        for(var segment:key.m_135815_().split("/",-1))
+            if(segment.isEmpty()||segment.equals("."))throw fail("bad_id");
+        boolean read=flag(a,"content");
         var selected=manager.m_213713_(key);
         var stack=manager.m_213829_(key).stream().map(x->x.m_215506_()).toList();
-        return obj("source",side+".resourceManager","id",key.toString(),"found",selected.isPresent(),
+        var result=obj("source",side+".resourceManager","id",key.toString(),"found",selected.isPresent(),
             "selected",selected.map(res->res.m_215506_()).orElse(null),"stack",stack);
+        if(!read||selected.isEmpty())return result;
+        final int max=256*1024;
+        try(var input=selected.get().m_215507_()){
+            var bytes=input.readNBytes(max+1);
+            if(bytes.length>max){
+                result.addProperty("skipped","too_large");
+                result.addProperty("maxBytes",max);
+            }else{
+                result.addProperty("bytes",bytes.length);
+                result.addProperty("sha256",HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+                var text=StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+                if(text.indexOf(0)>=0)result.addProperty("skipped","binary");
+                else result.addProperty("content",text);
+            }
+        }catch(CharacterCodingException e){result.addProperty("skipped","not_utf8");}
+        catch(IOException e){result.addProperty("skipped","read_failed");}
+        catch(NoSuchAlgorithmException impossible){throw new AssertionError(impossible);}
+        result.addProperty("partial",result.has("skipped"));
+        return result;
     }
     static JsonObject packs(ResourceManager manager,JsonObject a,String side){
         var page=new Page(a);

@@ -6,7 +6,7 @@ import {openTransport} from './transport.mjs'
 
 const page=['id','text','offset','limit']
 const catalog={
-  mods:page, packs:page, resource:['id']
+  mods:page, packs:page, resource:['id','content']
 }
 const server={
   ...catalog,
@@ -156,7 +156,7 @@ export async function main(args){
       '  mcquery jei recipe --output minecraft:bread',
       '  mcquery client item --id minecraft:iron_ingot',
       '  mcquery client bindings --text 用途',
-      '  mcquery server resource --id minecraft:recipes/bread.json',
+      '  mcquery server resource --id minecraft:recipes/bread.json --content',
       '  mcquery server command --text "give "',
       '  mcquery kubejs events --stage server --text recipes',
       '  mcquery kubejs members --of ServerEvents.recipes --id remove',

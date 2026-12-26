@@ -114,7 +114,8 @@ export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolea
   conflicts?:{entry:string,tag:string,listed:boolean,bound:boolean}[]}
 type CatalogEntry=Data & MixinEvidence & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
-type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[]}
+type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[],content?:string,
+  partial?:boolean,skipped?:'too_large'|'binary'|'not_utf8'|'read_failed',maxBytes?:number,bytes?:number,sha256?:string}
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string,empty?:boolean,variant:string}
 type Ingredient={id:string|null,count:number}
 type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,result?:Ingredient,
@@ -134,7 +135,7 @@ type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>
   packs:Browse
-  resource(args:Id):Async<Resource>
+  resource(args:Id & {content?:boolean}):Async<Resource>
 }
 export interface Query {
   session():Async<Session>
