@@ -4,6 +4,7 @@ import {mkdtempDisposableSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,delimiter} from 'node:path'
 import {once} from 'node:events'
+import {createServer} from 'node:net'
 import {setTimeout as delay} from 'node:timers/promises'
 import {spawn} from 'node:child_process'
 import {root,minecraftHome,dependency,jdk} from '../src/java/runtime.mjs'
@@ -47,4 +48,22 @@ test('private Host accepts independent clients and queues operations without rep
   await host.query.session()
   await a.call('publish',{x:4})
   assert.equal((await waiting).rows[0].data.x,4)
+})
+
+test('transport distinguishes a dropped handshake from a dropped operation',async t=>{
+  const tmp=mkdtempDisposableSync(join(process.platform==='darwin'?'/tmp':tmpdir(),'bench-open-'))
+  let first=true
+  const server=createServer(socket=>{
+    socket.once('data',()=>{
+      if(first){first=false;socket.end();return}
+      socket.write(JSON.stringify({id:1,result:{version:1}})+'\n')
+      socket.once('data',()=>socket.end())
+    })
+  })
+  t.after(()=>{server.close();tmp.remove()})
+  server.listen(join(tmp.path,'game.sock'))
+  await once(server,'listening')
+  await assert.rejects(openTransport(tmp.path),e=>e.detail.operationSent===false&&e.detail.delivery===undefined)
+  const active=await openTransport(tmp.path)
+  await assert.rejects(active.call('player.use'),e=>e.detail.delivery==='unknown'&&e.detail.op==='player.use')
 })

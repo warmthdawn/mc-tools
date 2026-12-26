@@ -39,13 +39,19 @@ export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs
   }
   const socket=createConnection({path})
   socket.setEncoding('utf8')
-  let closed=false,id=0,pending,buffer='',tail=Promise.resolve()
+  let connected=false,closed=false,id=0,pending,buffer='',tail=Promise.resolve()
+  socket.once('connect',()=>{connected=true})
   function close(code='closed'){
     if(closed)return
     closed=true
     if(pending){
       clearTimeout(pending.timer)
-      pending.reject(fault(code,'连接中断或请求超时，操作结果未知',{op:pending.op,delivery:'unknown'}))
+      if(pending.op==='session.open'){
+        const reason=code==='EPERM'||code==='EACCES'?'当前进程没有连接本机 Host 套接字的权限':
+          code==='ECONNREFUSED'?'Host 没有监听此套接字，请核对会话是否仍在运行':'Host 握手未完成'
+        pending.reject(fault(code,reason+'，未发送游戏操作',
+          {op:pending.op,connected,operationSent:false,directory:dir}))
+      }else pending.reject(fault(code,'连接中断或请求超时，操作结果未知',{op:pending.op,delivery:'unknown'}))
       pending=null
     }
     socket.destroy()
