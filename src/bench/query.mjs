@@ -93,7 +93,9 @@ export async function main(args){
     for(const [source,topics] of Object.entries(sources))console.log('  '+source+'  '+Object.keys(topics).join(' '))
     console.log([
       '','  mcquery server item --id minecraft:iron_ingot',
-      '  mcquery server tag --registry item --entry minecraft:iron_ingot',
+      '  mcquery server item --tag forge:ingots/iron                 标签的成员',
+      '  mcquery server tag --registry item --entry minecraft:iron_ingot   物品所属标签',
+      '  mcquery server tag --registry item --id forge:ingots/iron         标签本身',
       '  mcquery server recipe --id minecraft:bread --details',
       '  mcquery jei recipe --output minecraft:bread',
       '  mcquery client item --id minecraft:iron_ingot',

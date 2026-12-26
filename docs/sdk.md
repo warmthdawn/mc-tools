@@ -8,7 +8,7 @@
 | --- | --- |
 | `await mcget.inspect({directory,offline:true})` | 与命令行同形的实例声明 |
 | `await mcenv.session({directory,runId})` | 受管进程的私有会话目录 |
-| `await mcrg.search({pack,id,field:'results/*/chance'})` | rows、complete、errors、limited、issues 和统计 |
+| `await mcrg.search({pack,id,field:'results/*'})` | rows、complete、errors、limited、issues 和统计 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |
 | `mcdecomp.read(path,{method:symbol})` | 带来源的 files 数组和 code |
@@ -53,3 +53,8 @@ node examples/recipe.ts create:crushing/gravel
 node examples/inspect.mjs
 node examples/kubejs.ts create:mixing
 ```
+
+### 从真实配方生成替换候选
+
+`node examples/replace-recipe.ts 0.25` 读取 Create 的碎石配方，确认文件来源和燧石产物都唯一，仅替换它的 chance，保留配方 ID、原料、时间和其他产物。输出里的 code 就是准备给 KubeJS 的脚本文本。临时 JSON 仅用于调用配方反序列化检查。两份候选都留在内存，不会同时安装两种改写。没有 Host 时预览仍会输出，检查未完成会退出 3。详见 [replace-recipe.ts](../examples/replace-recipe.ts)。
+

@@ -26,9 +26,17 @@ mcquery emi recipe --input fluid:minecraft:water
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
 
+### 标签方向
+
+| 已知 | 目标 | 命令 |
+| --- | --- | --- |
+| 标签 ID | 列出物品成员 | mcquery server item --tag demo:test |
+| 物品 ID | 找出它所属的标签 | mcquery server tag --registry item --entry minecraft:quartz |
+| 标签 ID | 确认标签是否存在 | mcquery server tag --registry item --id demo:test |
+
 ## 从用途查到可调用的脚本接口
 
-在测试实例显式安装匹配的 kubejs 或 crt 扩展，见 [Host 构建](host.md)。Agent 可以从前一步的 id 或 membersOf 继续查。没有插件时返回 script_adapter_unavailable。没有全局声明文件、编辑器服务或 ProbeJS 运行依赖。设计参考了 [ProbeJS](https://github.com/Prunoideae/ProbeJS) 和 [KubeJS 文档](https://kubejs.com/wiki/addons/probejs) 对类型和资源信息的组织。
+在测试实例显式安装匹配的 kubejs 或 crt 扩展，见 [Host 构建](host.md)。Agent 可以从前一步的 id 或 membersOf 继续查。完整 Forge Host 缺少对应的脚本适配器时返回 script_adapter_unavailable。仅提供部分操作的测试 Host 返回 unsupported。先用 mcquery session 查看当前 operations。没有全局声明文件、编辑器服务或 ProbeJS 运行依赖。设计参考了 [ProbeJS](https://github.com/Prunoideae/ProbeJS) 和 [KubeJS 文档](https://kubejs.com/wiki/addons/probejs) 对类型和资源信息的组织。
 
 ```sh
 mcquery kubejs events --stage server --text recipe

@@ -26,9 +26,11 @@ export MC_HOME="/path/to/.minecraft"
 export MC_PACK="$MC_HOME/versions/pack-name"
 export MCTOOLS_CACHE="$PWD/.cache"
 mcget inspect --offline
-mcrg --id create:crushing/gravel --field 'results/*/chance' --json
+mcrg --id create:crushing/gravel --field 'results/*' --json
 node examples/recipe.ts
 ```
+
+这条配方的示例按产物输出。结合 item 和 chance 判断概率，未声明的 chance 在脚本输出中显示为 null。参见 [只调整燧石概率的完整候选示例](examples/replace-recipe.ts)。
 
 MC_HOME 指共享的游戏库根目录，MC_PACK 指要读的实例。下载缓存和进程状态目录必须位于实例之外。若 Python 或 Java 不在 PATH 中，用 MCTOOLS_PYTHON 或 JAVA_HOME 显式指定。仓库根目录的 build 和缓存不纳入 Git。
 
@@ -44,9 +46,12 @@ deps 优先从本机游戏库与 Gradle 缓存读取固定版本的 ASM、SrgUti
 export MCBENCH_DIR="/tmp/.../session"
 mcquery session
 mcquery server item --tag demo:test
+mcquery server tag --registry item --entry minecraft:quartz
 mcquery server recipe --id demo:iron_from_stone --details
 printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfunction
 ```
+
+上例有意包含一行无效命令，mcdev 将报告第 2 行并退出 1。检查候选时请读 ok 和 status。退出码 3 表示 partial 或 unsupported，即使 errors 为 0 也有检查未完成。临时 Host 不含玩家、模组和脚本引擎。
 
 真实环境按 [Host 构建和安装](docs/host.md) 单独准备测试副本。选择需要的扩展，使用 mcenv 的 --bench 启动，具体登录和服务端条款见 [mcenv](docs/mcenv.md)。本地会话使用 Unix 套接字。玩家输入面向未对外开放的单人世界，专服提供服务器侧的环境查询与现场诊断。
 

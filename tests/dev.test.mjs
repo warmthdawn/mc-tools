@@ -54,5 +54,7 @@ test('direct calls are matched against the same runtime schema as query, with ad
 test('local syntax checks cannot silently substitute for Host-only data checks',async()=>{
   const result=await checkCandidates({files:{'data/demo/tags/items/example.json':'{"values":[]}'}})
   assert.equal(result.status,'partial')
+  assert.equal(result.ok,false)
+  assert.equal(result.skipped,1)
   assert.equal(result.files[0].skipped[0].reason,'no_host')
 })

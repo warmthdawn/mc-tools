@@ -136,7 +136,8 @@ export async function checkCandidates(options,call){
     result.status=failed()?'failed':!checks.length?'unsupported':skipped.length?'partial':'passed'
     results.push(result)
   }
-  return {status:overall(results.map(f=>f.status)),files:results,
+  const status=overall(results.map(f=>f.status))
+  return {ok:status==='passed',status,skipped:results.reduce((n,f)=>n+f.skipped.length,0),files:results,
     warnings:results.reduce((n,f)=>n+f.diagnostics.filter(d=>d.severity==='warning').length,0),
     errors:results.reduce((count,f)=>count+f.diagnostics.filter(x=>x.severity==='error').length,0)}
 }

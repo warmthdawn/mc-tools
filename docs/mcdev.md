@@ -40,4 +40,4 @@ for (const file of report.files) {
 
 按目录或文件后缀推断类型。用 `--path` 指定相对逻辑路径，用 `--type` 覆盖类型。脚本阶段从目录推断，默认 server 或 crafttweaker。一个批次支持 128 个文件，总计 16 MiB，文本单文件 512 KiB，PNG 8 MiB。目录检查跳过隐藏文件和无关后缀，不跟随符号链接。新增贴图和模型优先在同批 assets 中解析，其他引用查加载中的客户端。数据和脚本的动态加载顺序不会重演。
 
-返回 files、checks、diagnostics、skipped 和各项限制。行列从 1 开始，上游未报告的位置可以为空。脚本静态引用提示属于 warning，动态扩展可能提供额外写法。passed 表示列出的检查已通过，失败返回 1，调用错误返回 2，无法完整执行检查的 partial 或 unsupported 返回 3。缺少 Host 时只做本地可执行的检查。
+只有 status 为 passed 时 ok 才为 true。顶层 skipped 汇总跳过的检查数量。files 中逐个给出 checks、diagnostics、skipped 和各项限制。行列从 1 开始，上游未报告的位置可以为空。脚本静态引用提示属于 warning，动态扩展可能提供额外写法。passed 表示列出的检查已通过，失败返回 1，调用错误返回 2，无法完整执行检查的 partial 或 unsupported 返回 3。缺少 Host 时只做本地可执行的检查。
