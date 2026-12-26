@@ -4,6 +4,8 @@ import java.util.*;
 import java.lang.reflect.Modifier;
 import com.google.gson.JsonObject;
 import com.blamejared.crafttweaker.api.CraftTweakerAPI;
+import com.blamejared.crafttweaker.api.util.ParseUtil;
+import org.openzen.zenscript.parser.expression.ParsedExpressionNull;
 import com.blamejared.crafttweaker.api.zencode.*;
 import org.openzen.zencode.java.*;
 import org.openzen.zenscript.codemodel.context.CompilingPackage;
@@ -35,12 +37,33 @@ public final class CrtAdapter implements Scripts.Adapter {
             tokens.required(ZSTokenType.T_COLON,": expected");
             var parser=parsers.get(prefix.toLowerCase(Locale.ROOT));
             if(parser==null)throw new ParseException(pos,"Unknown bracket "+prefix);
-            return parser.parse(pos,tokens);
+            // Some handlers need an actual script run or server registry. Re-read
+            // only this bracket with the engine's lexer, preserving later errors.
+            tokens.pushMark();
+            try{
+                var expression=parser.parse(pos,tokens);
+                tokens.popMark();
+                return expression;
+            }catch(ParseException invalid){
+                tokens.popMark();
+                throw invalid;
+            }catch(RuntimeException|LinkageError error){
+                tokens.reset();
+                ParseUtil.readBracketContent(pos,tokens);
+                var row=problem("bracket_unavailable","Bracket <"+prefix+":…> could not be checked ("+error+")",
+                    pos.fromLine,pos.fromLineOffset+1);
+                row.addProperty("severity","warning");
+                row.addProperty("prefix",prefix);
+                row.addProperty("kind",error.getClass().getSimpleName());
+                problems.add(row);
+                return new ParsedExpressionNull(pos);
+            }
         };
         try{
             var parsed=ParsedFile.parse(pack,brackets,file,text);
             for(var err:parsed.getErrors())problems.add(diagnostic(err));
         }catch(ParseException e){problems.add(diagnostic(e));}
+        if(problems.size()>64)problems.sort(Comparator.comparing(p->p.get("severity").getAsString()));
         return checked("crt.zenscript","parse",problems,"no_type_resolution","no_execution","no_preprocessors");
     }
     static JsonObject diagnostic(ParseException e){

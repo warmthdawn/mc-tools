@@ -62,6 +62,10 @@ export async function checkCandidates(options,call){
         for(const d of issues)report(d.code,d.message,{...d,stage:job.stage})
         if(job.truncated)result.truncated=true
       }catch(e){
+        if(e.code==='driver_error'){
+          skipped.push({check:e.detail?.op??name,reason:e.code,kind:e.detail?.kind,message:e.message})
+          return
+        }
         if(!unavailable.has(e.code))throw e
         skipped.push({check:name,reason:e.code,message:e.message})
       }
@@ -109,8 +113,9 @@ export async function checkCandidates(options,call){
         }
       }
     }else skipped.push({check:'type',reason:'unsupported_type'})
-    const unconfirmed=diagnostics.some(d=>d.severity==='warning'&&d.stage==='resolve')
-    result.status=failed()?'failed':!checks.length?'unsupported':skipped.length||unconfirmed||result.truncated?'partial':'passed'
+    const unsupported=!checks.length&&!skipped.some(s=>s.reason==='driver_error')
+    const incomplete=skipped.length||diagnostics.some(d=>d.severity==='warning')||result.truncated
+    result.status=failed()?'failed':unsupported?'unsupported':incomplete?'partial':'passed'
     results.push(result)
   }
   const status=overall(results.map(f=>f.status))

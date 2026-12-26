@@ -89,7 +89,9 @@ public final class BenchData extends ForgeClientLaunchHandler {
                     {"dev.kubejs","ServerEvents.recipes","content","ServerEvents.recipes(e => e.remove({id: 'demo:old'}))","path","case.js"},
                     {"crt.loaders","crafttweaker","id","crafttweaker"},
                     {"crt.brackets","<item:","id","item"},
-                    {"dev.crt","\"diagnostics\":[]","content","val stone = <item:minecraft:stone>;","path","case.zs"}}){
+                    {"dev.crt","\"diagnostics\":[]","content","val stone = <item:minecraft:stone>;","path","case.zs"},
+                    {"dev.crt","bracket_unavailable","content","val t = <tag:items:minecraft:planks>;","path","tag.zs"},
+                    {"dev.crt","zenscript_parse","content","val t = <tag:items:minecraft:planks>; val bad = ;","path","bad.zs"}}){
                 var params=json.getConstructor().newInstance();
                 for(int i=2;i<task.length;i+=2)
                     json.getMethod("addProperty",String.class,String.class).invoke(params,task[i],task[i+1]);

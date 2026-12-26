@@ -194,3 +194,24 @@ test('nested data packs and singular recipe folders never pass with only a JSON 
     assert.equal(result.files[0].resourceId,'demo:'+folder+'/data/sample.json')
   }
 })
+
+test('a checker failure stays with its file and preserves the other results',async()=>{
+  const files={'missing.zs':'example','broken.zs':'example','good.zs':'example','invalid.zs':'example'}
+  const result=await checkCandidates({files},async(op,args)=>{
+    assert.equal(op,'dev.crt')
+    if(args.path==='broken.zs')
+      throw Object.assign(Error('driver_error'),{code:'driver_error',detail:{op,kind:'IllegalStateException'}})
+    const diagnostics=args.path==='missing.zs'?[{code:'bracket_unavailable',severity:'warning',line:1,column:9,prefix:'tag'}]:
+      args.path==='invalid.zs'?[{code:'zenscript_parse',severity:'error',line:3,column:1}]:[]
+    return {source:'crt.zenscript',stage:'parse',diagnostics}
+  })
+  assert.equal(result.status,'failed')
+  assert.deepEqual(result.files.map(f=>f.status),['partial','partial','passed','failed'])
+  assert.equal(result.files[0].diagnostics[0].prefix,'tag')
+  assert.equal(result.files[1].skipped[0].kind,'IllegalStateException')
+  assert.equal(result.files[1].skipped[0].check,'dev.crt')
+  assert.equal(result.files[3].diagnostics[0].line,3)
+  await assert.rejects(checkCandidates({files},async()=>{
+    throw Object.assign(Error('disconnected'),{code:'disconnected'})
+  }),{code:'disconnected'})
+})
