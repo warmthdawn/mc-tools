@@ -17,6 +17,7 @@ import static dev.mcbench.Wire.*;
 final class RuntimeSearch {
     private static final int MAX_SCAN=131072;
     private final String kind, text;
+    private final boolean mixins;
     private final ResourceLocation id;
     private final int skip, limit;
     private final JsonArray rows=new JsonArray();
@@ -41,6 +42,8 @@ final class RuntimeSearch {
         boolean scoped=kind.equals("entry") || kind.equals("tag");
         if (!scoped && !kind.equals("recipe") && !kind.equals("registry")) throw fail("bad_kind");
         var keys=new HashSet<>(List.of("kind","id","text","offset","limit"));
+        if (kind.equals("entry") || kind.equals("recipe")) keys.add("mixins");
+        mixins=GameQueries.flag(a,"mixins");
         if (scoped) keys.add("registry");
         if (kind.equals("entry")) keys.add("tag");
         if (kind.equals("tag")) keys.add("entry");
@@ -132,9 +135,12 @@ final class RuntimeSearch {
         if (value!=null && skip==0) rows.add(row(key,value));
     }
 
-    private static JsonObject row(ResourceLocation key,Object value) {
+    private JsonObject row(ResourceLocation key,Object value) {
         var r=obj("id",key.toString());
-        if (value!=null) r.addProperty("implementation",value.getClass().getName());
+        if (value!=null) {
+            r.addProperty("implementation",value.getClass().getName());
+            if(mixins)GameQueries.mixins(value.getClass(),r);
+        }
         return r;
     }
 

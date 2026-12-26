@@ -11,6 +11,7 @@ mcjava parents example.Machine mods --game
 mcjava children example.IMachine
 mcjava overrides 'example.IMachine#tick()V'
 mcjava mixins net.minecraft.world.item.ItemStack
+mcjava class net.minecraft.world.item.ItemStack mods --game --mixins --json
 mcjava annotations example.Machine
 ```
 
@@ -19,3 +20,5 @@ mcjava annotations example.Machine
 符号为完整类名或精确短名，支持 `Owner#method(I)V`、`Owner#method(I)` 或 `Owner#field:I`。短名可能命中多个包。class 给出声明与直接父类，parents、children 沿所选 JAR 继续查，缺失的父类标成 unresolved。overrides 给出子类型里同签名的实例方法候选，尚未模拟 JVM 的访问权限和动态分派。refs 读取类型、调用、句柄、字段等指令或声明，callers 只读调用和方法句柄。加 --inherited 可追踪符号所有者为子类的引用。静态扫描无法证明反射、脚本和运行时注入的结果。
 
 `--mapped` 按 Forge 1.20.1 对应的 Mojang 和 MCP 文件建立本机映射表。输入可以是 named、SRG、obf 符号，`--namespace` 指目标字节码的命名空间。可以显式提供 `--mappings members.tsv`。映射不会写入游戏目录。原始 symbol、descriptor、caller、path 可交给 mcdecomp。line 为编译时 LineNumberTable，可能缺失。退出码 0 命中，1 无命中，2 参数、读取或依赖失败。
+
+给 class 加 --mixins 时，mixedBy 列出所选 JAR 里以这个类为目标的 @Mixin 类名，mixinEvidence 为 declared。用 mixins 子命令再看注解与声明文件。--game 单独使用只扫描游戏 JAR，检查模组的声明要同时选中 mods。静态命中可能受加载条件影响。需要了解当前实际加载的实现时，可用 [mcquery](mcquery.md) 的 --mixins。

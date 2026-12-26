@@ -17,6 +17,41 @@ import static dev.mcbench.Wire.*;
 
 public final class GameQueries {
     private GameQueries(){}
+    static boolean flag(JsonObject args,String key) {
+        if(!args.has(key))return false;
+        var value=args.get(key);
+        if(!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isBoolean())throw fail("bad_"+key);
+        return value.getAsBoolean();
+    }
+
+    // Only inspect an already selected implementation. A method marker is evidence
+    // for this class, never a complete inventory of transformations or inherited hooks.
+    private record Merged(List<String> names, boolean partial){}
+    private static final ClassValue<Merged> MERGED=new ClassValue<>(){
+        protected Merged computeValue(Class<?> type){
+            var names=new TreeSet<String>();
+            try{
+                for(var method:type.getDeclaredMethods()){
+                    for(var marker:method.getDeclaredAnnotations()){
+                        var kind=marker.annotationType();
+                        if(!kind.getName().equals("org.spongepowered.asm.mixin.transformer.meta.MixinMerged"))continue;
+                        String name=(String)kind.getMethod("mixin").invoke(marker);
+                        if(names.size()==64&&!names.contains(name))return new Merged(List.copyOf(names),true);
+                        names.add(name);
+                    }
+                }
+                return new Merged(List.copyOf(names),false);
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError|java.lang.annotation.AnnotationFormatError ex){
+                return new Merged(List.copyOf(names),true);
+            }
+        }
+    };
+    static void mixins(Class<?> type,JsonObject row){
+        var found=MERGED.get(type);
+        row.add("mixedBy",JSON.toJsonTree(found.names));
+        row.addProperty("mixinEvidence","runtime.MixinMerged");
+        if(found.partial)row.addProperty("mixinsPartial",true);
+    }
     private static final Map<String,Function<Recipe<?>,JsonObject>> recipeReaders=new ConcurrentSkipListMap<>();
 
     // Readers are registered by trusted mod adapters. They may only describe the supplied recipe.
@@ -118,6 +153,7 @@ public final class GameQueries {
         var result=obj("source","server.recipeManager","view","advertised","partial",false);
         if(recipe!=null){
             var row=obj("id",key.toString(),"implementation",recipe.getClass().getName());
+            if(flag(a,"mixins"))mixins(recipe.getClass(),row);
             try{
                 row.addProperty("type",BuiltInRegistries.f_256990_.m_7981_(recipe.m_6671_()).toString());
                 row.addProperty("special",recipe.m_5598_());

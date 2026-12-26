@@ -7,9 +7,9 @@ const catalog={
 }
 const server={
   ...catalog,
-  registry:page, entry:[...page,'registry','tag'], item:[...page,'tag'],
-  block:[...page,'tag'], fluid:[...page,'tag'], tag:[...page,'registry','entry'],
-  recipe:[...page,'details'], functions:page, command:['text'],
+  registry:page, entry:[...page,'registry','tag','mixins'], item:[...page,'tag','mixins'],
+  block:[...page,'tag','mixins'], fluid:[...page,'tag','mixins'], tag:[...page,'registry','entry'],
+  recipe:[...page,'details','mixins'], functions:page, command:['text'],
 }
 const client={...catalog,item:['id','nbt'],bindings:page}
 const viewer={recipe:['input','output','category','limit','offset']}
@@ -39,7 +39,7 @@ export function queryRequest(source,topic,values={}){
     return ['recipes.find',{viewer:source,...a}]
   }
   if(source==='server'){
-    if(topic==='recipe'&&a.details){required(a,'id');allowed(a,['id','details']);return [key,{id:a.id}]}
+    if(topic==='recipe'&&a.details){required(a,'id');allowed(a,['id','details','mixins']);delete a.details;return [key,a]}
     if([...variantNames,'recipe','entry','tag','registry'].includes(topic)){
       delete a.details
       if(a.id&&a.text)fail('bad_filter','--id 与 --text 互斥')
@@ -92,7 +92,7 @@ export async function main(args){
     console.log('mcquery session | mcquery SOURCE TOPIC [--session DIR] [--args JSON]\n')
     for(const [source,topics] of Object.entries(sources))console.log('  '+source+'  '+Object.keys(topics).join(' '))
     console.log([
-      '','  mcquery server item --id minecraft:iron_ingot',
+      '','  mcquery server item --id minecraft:iron_ingot --mixins',
       '  mcquery server item --tag forge:ingots/iron                 标签的成员',
       '  mcquery server tag --registry item --entry minecraft:iron_ingot   物品所属标签',
       '  mcquery server tag --registry item --id forge:ingots/iron         标签本身',

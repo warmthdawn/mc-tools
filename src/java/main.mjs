@@ -21,7 +21,7 @@ const help = `mcjava OP SYMBOL [JAR|DIR ...] [--game] [--mapped] [--json]
   --mc-home DIR    指定含 libraries 的游戏共享目录
   --mappings FILE  使用指定映射表，也可设置 MC_MAPPINGS
   --namespace NS   目标字节码使用 srg（默认）、named 或 obf
-  --inherited      refs/callers 也匹配子类作为符号所有者的引用
+  --mixins         class 结果附上静态 @Mixin 声明及证据来源\n  --inherited      refs/callers 也匹配子类作为符号所有者的引用
   --offset N --limit N    分页，默认 50 条
   mcjava callers 'ItemStack#getCount()I' mods/example.jar --mapped --limit 3
   mcjava class demo.Example --json`
@@ -45,6 +45,7 @@ export function navigate(op,query,paths=[],opts={}){
   if(!navigationOps.includes(op)||!query) fail('usage','请用 mcjava --help 查看操作和符号格式')
   if(['class','parents','children','mixins'].includes(op)&&query.includes('#'))fail('usage',op+' 需要类名')
   if(['callers','overrides'].includes(op)&&!query.includes('#'))fail('usage',op+' 需要 Owner#member')
+  if(opts.mixins && op!=='class')fail('usage','--mixins 只用于 class')
   if(opts.inherited && !['callers','refs'].includes(op))fail('usage','--inherited 只用于 callers 和 refs')
   const home=minecraftHome(opts), pack=resolve(opts.pack||process.env.MC_PACK||'.')
   const namespace=opts.namespace||'srg'
@@ -61,6 +62,29 @@ export function navigate(op,query,paths=[],opts={}){
   const run=compiler(home,['Names','Navigator'],['asm','commons','tree','gson'])
   const result=JSON.parse(run('Navigator',[],{input:JSON.stringify({op,query,jars,namespace,
     mapping,limit,offset,inherited:Boolean(opts.inherited)})}))
+  if(opts.mixins && result.rows.length){
+    const mix=JSON.parse(run('Navigator',[],{input:JSON.stringify({
+      op:'mixins',query,jars,namespace,mapping,limit:10000,offset:0
+    })}))
+    const byTarget=new Map()
+    for(const row of mix.rows){
+      const {targets=[],value=[]}=row.annotation.values
+      for(const target of [...targets,...value]){
+        const owner=target.replace(/^L(.+);$/,'$1').replaceAll('.','/')
+        if(!byTarget.has(owner))byTarget.set(owner,new Set())
+        byTarget.get(owner).add(row.owner.replaceAll('/','.'))
+      }
+    }
+    for(const row of result.rows){
+      row.mixedBy=[...byTarget.get(row.owner)??[]].sort()
+      row.mixinEvidence='declared'
+      if(!mix.complete)row.mixinsPartial=true
+    }
+    result.issues.push(...mix.issues)
+    result.errors+=mix.errors
+    result.complete&&=mix.complete
+    result.ok&&=mix.ok
+  }
   return {...result,scope:op==='map'?{mapping}:{directories:'top-level',jars:jars.length,
     mapped:!!mapping,inherited:!!opts.inherited}}
 }
@@ -71,12 +95,12 @@ function asText(row) {
     return ns+'='+k.owner.replaceAll('/','.')+(k.name?'#'+k.name+(row.kind==='F'?':':'')+k.descriptor:'')
   }).join('  ')
   const loc=row.path+(row.line?':'+row.line:'')
-  const extras=[row.super,...(row.interfaces||[]),row.ancestor,row.annotation?JSON.stringify(row.annotation):null].filter(Boolean)
+  const extras=[row.mixedBy?'mixedBy ('+row.mixinEvidence+') '+(row.mixedBy.join(', ')||'[]'):null,row.super,...(row.interfaces||[]),row.ancestor,row.annotation?JSON.stringify(row.annotation):null].filter(Boolean)
   return [loc,row.kind,row.caller?row.caller+' →':null,row.symbol||row.owner, ...extras].filter(Boolean).join('  ')
 }
 export function main(args){
   const {values:o,positionals:[op,query,...paths]}=parse(args,
-    ['mc-home','pack','namespace','mappings','limit','offset'],['game','mapped','inherited'])
+    ['mc-home','pack','namespace','mappings','limit','offset'],['game','mapped','inherited','mixins'])
   if(o.help){console.log(help);return}
   const result=navigate(op,query,paths,o)
   if(o.json)console.log(JSON.stringify(result))

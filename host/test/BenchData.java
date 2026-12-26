@@ -49,6 +49,12 @@ public final class BenchData extends ForgeClientLaunchHandler {
         boolean injected=java.util.Arrays.stream(level.getDeclaredMethods())
             .anyMatch(m->m.getName().contains("mcbench$levelTick"));
         if(!injected)throw new AssertionError("Level Mixin not applied");
+        var markerRow=loader.loadClass("com.google.gson.JsonObject").getConstructor().newInstance();
+        var observe=loader.loadClass("dev.mcbench.GameQueries").getDeclaredMethod("mixins",Class.class,markerRow.getClass());
+        observe.setAccessible(true);
+        observe.invoke(null,level,markerRow);
+        if(!markerRow.toString().contains("dev.mcbench.mixin.LevelMixin"))throw new AssertionError(markerRow);
+        System.out.println("MCBENCH runtime Mixin evidence "+markerRow);
         if(Boolean.getBoolean("mcbench.test.scripts")){
             // Test-only server script bindings with an empty pack list. No server process or world.
             var engine=loader.loadClass("dev.latvian.mods.kubejs.server.ServerScriptManager");

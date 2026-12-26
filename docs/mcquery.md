@@ -5,6 +5,7 @@
 ```sh
 mcquery session
 mcquery server mods --text create
+mcquery server item --id minecraft:iron_ingot --mixins
 mcquery server registry --text biome
 mcquery server entry --registry minecraft:entity_type --id minecraft:zombie
 mcquery server item --tag forge:ingots/iron
@@ -68,3 +69,7 @@ mcquery crt members --of crafttweaker.api.item.IItemStack --id amount
 ```
 
 CraftTweaker 的 stage 对应 loader，默认 crafttweaker。类与扩展从目标环境的 ZenClassRegistry 读取，成员按 ZenCode 注解展示。
+
+## 已加载实现的 Mixin 来源
+
+在 server entry、item、block、fluid 和 recipe 上加 --mixins。mixedBy 取自查询结果里 implementation 类自身的方法标记，mixinEvidence 为 runtime.MixinMerged。仅读目标已加载实现，不接受任意类名。最多列 64 个来源，反射受限或超过上限时返回 mixinsPartial。空数组表示没观察到该标记，不能排除父类的注入、其他转换或未保留标记的 Mixin。静态目标和 JAR 来源用 [mcjava](mcjava.md) 查。

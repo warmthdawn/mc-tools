@@ -88,9 +88,10 @@ export const mcrg:{
   cat(path:string,options?:{pack?:string}):Async<string>
 }
 type JavaBase = {pack?:string,mcHome?:string,mapped?:boolean,mappings?:string,namespace?:'srg'|'named'|'obf',limit?:number}
-type JavaOptions = JavaBase & {game?:boolean,offset?:number,inherited?:boolean,paths?:SetOf<string>}
+type JavaOptions = JavaBase & {game?:boolean,mixins?:boolean,offset?:number,inherited?:boolean,paths?:SetOf<string>}
 type JavaOp = 'class'|'members'|'refs'|'callers'|'parents'|'children'|'overrides'|'annotations'|'mixins'|'map'
-type SymbolRow = Data & {path?:string,symbol?:string,owner?:string,kind?:string,caller?:string}
+type MixinEvidence = {mixedBy?:string[],mixinEvidence?:'declared'|'runtime.MixinMerged',mixinsPartial?:boolean}
+type SymbolRow = Data & MixinEvidence & {path?:string,symbol?:string,owner?:string,kind?:string,caller?:string}
 export const mcjava:Record<JavaOp,(symbol:string,options?:JavaOptions)=>{rows:SymbolRow[],ok:boolean,limited:boolean,nextOffset:number|null,issues:string[]}>
 export const mcdecomp:{read(path:string,options?:JavaBase & {class?:string,method?:string,package?:string,bytecode?:boolean,sources?:string}):{files:{name:string,code:string}[],kind:string}}
 export type Tag = {type:1|2|3|5|6,value:number}|{type:4,value:bigint}|{type:8,value:string}|{type:10,value:Map<string,Tag>}|{type:7|9|11|12,value:Tag[],element:number}
@@ -110,7 +111,7 @@ type Range={offset?:number,limit?:number}
 type Filter=Range & {id?:string,text?:string}
 export type Page<T=Data>={source:string,rows:T[],scanned?:number,partial?:boolean,nextOffset?:number|null,suggestions?:string[],
   conflicts?:{entry:string,tag:string,listed:boolean,bound:boolean}[]}
-type CatalogEntry=Data & Id & {implementation?:string}
+type CatalogEntry=Data & MixinEvidence & Id & {implementation?:string}
 type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
 type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[]}
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string,empty?:boolean,variant:string}
@@ -137,12 +138,12 @@ export interface Query {
   session():Async<Session>
   server:Catalog & {
     registry:Browse
-    entry:Browse<CatalogEntry,Filter & {registry?:string,tag?:string}>
-    item:Browse<CatalogEntry,Filter & {tag?:string}>
-    block:Browse<CatalogEntry,Filter & {tag?:string}>
-    fluid:Browse<CatalogEntry,Filter & {tag?:string}>
+    entry:Browse<CatalogEntry,Filter & {registry?:string,tag?:string,mixins?:boolean}>
+    item:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
+    block:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
+    fluid:Browse<CatalogEntry,Filter & {tag?:string,mixins?:boolean}>
     tag:Browse<Id,Filter & {registry?:string,entry?:string}>
-    recipe:Browse<Recipe,Filter & {details?:boolean}>
+    recipe:Browse<Recipe,Filter & {details?:boolean,mixins?:boolean}>
     functions:Browse<Id>
     command(options?:{text?:string}):Async<{children:string[],usage:string[],partial:boolean}>
   }

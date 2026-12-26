@@ -52,3 +52,11 @@ test('query script APIs by stage, root and method without evaluating candidate c
   assert.throws(()=>queryRequest('kubejs','events',{stage:'invalid'}),{code:'bad_stage'})
   assert.throws(()=>queryRequest('kubejs','globals',{content:'throw Error()'}))
 })
+
+test('runtime mixin metadata is opt-in on selected implementations',()=>{
+  assert.deepEqual(queryRequest('server','item',{id:'m:ingot',mixins:true}),
+    ['runtime.find',{kind:'entry',registry:'minecraft:item',id:'m:ingot',mixins:true}])
+  assert.deepEqual(queryRequest('server','recipe',{id:'m:dust',mixins:true,details:true}),
+    ['server.recipe',{id:'m:dust',mixins:true}])
+  assert.throws(()=>queryRequest('server','tag',{mixins:true}))
+})

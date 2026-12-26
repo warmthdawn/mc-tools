@@ -115,6 +115,8 @@ public final class Navigator {
                     try{
                         var data=bytes(z,e);
                         if(!hierarchy)scanned++;
+                        if(r.op.equals("mixins") && !new String(data,StandardCharsets.ISO_8859_1)
+                                .contains("Lorg/spongepowered/asm/mixin/Mixin;"))continue;
                         if(prefilter) {
                             String raw=new String(data,StandardCharsets.ISO_8859_1);
                             boolean found=false;
