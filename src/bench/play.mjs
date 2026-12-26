@@ -1,0 +1,110 @@
+import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fail } from '../common/cli.mjs'
+import { allowed, required, argumentsFor, request, emit } from './args.mjs'
+
+const entities='id text uuid center radius limit offset dimension'
+const pinned='ref pos'
+const play={
+  observe:['observe'], player:['player.read'], stack:['player.stack','hand slot nbt'],
+  select:['player.select','index','index'],inventory:['player.inventory'],
+  aim:['player.lookAt',pinned+' point'],turn:['player.turn','yaw pitch'],
+  use:['player.use','ref point hand'],attack:['player.attack','ref uuid'],respawn:['player.respawn'],
+  screen:['screen.read'],menu:['menu.read'],hud:['hud.read','ref point'],
+  capture:['hud.capture','frame ref point out'],
+  click:['screen.click','ref frame x y button'],scroll:['screen.scroll','frame x y amount','frame x y amount'],
+  drag:['screen.drag','frame path button','frame path'],
+  type:['screen.type','ref text','ref text'],key:['screen.key','ref key','ref key'],close:['screen.close','ref','ref'],
+  slot:['menu.click','ref mode','ref'],
+  at:['block.read',pinned+' dimension'],blocks:['world.blocks','center radius where limit offset dimension','center radius'],
+  providers:['world.providers'],inspect:['block.inspect',pinned+' refs select dimension','select'],
+  simulate:['block.simulate',pinned+' request dimension','request'],
+  surface:['block.surface',pinned+' face uv','face uv'],
+  entities:['world.entities',entities],players:['world.players',entities],
+}
+export const playMethods=Object.keys(play)
+const fields=s=>s?s.split(' '):[]
+function one(a,...keys){
+  if(keys.filter(k=>a[k]!==undefined).length!==1)fail('usage','需要且只能指定一个 '+keys.join(' / '))
+}
+export function playRequest(name,values={}){
+  if(!Object.hasOwn(play,name))fail('usage','用 mcplay 动作 [参数]，见 mcplay --help')
+  let [op,options,needs]=play[name]
+  const a={...values}
+  allowed(a,fields(options))
+  required(a,...fields(needs))
+  if(name==='stack'&&(a.slot!==undefined||a.hand!==undefined))one(a,'slot','hand')
+  if(name==='turn'&&a.yaw===undefined&&a.pitch===undefined)fail('usage','需要 --yaw 或 --pitch')
+  if(name==='attack'&&a.ref!==undefined&&a.uuid!==undefined)fail('usage','--ref 与 --uuid 互斥')
+  if(['at','surface','aim','simulate'].includes(name))one(a,'pos','ref')
+  if(name==='inspect'){
+    one(a,'ref','pos','refs')
+    if(a.refs)op='world.inspect'
+  }
+  if(name==='capture'){
+    delete a.out
+    if(a.frame!==undefined){allowed(a,['frame']);op='screen.capture'}
+  }
+  if(a.point!==undefined){
+    required(a,'ref')
+    if(name==='aim'||name==='use')op+='Point'
+  }
+  if(name==='click'){
+    if(a.ref!==undefined)allowed(a,['ref'])
+    else{required(a,'frame','x','y');op='screen.clickAt';a.button??='left'}
+  }
+  if(name==='drag')a.button??='left'
+  return [op,a]
+}
+export function playResult(name,values,result){
+  if(name==='capture'&&values.out!==undefined){
+    const image=result.image??result
+    if(typeof image.png!=='string')fail('missing_image','Host 没有返回 PNG')
+    const bytes=Buffer.from(image.png,'base64')
+    if(bytes.length<8||bytes.readBigUInt64BE()!==0x89504e470d0a1a0an)fail('invalid_image','Host 返回了无效 PNG')
+    const path=resolve(values.out)
+    writeFileSync(path,bytes,{flag:'wx',mode:0o600})
+    const {png,...meta}=image
+    const saved={...meta,path,bytes:bytes.length}
+    return result.image?{...result,image:saved}:saved
+  }
+  return result
+}
+export function playClient(call){
+  return Object.fromEntries(playMethods.map(name=>[name,async (values={})=>{
+    const result=await call(...playRequest(name,values))
+    return playResult(name,values,result)
+  }]))
+}
+export async function main(args){
+  const parsed=argumentsFor(args,Object.values(play).flatMap(([,keys])=>fields(keys)))
+  if(parsed.help){
+    console.log('mcplay ACTION [--session DIR] [--args JSON]\n')
+    const filter=args.find(key=>Object.hasOwn(play,key))
+    for(const [name,[,options,needs]] of Object.entries(play)){
+      if(filter&&filter!==name)continue
+      const flags=fields(options).map(key=>{
+        const flag='--'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())
+        return fields(needs).includes(key)?flag:'['+flag+']'
+      })
+      console.log('  '+name.padEnd(13)+flags.join(' '))
+    }
+    console.log([
+      '','  mcplay stack --hand main --nbt',
+      '  mcplay stack --slot 12',
+      '  mcplay at --pos "[3,64,5]"',
+      '  mcplay blocks --center "[3,64,5]" --radius 4 --where \'{"hasBlockEntity":true}\'',
+      '  mcplay aim --ref BLOCK_REF',
+      '  mcplay observe',
+      '  mcplay capture --out view.png',
+      '  mcplay click --frame FRAME --x 50 --y 30',
+      '  mcplay slot --ref SLOT_REF --mode shift'
+    ].join('\n'))
+    return
+  }
+  const {positionals:[action,...extra],payload}=parsed
+  if(extra.length)fail('usage','多余的位置参数 '+extra[0])
+  if(action==='capture')required(payload,'out')
+  const result=await request(parsed,...playRequest(action,payload))
+  emit(playResult(action,payload,result))
+}

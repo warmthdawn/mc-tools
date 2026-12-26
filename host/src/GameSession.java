@@ -37,7 +37,7 @@ final class GameSession implements Wire.Session {
     private volatile boolean sent;
     private volatile boolean closed;
     static final List<String> OPERATIONS=List.of(
-        "session.describe","observe","player.read","player.select","player.lookAt","player.inventory","player.use",
+        "session.describe","observe","player.turn","player.attack","player.respawn","player.read","player.select","player.lookAt","player.inventory","player.use",
         "player.lookAtPoint","player.usePoint","hud.read","hud.capture","block.surface",
         "screen.read","screen.capture","screen.click","screen.clickAt","screen.drag","screen.scroll","screen.type",
         "screen.key","screen.close","menu.read","menu.click","block.read","block.inspect","block.simulate",
@@ -119,16 +119,68 @@ final class GameSession implements Wire.Session {
         return new Hit(b.m_82425_(),PointTarget.read(b),null,null);
     }
     private JsonObject observe() {
-        var h=client(this::hit);
-        var out=obj("source","game","side","client","screen",client(ui::read),"target",null,"entity",null);
-        if (h!=null && h.entity()!=null) {
-            out.add("entity",obj("uuid",h.entity().toString(),"type",h.entityType()));
-        } else if (h!=null) {
-            var target=service(p->views.describe(h.pos()));
-            h.point().json().entrySet().forEach(e->target.add(e.getKey(),e.getValue()));
-            out.add("target",target);
+        // The scene comes from one client thread snapshot. Ask the server only for a checked handle.
+        var out=client(()->{
+            var h=hit();
+            var result=obj("source","client.crosshair","side","client","screen",ui.read(),"player",playerState(),
+                "focus",obj("active",mc.m_91302_(),"mouseGrabbed",mc.f_91067_.m_91600_(),
+                    "overlay",mc.m_91265_()!=null,"paused",mc.m_91104_()),"target",null,"entity",null);
+            if(h!=null && h.entity()!=null)result.add("entity",obj("uuid",h.entity().toString(),"type",h.entityType()));
+            else if(h!=null){
+                var pos=h.pos();
+                var state=world.m_8055_(pos);
+                var target=h.point().json();
+                target.add("pos",JSON.toJsonTree(new int[]{pos.m_123341_(),pos.m_123342_(),pos.m_123343_()}));
+                target.addProperty("id",Objects.toString(ForgeRegistries.BLOCKS.getKey(state.m_60734_()),null));
+                result.add("target",target);
+            }
+            return result;
+        });
+        if(!out.get("target").isJsonNull()){
+            var target=out.getAsJsonObject("target");
+            try{
+                var pin=service(p->views.resolve(target));
+                if(pin.id().equals(str(target,"id")))target.addProperty("ref",pin.ref());
+                else target.addProperty("refError","target_not_synced");
+            }catch(Fault fault){target.addProperty("refError",fault.getMessage());}
         }
         return out;
+    }
+    private JsonObject attack(JsonObject args) {
+        var bound=args.has("ref")?service(p->views.resolve(args)):null;
+        return client(()->{
+            requireWorldInput();
+            var target=mc.f_91077_;
+            if(target instanceof EntityHitResult hit && bound==null){
+                var mob=hit.m_82443_();
+                if(args.has("uuid")&&!mob.m_20148_().toString().equals(str(args,"uuid")))throw fail("wrong_target");
+                if(!player.canReach(mob,0))throw fail("out_of_reach");
+                sending();
+                mc.f_91072_.m_105223_(player,mob);
+            }else if(target instanceof BlockHitResult block && block.m_6662_()==HitResult.Type.BLOCK && !args.has("uuid")){
+                var pos=block.m_82425_();
+                if(bound!=null){
+                    if(!bound.pos().equals(pos))throw fail("wrong_target");
+                    localState(pos,bound.id());
+                }
+                if(!player.canReach(pos,0))throw fail("out_of_reach");
+                sending();
+                mc.f_91072_.m_105269_(pos,block.m_82434_());
+                mc.f_91072_.m_105276_();
+            }else throw fail("wrong_target");
+            player.m_6674_(InteractionHand.MAIN_HAND);
+            return obj("source","client.attack","sent",true,"target",target.m_6662_().name());
+        });
+    }
+    private JsonObject turn(JsonObject a){
+        requireWorldInput();
+        float yaw=a.has("yaw")?a.get("yaw").getAsFloat():player.m_146908_();
+        float pitch=a.has("pitch")?a.get("pitch").getAsFloat():player.m_146909_();
+        if(!Float.isFinite(yaw)||!Float.isFinite(pitch)||Math.abs(pitch)>90||Math.abs(yaw)>36000)throw fail("bad_rotation");
+        sending();
+        player.m_146922_(yaw);
+        player.m_146926_(pitch);
+        return obj("source","client.rotation","sent",true,"yaw",yaw,"pitch",pitch);
     }
     private JsonObject playerState() {
         var pos=player.m_20183_();
@@ -243,6 +295,10 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(a.has("dimension")){
+                if(!service(p->views.level.m_46472_().m_135782_().toString()).equals(str(a,"dimension")))throw fail("wrong_dimension");
+                a.remove("dimension");
+            }
             if(Scene.OPS.contains(op))return service(p->Scene.read(views.level,a,op));
             if(GameQueries.SERVER.contains(op))return service(p->GameQueries.server(server,views.level,op,a));
             if (!OPERATIONS.contains(op)) throw fail("unsupported");
@@ -255,6 +311,15 @@ final class GameSession implements Wire.Session {
                 case "observe" -> observe();
                 case "player.stack" -> client(()->ClientQueries.held(mc,a));
                 case "player.read" -> client(this::playerState);
+                case "player.attack" -> attack(a);
+                case "player.turn" -> client(()->turn(a));
+                case "player.respawn" -> client(()->{
+                    if(!player.m_21224_())throw fail("not_dead");
+                    if(world.m_6106_().m_5466_())throw fail("hardcore");
+                    sending();
+                    player.m_7583_();
+                    return obj("source","client.respawn","sent",true);
+                });
                 case "player.select" -> client(()->{
                     requireWorldInput();
                     int index=num(a.get("index"));

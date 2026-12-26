@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util'
 import { fail, integer, cli } from '../common/cli.mjs'
 import { openTransport } from './transport.mjs'
 
-const jsonValues=new Set(['center','where','pos','uv','point','select','request','refs','args','sequence','to','fromPoint','target','options'])
+const jsonValues=new Set(['center','where','pos','uv','point','select','request','refs','args','sequence','to','path','fromPoint','target','options'])
 const unsigned=new Set(['limit','offset','radius','slot','index','ticks','scan','duration','after','wait','timeout','count','maxTicks','interval','distance','revision','mods','permission'])
 const floats=new Set(['x','y','z','dx','dy','yaw','pitch','amount','tolerance'])
 const booleans=new Set(['details','includeHidden','nbt','follow','sprint','sneak','jump','exact','confirm','recursive'])
