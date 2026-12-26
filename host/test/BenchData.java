@@ -10,7 +10,8 @@ public final class BenchData extends ForgeClientLaunchHandler {
     @Override protected ServiceRunner makeService(String[] args,ModuleLayer layer){
         return ()->{
             try{
-                dataService(args,layer);
+                if(Boolean.getBoolean("mcbench.test.create"))loadRegistries(layer);
+                else dataService(args,layer);
                 verify(layer);
             }catch(Throwable e){
                 e.printStackTrace();
@@ -19,6 +20,20 @@ public final class BenchData extends ForgeClientLaunchHandler {
             // Mod-created worker pools may outlive the data run in this disposable test JVM.
             System.exit(0);
         };
+    }
+    // Create bundles a data-generation-only Registrate provider for development mappings.
+    // Only initialize runtime registries in production-mapped recipe tests.
+    private static void loadRegistries(ModuleLayer layer)throws Exception{
+        var loader=layer.findModule("mcbench").orElseThrow().getClassLoader();
+        loader.loadClass("net.minecraft.SharedConstants").getMethod("m_142977_").invoke(null);
+        loader.loadClass("net.minecraft.server.Bootstrap").getMethod("m_135870_").invoke(null);
+        var fml=loader.loadClass("net.minecraftforge.fml.ModLoader");
+        var workers=loader.loadClass("net.minecraftforge.fml.ModWorkManager");
+        var sync=workers.getMethod("syncExecutor").invoke(null);
+        var parallel=workers.getMethod("parallelExecutor").invoke(null);
+        fml.getMethod("gatherAndInitializeMods",loader.loadClass(workers.getName()+"$DrivenExecutor"),
+                      java.util.concurrent.Executor.class,Runnable.class)
+            .invoke(fml.getMethod("get").invoke(null),sync,parallel,(Runnable)()->{});
     }
     private static void verify(ModuleLayer layer)throws Exception{
         var host=layer.findModule("mcbench").orElseThrow(()->new AssertionError("No Host module"));
@@ -53,6 +68,30 @@ public final class BenchData extends ForgeClientLaunchHandler {
                 System.out.println("MCBENCH "+task[0]+" "+result.substring(0,Math.min(320,result.length())));
             }
         }
+        if(Boolean.getBoolean("mcbench.test.create"))verifyProcessing(loader);
         System.out.println("MCBENCH-DATA-OK Host and ServerLevel hook are present");
+    }
+
+    private static void verifyProcessing(ClassLoader loader)throws Exception{
+        var manager=loader.loadClass("net.minecraft.world.item.crafting.RecipeManager");
+        var access=loader.loadClass("net.minecraft.core.RegistryAccess");
+        var key=loader.loadClass("net.minecraft.resources.ResourceLocation");
+        var json=loader.loadClass("com.google.gson.JsonObject");
+        var id=key.getMethod("m_135820_",String.class).invoke(null,"create:crushing/gravel");
+        var parse=loader.loadClass("com.google.gson.JsonParser").getMethod("parseString",String.class);
+        var fromJson=manager.getMethod("m_44045_",key,json);
+        var recipes=manager.getConstructor().newInstance();
+        var detail=loader.loadClass("dev.mcbench.GameQueries").getDeclaredMethod("recipe",manager,access,json);
+        detail.setAccessible(true);
+        var args=parse.invoke(null,"{\"id\":\"create:crushing/gravel\"}");
+        var registry=loader.loadClass("net.minecraft.core.registries.BuiltInRegistries").getField("f_257047_").get(null);
+        var lookup=access.getMethod("m_206165_",loader.loadClass("net.minecraft.core.Registry")).invoke(null,registry);
+        for(var file:java.util.List.of("gravel.json","candidate.json")){
+            var text=java.nio.file.Files.readString(java.nio.file.Path.of(file));
+            var original=fromJson.invoke(null,id,parse.invoke(null,text));
+            manager.getMethod("m_44024_",Iterable.class).invoke(recipes,java.util.List.of(original));
+            var report=detail.invoke(null,recipes,lookup,args).toString();
+            System.out.println("MCBENCH Create "+report);
+        }
     }
 }

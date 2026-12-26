@@ -89,7 +89,10 @@ type Browse<T=CatalogEntry,O=Filter>=(options?:O)=>Async<Page<T>>
 type Resource={source:string,id:string,found:boolean,selected:string|null,stack:string[]}
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string,empty?:boolean,variant:string}
 type Ingredient={id:string|null,count:number}
-type Recipe=CatalogEntry & {type?:string,duration?:number,result?:Ingredient,ingredients?:{choices:Ingredient[],total:number}[]}
+type Processing={source:'create.processing',duration:number,heat:string,partial?:boolean,
+  items:(Ingredient & {chance:number|null})[],fluids:(Id & {amount:number})[]}
+type Recipe=CatalogEntry & {type?:string,duration?:number,result?:Ingredient,ingredients?:{choices:Ingredient[],total:number}[],
+  create?:Processing|{detailError:string}}
 type ViewerItem=string|{fluid:string}
 type ViewerRequest=Range & {input?:ViewerItem,output?:ViewerItem,category?:string}
 type Stage='server'|'client'|'startup'

@@ -289,20 +289,6 @@ final class ServerViews {
             return out;
         });
     }
-    private JsonObject recipe(JsonObject a) {
-        fields(a,"id");
-        var rows=new JsonArray();int unknown=0;
-        String id=str(a,"id");
-        var server=level.m_7654_();
-        if (CoreSurface.has(server,id)) {
-            try {
-                var c=CoreSurface.cooking(server,id);var v=c.declaredResult();
-                rows.add(obj("id",c.recipe().id(),"type",c.recipe().type(),"duration",c.duration(),
-                    "outputs",List.of(obj("item",v.id(),"count",v.count()))));
-            } catch (UnsupportedOperationException e) {unknown=1;}
-        }
-        return obj("source","server.recipeManager","generation",null,"unsupported",unknown,"more",false,"rows",rows);
-    }
     JsonObject call(String op,JsonObject a) {
         return switch (op) {
             case "block.read" -> describe(resolve(a).pos());
@@ -311,7 +297,6 @@ final class ServerViews {
             case "world.blocks" -> blocks(a);
             case "world.providers" -> providers();
             case "world.inspect" -> batch(a);
-            case "recipes.find" -> recipe(a);
             case "runtime.find" -> {
                 var result=RuntimeSearch.find(level.m_9598_(),level.m_7465_(),a);
                 result.addProperty("source", "recipe".equals(str(a,"kind"))?"server.recipeManager":"server.registry");

@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import static dev.mcbench.Wire.*;
 
 final class ServerSession implements Wire.Session {
-    static final List<String> OPS=List.of("session.describe","runtime.find","recipes.find",
+    static final List<String> OPS=List.of("session.describe","runtime.find",
         "block.read","block.inspect","block.simulate","world.providers","world.blocks","world.inspect");
     private final MinecraftServer server;
     private long generation;
@@ -52,7 +52,7 @@ final class ServerSession implements Wire.Session {
     }
 
     @Override public JsonElement call(String op,JsonObject args){
-        if(!operations().contains(op) && !Scripts.matches(op) || (op.equals("recipes.find") && args.has("viewer")))throw fail("unsupported");
+        if(!operations().contains(op) && !Scripts.matches(op))throw fail("unsupported");
         if(Controls.OPS.contains(op)){
             var started=CompletableFuture.supplyAsync(()->Controls.start(server,null,op,args),server);
             return Controls.await(started.thenCompose(f->f));

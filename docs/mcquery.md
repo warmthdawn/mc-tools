@@ -10,6 +10,7 @@ mcquery server entry --registry minecraft:entity_type --id minecraft:zombie
 mcquery server item --tag forge:ingots/iron
 mcquery server tag --registry item --entry minecraft:iron_ingot
 mcquery server recipe --id minecraft:bread --details
+mcquery server recipe --id create:crushing/gravel --details
 mcquery server functions --text load
 mcquery server command --text "give "
 mcquery server packs
@@ -25,6 +26,8 @@ mcquery emi recipe --input fluid:minecraft:water
 - `client` 读取客户端模组、资源包、已配置的按键绑定和按 ID 创建的默认物品样本。前述查询在主菜单也可使用。资源结果的 `selected` 标出胜出的来源，`stack` 保留资源管理器顺序。
 - `jei`、`emi` 要求当前客户端安装对应扩展并加载查看器。空结果只对指定来源有效。输入与产物筛选使用查看器自己的索引。
 - 手持物、槽位、当前画面、附近实体及实际方块都通过 `mcplay` 获取。读取文件中未加载的定义使用 `mcrg`。脚本与资源候选的检查使用 `mcdev`。
+
+安装 Create 6.0.8 扩展后，处理配方的 `rows[0].create.items` 同时给出物品 ID、数量和概率，`fluids` 给出流体和量。另有 `duration` 和 `heat`。例如砂砾粉碎配方的通用 `result` 只有沙子，`create.items` 还会列出燧石和黏土球。缺少扩展或配方类型不匹配时不会产生这个字段。读取的是加载后的参数，实际产出还取决于机器和随机过程。
 
 ### 标签方向
 

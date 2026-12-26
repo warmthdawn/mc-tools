@@ -126,7 +126,7 @@ def check_extensions(root, target, paths):
     if len(paths) == 1:
         return []
     if target["side"] == "server":
-        client_only = [p.name for p, _ in paths if p.stem in ("mcbench-jei", "mcbench-emi", "mcbench-create")]
+        client_only = [p.name for p, _ in paths if p.stem in ("mcbench-jei", "mcbench-emi")]
         require(not client_only, "client_extension_on_server", files=client_only)
     # Reuse the same declaration and range handling as mcget. Only validate edges
     # involving the selected Host modules. Unrelated pack issues do not block them.

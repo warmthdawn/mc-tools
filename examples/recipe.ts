@@ -1,7 +1,7 @@
 import {mcget,mcrg,mcbench} from 'mc-tools'
 import type {Data} from 'mc-tools'
 
-type RecipeReport={target:Data,id:string,files:Data[],complete:boolean,issues:string[],loaded?:Data[]}
+type RecipeReport={target:Data,id:string,files:Data[],complete:boolean,issues:string[],loaded?:Data[],loadedPartial?:boolean,loadedOutputs?:Data[]}
 
 const id=process.argv[2]??'create:crushing/gravel'
 const {target}=await mcget.inspect({offline:true})
@@ -15,6 +15,9 @@ if(process.env.MCBENCH_DIR){
   try{
     const loaded=await host.query.server.recipe({id,details:true})
     report.loaded=loaded.rows
+    report.loadedPartial=loaded.partial
+    const detail=loaded.rows[0]?.create
+    if(detail&&'items' in detail)report.loadedOutputs=detail.items
   }finally{host.close()}
 }
 console.log(JSON.stringify(report))

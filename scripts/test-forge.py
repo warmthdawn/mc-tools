@@ -1,11 +1,13 @@
 """Smoke-load the Host through the actual Forge data loader in a fresh temporary directory."""
 import argparse
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +21,7 @@ def run():
     p.add_argument("--java", default=os.environ.get("JAVA_HOME"))
     p.add_argument("--virtual", action="store_true")
     p.add_argument("--scripts", action="store_true", help="load the trusted KubeJS and CraftTweaker mods in isolation")
+    p.add_argument("--create", action="store_true", help="load Create and check real processing outputs")
     args = p.parse_args()
     if not args.pack:
         p.error("set MC_PACK or pass --pack")
@@ -66,6 +69,19 @@ def run():
                     raise RuntimeError("Expected one trusted JAR for "+pattern)
                 shutil.copyfile(jars[0],game/"mods"/jars[0].name)
         extensions = ["kubejs","crt"] if args.scripts else []
+        if args.create:
+            create = origin/"mods/create-1.20.1-6.0.8.jar"
+            if create.is_symlink() or not create.is_file():
+                raise RuntimeError("Expected a trusted Create 6.0.8 JAR")
+            dest = game/"mods"/create.name
+            shutil.copyfile(create,dest)
+            with zipfile.ZipFile(dest) as archive:
+                (game/"gravel.json").write_bytes(archive.read("data/create/recipes/crushing/gravel.json"))
+            candidate = json.loads((game/"gravel.json").read_bytes())
+            flint, = [r for r in candidate["results"] if r["item"]=="minecraft:flint"]
+            flint["chance"] = 0.25
+            (game/"candidate.json").write_text(json.dumps(candidate))
+            extensions.append("create")
         setup_client.host(game, argparse.Namespace(install=True, extension=extensions))
         idx = argv.index("--launchTarget")
         if argv[idx+1]!="forgeclient":
@@ -78,6 +94,8 @@ def run():
         if args.scripts:
             # CraftTweaker otherwise attempts to fetch a list of patrons at startup.
             flags.extend(["-Dmcbench.test.scripts=true","-Dhttps.proxyHost=127.0.0.1","-Dhttps.proxyPort=1"])
+        if args.create:
+            flags.append("-Dmcbench.test.create=true")
         if args.virtual:
             flags.extend(["-Dmcbench.virtual=true","-Dmcbench.dir="+str(game/"session"),
                           "-javaagent:"+str(ROOT/"build/mcbench-input.jar")])
@@ -88,6 +106,16 @@ def run():
         if proc.returncode or "ERROR" in log or "MCBENCH-DATA-OK" not in log:
             print(log[-4600:],file=sys.stderr)
             raise SystemExit(1)
+        if args.create:
+            prefix = "MCBENCH Create "
+            reports = [json.loads(line[len(prefix):]) for line in log.splitlines() if line.startswith(prefix)]
+            for report, chance in zip(reports,(0.1,0.25),strict=True):
+                recipe, = report["rows"]
+                if report["partial"] or recipe["create"]["duration"]!=250 or recipe["create"]["items"]!=[
+                    {"id":"minecraft:sand","count":1,"chance":1.0},
+                    {"id":"minecraft:flint","count":1,"chance":chance},
+                    {"id":"minecraft:clay_ball","count":1,"chance":0.05}]:
+                    raise AssertionError(report)
         for line in log.splitlines():
             if line.startswith("MCBENCH"):
                 print(line)

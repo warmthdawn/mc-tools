@@ -2,6 +2,9 @@ package dev.mcbench;
 
 import com.google.gson.*;
 import java.util.*;
+import java.util.function.Function;
+import java.util.concurrent.ConcurrentSkipListMap;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -12,7 +15,28 @@ import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraftforge.fml.ModList;
 import static dev.mcbench.Wire.*;
 
-final class GameQueries {
+public final class GameQueries {
+    private GameQueries(){}
+    private static final Map<String,Function<Recipe<?>,JsonObject>> recipeReaders=new ConcurrentSkipListMap<>();
+
+    // Readers are registered by trusted mod adapters. They may only describe the supplied recipe.
+    public static void registerRecipeReader(String key,Function<Recipe<?>,JsonObject> read){
+        if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,read)!=null)
+            throw new IllegalArgumentException(key);
+    }
+    private static void details(Recipe<?> recipe,JsonObject row,JsonObject result){
+        for(var reader:recipeReaders.entrySet()){
+            try{
+                var data=reader.getValue().apply(recipe);
+                if(data==null)continue;
+                if(data.has("partial")&&data.get("partial").getAsBoolean())result.addProperty("partial",true);
+                row.add(reader.getKey(),data);
+            }catch(RuntimeException|LinkageError e){
+                result.addProperty("partial",true);
+                row.add(reader.getKey(),obj("detailError",e.getClass().getSimpleName()));
+            }
+        }
+    }
     static final List<String> SERVER=List.of("server.recipe",
         "server.mods","server.resource","server.packs","server.command","server.functions");
     static ResourceLocation id(JsonObject a,String key){
@@ -83,7 +107,7 @@ final class GameQueries {
         return page.result(side+".modList");
     }
 
-    static JsonObject stack(ItemStack stack){
+    public static JsonObject stack(ItemStack stack){
         if(stack.m_41619_())return obj("id",null,"count",0);
         return obj("id",BuiltInRegistries.f_257033_.m_7981_(stack.m_41720_()).toString(),"count",stack.m_41613_());
     }
@@ -115,6 +139,7 @@ final class GameQueries {
                 result.addProperty("partial",true);
                 row.addProperty("detailError",error.getClass().getSimpleName());
             }
+            details(recipe,row,result);
             rows.add(row);
         }
         result.add("rows",rows);

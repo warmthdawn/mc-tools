@@ -11,6 +11,10 @@ import com.simibubi.create.foundation.blockEntity.behaviour.*;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.*;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
 import dev.mcbench.HudReaders;
+import dev.mcbench.GameQueries;
+import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.crafting.Recipe;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
@@ -21,11 +25,40 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
-// This optional client extension links against Create 6.0.8. Its sources and
-// classes are kept entirely outside the core JAR. It never opens a screen,
-// changes a transform, invokes onShortInteract or sends a settings packet.
+// Recipe inspection works on either side. HUD classes are only loaded on the client.
 @Mod("mcbench_create")
-public final class CreateHud {
+public final class CreateAdapter {
+    public CreateAdapter(){GameQueries.registerRecipeReader("create",CreateAdapter::processing);}
+
+    // Read the loaded outputs directly. Rolling them could consume randomness and hide rare drops.
+    private static JsonObject processing(Recipe<?> raw){
+        if(!(raw instanceof ProcessingRecipe<?> recipe))return null;
+        var out=new JsonObject();
+        out.addProperty("source","create.processing");
+        out.addProperty("duration",recipe.getProcessingDuration());
+        out.addProperty("heat",recipe.getRequiredHeat().name());
+        var items=new JsonArray();
+        var fluids=new JsonArray();
+        for(var output:recipe.getRollableResults()){
+            if(items.size()>=128){out.addProperty("partial",true);break;}
+            var row=GameQueries.stack(output.getStack());
+            var chance=output.getChance();
+            if(!Float.isFinite(chance)){out.addProperty("partial",true);row.add("chance",JsonNull.INSTANCE);}
+            else row.addProperty("chance",chance);
+            items.add(row);
+        }
+        for(var fluid:recipe.getFluidResults()){
+            if(fluids.size()>=128){out.addProperty("partial",true);break;}
+            var row=new JsonObject();
+            row.addProperty("id",Objects.requireNonNull(ForgeRegistries.FLUIDS.getKey(fluid.getFluid())).toString());
+            row.addProperty("amount",fluid.getAmount());
+            fluids.add(row);
+        }
+        out.add("items",items);
+        out.add("fluids",fluids);
+        return out;
+    }
+
     @Mod.EventBusSubscriber(modid="mcbench_create",value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
     public static final class Client {
         @SubscribeEvent public static void setup(FMLClientSetupEvent event) {

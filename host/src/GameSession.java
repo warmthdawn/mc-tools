@@ -372,7 +372,7 @@ final class GameSession implements Wire.Session {
                     client(()->ui.act(op,a));
                 case "menu.read" -> menu.read();
                 case "menu.click" -> menu.click(a);
-                case "recipes.find" -> a.has("viewer") ? client(()->RecipeViewers.find(world.m_9598_(),a)) : service(p->views.call(op,a));
+                case "recipes.find" -> client(()->RecipeViewers.find(world.m_9598_(),a));
                 case "block.read","block.inspect","block.simulate","world.providers","world.blocks","world.inspect",
                      "runtime.find" -> service(p->views.call(op,a));
                 default -> throw fail("unsupported");
