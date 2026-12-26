@@ -1,0 +1,240 @@
+"""Read published declarations without importing, modifying or executing game code."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import zipfile
+
+import tomllib
+from common import Problem, require
+
+MAX_DESCRIPTOR = 2 * 1024 * 1024
+
+
+def number(text):
+    if not isinstance(text, str):
+        return None
+    text = text.split("+", 1)[0]
+    if not re.fullmatch(r"\d{1,9}(?:\.\d{1,9}){0,4}", text):
+        return None
+    parts = list(map(int, text.split(".")))
+    return tuple(parts + [0] * (5 - len(parts)))
+
+
+def matches(version, spec):
+    """Return None for unhandled constraints, never silently turn them into a match."""
+    if isinstance(spec, list):
+        options = [matches(version, part) for part in spec]
+        return True if True in options else None if None in options or not options else False
+    if not isinstance(spec, str) or not spec.strip():
+        return None
+    spec = spec.strip()
+    if spec in ("*", "x", "X", "(,)"):
+        return True
+    if version == spec or version == spec.removeprefix("="):
+        return True
+    value = number(version)
+    if spec.startswith(("(", "[")):
+        if not spec.endswith(("]", ")")):
+            return None
+        parts = spec[1:-1].split(",")
+        if len(parts) == 1 and spec.startswith("[") and spec.endswith("]"):
+            return matches(version, parts[0].strip())
+        if len(parts) != 2:
+            return None
+        lower, upper = [p.strip() for p in parts]
+        spec = " ".join(
+            [
+                ((">=" if spec[0] == "[" else ">") + lower) if lower else "",
+                (("<=" if spec[-1] == "]" else "<") + upper) if upper else "",
+            ]
+        )
+    if value is None and not isinstance(version, str):
+        return None
+    checks = []
+    for expr in spec.split():
+        # Different numeric cores sort independently of a release qualifier.
+        bounded = re.fullmatch(r"(>=|<=|>|<)(\d+(?:\.\d+)*)(?:-[a-zA-Z][\w.-]*)?", expr)
+        labelled = re.fullmatch(r"(\d+(?:\.\d+)*)(?:-[a-zA-Z][\w.-]*)?", version)
+        if bounded and labelled:
+            a, b = number(labelled[1]), number(bounded[2])
+            if a and b and a != b:
+                checks.append(a > b if bounded[1].startswith(">") else a < b)
+                continue
+        # Same qualifier and numeric parts on both sides, e.g. two "-build.N" releases.
+        # Never infer the ordering between alpha, beta, release or dissimilar qualifiers.
+        qualified = re.fullmatch(r"(>=|<=|>|<|=)?(\d+(?:\.\d+)*)(-[a-zA-Z]+\.?)(\d{1,9})", expr)
+        actual = re.fullmatch(r"(\d+(?:\.\d+)*)(-[a-zA-Z]+\.?)(\d{1,9})", version)
+        if (
+            qualified
+            and actual
+            and qualified[3] == actual[2]
+            and number(qualified[2])
+            and number(actual[1])
+        ):
+            left = (*number(actual[1]), int(actual[3]))
+            right = (*number(qualified[2]), int(qualified[4]))
+            checks.append(
+                {
+                    None: left == right,
+                    "=": left == right,
+                    ">": left > right,
+                    ">=": left >= right,
+                    "<": left < right,
+                    "<=": left <= right,
+                }[qualified[1]]
+            )
+            continue
+        if value is None:
+            return None
+        op = re.fullmatch(r"(>=|<=|>|<|=|~|\^)?([0-9xX.*]+-?(?:\+[\w.-]+)?)", expr)
+        if not op:
+            return None
+        symbol, other = op.groups()
+        if other.lower().endswith((".x", ".*")) and symbol in (None, "="):
+            prefix = other[:-2]
+            n = len(prefix.split("."))
+            if number(prefix) is None:
+                return None
+            checks.append(number(prefix)[:n] == value[:n])
+            continue
+        # A trailing dash denotes the earliest prerelease of this numeric version.
+        early = other.endswith("-")
+        rhs = number(other.removesuffix("-"))
+        if rhs is None:
+            return None
+        if symbol in ("~", "^"):
+            fields = len(other.split("."))
+            i = (
+                min(1, fields - 1)
+                if symbol == "~"
+                else next((i for i, e in enumerate(rhs) if e), fields - 1)
+            )
+            checks.append(value >= rhs and value[: i + 1] == rhs[: i + 1])
+        else:
+            comparison = 1 if value > rhs or (early and value == rhs) else -1 if value < rhs else 0
+            checks.append(
+                {
+                    None: comparison == 0,
+                    "=": comparison == 0,
+                    ">": comparison > 0,
+                    ">=": comparison >= 0,
+                    "<": comparison < 0,
+                    "<=": comparison <= 0,
+                }[symbol]
+            )
+    return all(checks) if checks else None
+
+
+def read_file(z, name, limit=MAX_DESCRIPTOR):
+    item = z.getinfo(name)
+    require(item.file_size <= limit, "metadata_too_large", entry=name)
+    return z.read(item)
+
+
+def fabric(obj):
+    key = obj["id"]
+    aliases = [k for k in obj.get("provides", []) if isinstance(k, str)]
+    rules = []
+    for field in ("depends", "breaks"):
+        for dep, spec in obj.get(field, {}).items():
+            if dep != "java":
+                rules.append({"from": key, "id": dep, "spec": spec, "breaks": field == "breaks"})
+    ids = {name: obj.get("version") for name in [key, *aliases]}
+    return {
+        "ids": ids,
+        "rules": rules,
+        "side": obj.get("environment", "*"),
+        "format": "fabric.mod.json",
+    }
+
+
+def forge(z, path, side):
+    doc = tomllib.loads(read_file(z, path).decode("utf-8-sig"))
+    version = None
+    if "META-INF/MANIFEST.MF" in z.namelist():
+        manifest = read_file(z, "META-INF/MANIFEST.MF").decode(errors="replace")
+        value = re.search(r"(?im)^Implementation-Version:[ \t]*(.+?)\r?$", manifest)
+        if value:
+            version = value[1]
+    ids, rules = {}, []
+    for mod in doc.get("mods", []):
+        key = mod["modId"]
+        num = mod.get("version")
+        ids[key] = version if num == "$" + "{file.jarVersion}" else num
+        for d in doc.get("dependencies", {}).get(key, []):
+            relation = d.get("type", "required" if d.get("mandatory", True) else "optional")
+            if relation not in ("required", "incompatible") or d.get("side", "BOTH").lower() not in (
+                "both",
+                side,
+            ):
+                continue
+            spec = d.get("versionRange") or "*"
+            # A bare Maven recommendation does not enforce exact equality.
+            if spec[0] not in "[(":
+                spec = "*"
+            rules.append(
+                {"from": key, "id": d["modId"], "spec": spec, "breaks": relation == "incompatible"}
+            )
+    return {"ids": ids, "rules": rules, "format": path}
+
+
+def read(path, target, *, resource=False):
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            if resource:
+                return {"ids": {}, "rules": [], "format": "zip"}
+            if "fabric.mod.json" in names and target["loader"] in ("fabric", "quilt"):
+                obj = json.loads(read_file(z, "fabric.mod.json"))
+                result = fabric(obj)
+                bundled, budget = {}, 64 * 1024 * 1024
+                for jar in obj.get("jars", []):
+                    name = jar["file"]
+                    if name not in names:
+                        continue
+                    blob = read_file(z, name, budget)
+                    budget -= len(blob)
+                    with zipfile.ZipFile(io.BytesIO(blob)) as nested:
+                        if "fabric.mod.json" in nested.namelist():
+                            sub = fabric(json.loads(read_file(nested, "fabric.mod.json")))
+                            bundled.update(sub["ids"])
+                result["bundled"] = bundled
+                return result
+            if target["loader"] in ("forge", "neoforge"):
+                for descriptor in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+                    if descriptor in names:
+                        result = forge(z, descriptor, target["side"])
+                        if "META-INF/jarjar/metadata.json" in names:
+                            bundle = json.loads(read_file(z, "META-INF/jarjar/metadata.json"))
+                            bundled, budget = {}, 64 * 1024 * 1024
+                            for jar in bundle.get("jars", []):
+                                blob = read_file(z, jar["path"], budget)
+                                budget -= len(blob)
+                                with zipfile.ZipFile(io.BytesIO(blob)) as nested:
+                                    for path in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+                                        if path in nested.namelist():
+                                            bundled.update(forge(nested, path, target["side"])["ids"])
+                                            break
+                            result["bundled"] = bundled
+                        return result
+            if "quilt.mod.json" in names and target["loader"] == "quilt":
+                mod = json.loads(read_file(z, "quilt.mod.json"))["quilt_loader"]
+                return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only"}
+            return {"ids": {}, "rules": [], "format": "unknown"}
+    except (
+        zipfile.BadZipFile,
+        RuntimeError,
+        RecursionError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        UnicodeError,
+        IndexError,
+        NotImplementedError,
+        EOFError,
+    ) as e:
+        raise Problem("unreadable_metadata", error=type(e).__name__) from None
