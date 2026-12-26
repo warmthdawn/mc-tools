@@ -5,6 +5,12 @@ import { integer } from '../common/cli.mjs'
 
 const fault=(code,message,detail)=>Object.assign(new Error(message||code),{code,detail})
 const hints={
+  virtual_input_required:'此动作需要用 mcenv client start --bench --virtual 启动独立测试客户端',
+  shared_binding:'当前有多个有效绑定共用该键，用 mcplay device --id 查看。确认要发送同一个键时传 --confirm',
+  modifier_required:'该绑定带修饰键，请用 mcplay device --id 查看后组合原始键序列',
+  inactive_binding:'当前界面没有可用的同名绑定，请先用 mcplay device --id 核对',
+  stale_frame:'界面帧已改变，请通过 mcplay screen 获取最新的 frame',
+  unbalanced_input:'同一输入序列中的 down 与 up 必须配对',
   no_local_world:'客户端还没有进入本地单人世界',
   not_private_singleplayer:'需要未向局域网开放的本地单人世界',
   script_adapter_unavailable:'缺少脚本适配器，请为当前测试实例构建并安装对应的 kubejs 或 crt 扩展',

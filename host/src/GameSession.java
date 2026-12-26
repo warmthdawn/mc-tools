@@ -51,6 +51,8 @@ final class GameSession implements Wire.Session {
     private static List<String> operations(){
         var all=new ArrayList<>(OPERATIONS);
         all.addAll(ClientQueries.OPS);
+        if(VirtualInput.enabled())all.addAll(VirtualInput.OPS);
+        else all.add("input.state");
         all.addAll(GameQueries.SERVER);
         all.addAll(Events.OPS);
         all.addAll(Controls.OPS);
@@ -304,6 +306,7 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(VirtualInput.OPS.contains(op))return VirtualInput.request(this,op,a);
             if(Candidates.SERVER.contains(op))return service(p->Candidates.check(server,op,a));
             if(Scripts.matches(op)){
                 if(Scripts.client(op,a))return client(()->Scripts.dispatch(op,a));
@@ -322,7 +325,7 @@ final class GameSession implements Wire.Session {
             if (!OPERATIONS.contains(op)) throw fail("unsupported");
             return switch (op) {
                 case "session.describe" -> client(()->obj("source","game","protocol",VERSION,"mode","integrated",
-                    "minecraft","1.20.1","world",true,"operations",operations(),"hud",HudReaders.describe(),
+                    "minecraft","1.20.1","world",true,"virtual",VirtualInput.enabled(),"operations",operations(),"hud",HudReaders.describe(),
                     "recipeViewers",RecipeViewers.names(),
                     "focus",obj("active",mc.m_91302_(),"mouseGrabbed",mc.f_91067_.m_91600_(),
                         "overlay",mc.m_91265_()!=null,"pauseScreen",mc.f_91080_!=null && mc.f_91080_.m_7043_())));

@@ -195,7 +195,16 @@ type Menu=Data & {revision:number,slots:(Data & Ref)[]}
 type Location=Filter & Dimension & {uuid?:string,center?:XYZ,radius?:number}
 type Select=Record<string,{from:string,face?:Face|'unsided',keys?:string[],slots?:number[]}>
 type Mouse={frame:string,x:number,y:number}
+type TargetKey={key:string}|{button:Button|'middle'|'back'|'forward'|'aux6'|'aux7'|'aux8'}|{binding:string}
+export type InputAction=({type:'down'|'up'|'tap'|'repeat'} & TargetKey)|{type:'wait',ticks:number}|{type:'move',x:number,y:number}|
+  {type:'moveBy'|'scroll',dx?:number,dy:number}|{type:'text',text:string}
+type Receipt={completed:boolean,reason:string,ticks:number,sent:boolean,actions:number}
 export interface Play {
+  device(options?:{id?:string}):Async<{enabled:boolean,bindings?:Data[],device?:Data,screen:Screen|null,window:XY,pixels:XY,gui:XY}>
+  input(args:{sequence:InputAction[],frame?:string,confirm?:boolean}):Async<Receipt>
+  bind(args:{id:string,ticks?:number,frame?:string,confirm?:boolean}):Async<Receipt>
+  move(args:{direction:'forward'|'back'|'left'|'right',ticks:number,sprint?:boolean,sneak?:boolean,jump?:boolean,confirm?:boolean}):Async<Receipt>
+  walk(args:{to:XYZ,maxTicks?:number,tolerance?:number,confirm?:boolean}):Async<Receipt & {server:Entity}>
   observe():Async<{source:string,screen:Screen|null,player:Player,focus:Data,target:(Id & {pos:XYZ,face:Face,ref?:string})|null,entity:{uuid:string,type:string}|null}>
   player():Async<Player>
   stack(options?:{hand?:Hand,nbt?:boolean}|{slot:number,nbt?:boolean}):Async<Item>

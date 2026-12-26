@@ -47,6 +47,7 @@ public final class Workbench {
         @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
             if(!enabled() || event.phase!=TickEvent.Phase.END)return;
             if(host==null){host=new Client(Minecraft.m_91087_());start(host);}
+            VirtualInput.tick(host.mc);
             if(host.mc.f_91073_==null)host.current=null;
             var server=host.mc.m_91092_();
             var current=host.mc.f_91080_;

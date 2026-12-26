@@ -36,3 +36,17 @@ test('PNG destinations stay local and captures cannot overwrite a file',()=>{
     assert.throws(()=>playResult('capture',{out},data),{code:'EEXIST'})
   }finally{tmp.remove()}
 })
+
+test('virtual movement holds paired bindings for bounded ticks and retains explicit shared-key approval',()=>{
+  const [op,a]=playRequest('move',{direction:'forward',sprint:true,ticks:5,confirm:true})
+  assert.equal(op,'input.sequence')
+  assert.deepEqual(a.sequence,[
+    {type:'down',binding:'key.sprint'},{type:'down',binding:'key.forward'},{type:'wait',ticks:5},
+    {type:'up',binding:'key.forward'},{type:'up',binding:'key.sprint'}])
+  assert.equal(a.confirm,true)
+  assert.throws(()=>playRequest('move',{direction:'left',ticks:300}))
+  assert.throws(()=>playRequest('walk',{to:[1,2]}))
+  assert.throws(()=>playRequest('input',{sequence:[]}))
+  assert.deepEqual(playRequest('bind',{id:'key.inventory'}),['input.sequence',{sequence:[{type:'tap',binding:'key.inventory'}]}])
+})
+

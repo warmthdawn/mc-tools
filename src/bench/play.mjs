@@ -1,11 +1,14 @@
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fail } from '../common/cli.mjs'
+import { fail, integer } from '../common/cli.mjs'
 import { allowed, required, argumentsFor, request, emit } from './args.mjs'
 
 const entities='id text uuid center radius limit offset dimension'
 const pinned='ref pos'
 const play={
+  device:['input.state','id'],input:['input.sequence','sequence frame confirm','sequence'],
+  bind:['input.sequence','id ticks frame confirm','id'],move:['input.sequence','direction ticks sprint sneak jump confirm','direction ticks'],
+  walk:['input.walk','to maxTicks tolerance confirm','to'],
   observe:['observe'], player:['player.read'], stack:['player.stack','hand slot nbt'],
   select:['player.select','index','index'],inventory:['player.inventory'],
   aim:['player.lookAt',pinned+' point'],turn:['player.turn','yaw pitch'],
@@ -33,6 +36,20 @@ export function playRequest(name,values={}){
   const a={...values}
   allowed(a,fields(options))
   required(a,...fields(needs))
+  if(name==='bind'||name==='move'){
+    const {id,direction,ticks,confirm,frame,sprint,sneak,jump}=a
+    if(name==='move'&&!['forward','back','left','right'].includes(direction))fail('usage','移动方向为 forward、back、left、right')
+    if(sprint&&sneak)fail('usage','不能同时冲刺和潜行')
+    const bindings=name==='bind'?[id]:[sneak&&'key.sneak',sprint&&'key.sprint',jump&&'key.jump','key.'+direction].filter(Boolean)
+    const sequence=ticks===undefined?[{type:'tap',binding:id}]:[
+      ...bindings.map(binding=>({type:'down',binding})),
+      {type:'wait',ticks:integer(ticks,'ticks',1,160)},
+      ...bindings.reverse().map(binding=>({type:'up',binding}))
+    ]
+    return [op,{sequence,...(frame?{frame}:{}),...(confirm?{confirm:true}:{})}]
+  }
+  if(name==='input'&&(!Array.isArray(a.sequence)||a.sequence.length<1||a.sequence.length>64))fail('usage','需要 1 到 64 个动作')
+  if(name==='walk'&&(!Array.isArray(a.to)||a.to.length!==3||!a.to.every(Number.isFinite)))fail('usage','--to 需要三个有限坐标')
   if(name==='stack'&&(a.slot!==undefined||a.hand!==undefined))one(a,'slot','hand')
   if(name==='turn'&&a.yaw===undefined&&a.pitch===undefined)fail('usage','需要 --yaw 或 --pitch')
   if(name==='attack'&&a.ref!==undefined&&a.uuid!==undefined)fail('usage','--ref 与 --uuid 互斥')
@@ -96,6 +113,11 @@ export async function main(args){
       '  mcplay blocks --center "[3,64,5]" --radius 4 --where \'{"hasBlockEntity":true}\'',
       '  mcplay aim --ref BLOCK_REF',
       '  mcplay observe',
+      '  mcplay device --id key.inventory',
+      '  mcplay bind --id key.inventory',
+      '  mcplay move --direction forward --ticks 6',
+      '  mcplay walk --to "[3.5,64,5.5]" --max-ticks 80',
+      '  mcplay input --sequence \'[{"type":"tap","key":"e"}]\'',
       '  mcplay capture --out view.png',
       '  mcplay click --frame FRAME --x 50 --y 30',
       '  mcplay slot --ref SLOT_REF --mode shift'

@@ -39,3 +39,13 @@ mcenv server stop -C "$SERVER" --run-id "$RUN"
 `server command` 只向自己托管的专服标准输入发送一行，`sent` 表示送达。需要游戏内命令结果时用 mcctl。客户端也支持 status、wait、stop 和 restart。stop 与 restart 必须指定 runId，避免操作被替换的进程。restart 使用本次参数与保存的偏好，须重新指定目标和临时参数。客户端停止用 SIGTERM，专服发送 stop。默认等待退出 60 秒，超时不强杀。
 
 `list --all` 还列出每个目录最后一次已退出的记录。用返回的 stdout、stderr 文件路径配合 rg 或 tail。状态与运行目录在同一份 `MCTOOLS_CACHE` 下，进程运行时请保留。
+
+## 虚拟输入启动
+
+```sh
+node scripts/host.mjs --virtual
+mcenv client plan -C "$LAB" --bench --virtual --check
+```
+
+启动时同样传 --bench --virtual。启动组件从本仓库的 build 目录读取 mcbench-input.jar、mcbench-device.jar 与 deps/asm-9.7.1.jar，保留三者的相对位置。--check 只核对文件并试运行未加载启动组件的 JVM 参数，排除项会在 check.excluded 中列出。用 `node scripts/test-input.mjs` 单独检验本机 LWJGL 输入边界。见 [mcplay](mcplay.md)。
+
