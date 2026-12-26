@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempDisposableSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
-import { compiler, dependency, execute, jdk, gameJar, mappings, minecraftHome } from './runtime.mjs'
+import { compiler, dependency, execute, jdk, gameJar, gameTarget, mappings, minecraftHome } from './runtime.mjs'
 import { readMember } from '../common/member.mjs'
 import { fail, integer, parse } from '../common/cli.mjs'
 
@@ -60,8 +60,9 @@ export function decompile(input, opts={}) {
   }
   const namespace=opts.namespace??'srg'
   if(!['srg','named','obf'].includes(namespace))fail('usage','无效的 --namespace')
+  const auto=opts.mapped&&!opts.mappings&&!process.env.MC_MAPPINGS?gameTarget(pack):undefined
   const mapping=opts.mapped||opts.mappings||process.env.MC_MAPPINGS?mappings(opts,home):null
-  const client=mapping&&existsSync(gameJar(home))?gameJar(home):null
+  const client=auto&&existsSync(gameJar(home))?gameJar(home):null
   const limit=integer(opts.limit??20,'--limit',1,64)
   const tmp=mkdtempDisposableSync(join(tmpdir(),'mcdecomp-'))
   try{
@@ -75,7 +76,7 @@ export function decompile(input, opts={}) {
     const marker=method&&!opts.bytecode?'Selection'+randomBytes(8).toString('hex'):null
     const request={jar, target, pkg, method, mapping, namespace, client, directory, limit, marker}
     const selection=JSON.parse(run('Slice',[],{input:JSON.stringify(request)}))
-    const result={input,kind:opts.bytecode?'bytecode':'decompiled',mapped:!!mapping,
+    const result={input,gameTarget:auto,kind:opts.bytecode?'bytecode':'decompiled',mapped:!!mapping,
       methods:selection.selected,files:[]}
     if(opts.bytecode){
       const bytes=join(directory,selection.target+'.class')

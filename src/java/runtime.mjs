@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, mkdtempSync, renameSy
 import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fail } from '../common/cli.mjs'
+import { pythonExecutable } from '../common/python.mjs'
 
 export const root = resolve(import.meta.dirname,'../..')
 export const build = join(root,'build')
@@ -82,6 +83,23 @@ export function compiler(home, sources, libs) {
     }finally{rmSync(temp,{recursive:true,force:true})}
   }
   return (name,args,opts)=>execute(jdk(),['-Xmx768m','-cp',[dir,...deps].join(delimiter),name,...args],opts)
+}
+
+// The automatic mappings and SRG client are one fixed toolchain. Use the
+// same instance evidence as mcenv before mixing them with a selected pack.
+export function gameTarget(pack){
+  const proc=spawnSync(pythonExecutable(),['-EBs',join(root,'src/mcenv.py'),'inspect','-C',pack],
+    {encoding:'utf8',timeout:30000})
+  if(proc.error)fail('target_unavailable','无法调用 mcenv 检查目标版本',{pack,cause:proc.error.code})
+  let result
+  try{result=JSON.parse(proc.stdout)}catch{fail('target_unavailable','无法读取 mcenv inspect 结果',{pack})}
+  if(!result.ok)fail(result.error?.code??'target_unavailable','无法确认整合包目标版本',result.error)
+  const {mc,loader}=result.target
+  const expected={mc:version.split('-')[0],loader:'forge'}
+  if((mc&&mc!==expected.mc)||(loader&&loader!==expected.loader))
+    fail('game_target_mismatch','自动选择的 Forge '+expected.mc+' 游戏类与目标实例不一致，请指定匹配的 JAR 或映射',
+      {pack:result.directory,expected,actual:{mc,loader}})
+  return {...expected,verified:!!(mc&&loader)}
 }
 
 export function gameJar(home) {

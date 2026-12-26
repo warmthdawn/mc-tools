@@ -40,3 +40,13 @@ test('embedded JARs report skipped coverage, stable paths and nullable final off
   assert.equal(all.rows[0].path,outer+'!/sample.jar!/demo/Demo.class')
   assert.deepEqual(all.rows[0].mixedBy,[])
 })
+
+test('automatic game JAR and mapping checks reject a different instance before reading any game class',t=>{
+  const {dir,jar}=classes(t)
+  for(const deps of [{minecraft:'1.21.1',neoforge:'21.1.194'},{minecraft:'1.20.1','fabric-loader':'0.15.0'}]){
+    writeFileSync(join(dir,'modrinth.index.json'),JSON.stringify({formatVersion:1,game:'minecraft',dependencies:deps,files:[]}))
+    assert.throws(()=>navigate('class','Demo',[],{pack:dir,game:true}),{code:'game_target_mismatch'})
+    assert.throws(()=>navigate('map','Demo',[],{pack:dir}),{code:'game_target_mismatch'})
+    assert.equal(navigate('class','demo.Demo',[jar],{pack:dir}).rows.length,1)
+  }
+})

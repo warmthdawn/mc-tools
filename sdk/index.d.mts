@@ -95,13 +95,14 @@ export const mcrg:{
   search(options:Search):Async<Results<Match>>
   cat(path:string,options?:{pack?:string}):Async<string>
 }
+type GameTarget={mc:string,loader:string,verified:boolean}
 type JavaBase = {pack?:string,mcHome?:string,mapped?:boolean,mappings?:string,namespace?:'srg'|'named'|'obf',limit?:number}
 type JavaOptions = JavaBase & {game?:boolean,mixins?:boolean,nested?:boolean,offset?:number,inherited?:boolean,paths?:SetOf<string>}
 type JavaOp = 'class'|'members'|'refs'|'callers'|'parents'|'children'|'overrides'|'annotations'|'mixins'|'map'
 type MixinEvidence = {mixedBy?:string[],mixinEvidence?:'declared'|'runtime.MixinMerged',mixinsPartial?:boolean}
 type SymbolRow = Data & MixinEvidence & {path?:string,symbol?:string,owner?:string,kind?:string,caller?:string}
-export const mcjava:Record<JavaOp,(symbol:string,options?:JavaOptions)=>{rows:SymbolRow[],ok:boolean,complete:boolean,skippedNested:number,nestedRead:number,limited:boolean,nextOffset:number|null,issues:string[]}>
-export const mcdecomp:{read(path:string,options?:JavaBase & {class?:string,method?:string,package?:string,bytecode?:boolean,sources?:string}):{files:{name:string,code:string}[],kind:string}}
+export const mcjava:Record<JavaOp,(symbol:string,options?:JavaOptions)=>{rows:SymbolRow[],scope:Data & {target?:GameTarget},ok:boolean,complete:boolean,skippedNested:number,nestedRead:number,limited:boolean,nextOffset:number|null,issues:string[]}>
+export const mcdecomp:{read(path:string,options?:JavaBase & {class?:string,method?:string,package?:string,bytecode?:boolean,sources?:string}):{files:{name:string,code:string}[],kind:string,gameTarget?:GameTarget}}
 export type Tag = {type:1|2|3|5|6,value:number}|{type:4,value:bigint}|{type:8,value:string}|{type:10,value:Map<string,Tag>}|{type:7|9|11|12,value:Tag[],element:number}
 type Nbt = {name:string,root:Tag}
 type NbtOptions = {pack?:string,from?:'auto'|'nbt'|'snbt'|'mca',to?:'nbt'|'snbt',chunk?:readonly [number,number],compression?:'keep'|'gzip'|'zlib'|'none',path?:string,out?:string,input?:string|Uint8Array,pretty?:boolean}

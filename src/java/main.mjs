@@ -1,6 +1,6 @@
 import { resolve, join } from 'node:path'
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { compiler, gameJar, mappings, minecraftHome } from './runtime.mjs'
+import { compiler, gameJar, gameTarget, mappings, minecraftHome } from './runtime.mjs'
 import { fail, integer, parse } from '../common/cli.mjs'
 
 const help = `mcjava OP SYMBOL [JAR|DIR ...] [--game] [--mapped] [--json]
@@ -51,6 +51,8 @@ export function navigate(op,query,paths=[],opts={}){
   const namespace=opts.namespace||'srg'
   if(!['named','srg','obf'].includes(namespace))fail('usage','无效的 --namespace')
   if(op==='map' && (paths.length||opts.game))fail('usage','map 不接受 JAR 或 --game')
+  const autoMap=(op==='map'||opts.mapped)&&!opts.mappings&&!process.env.MC_MAPPINGS
+  const target=opts.game||autoMap?gameTarget(pack):undefined
   const jars=op==='map'?[]:jarsIn(paths.length||opts.game?paths:['mods'],pack)
   if(opts.game) {
     const game=gameJar(home)
@@ -85,7 +87,7 @@ export function navigate(op,query,paths=[],opts={}){
     result.complete&&=mix.complete
     result.ok&&=mix.ok
   }
-  return {...result,nextOffset:result.nextOffset??null,scope:op==='map'?{mapping}:{directories:'top-level',jars:jars.length,nested:!!opts.nested,
+  return {...result,nextOffset:result.nextOffset??null,scope:op==='map'?{mapping,target}:{target,directories:'top-level',jars:jars.length,nested:!!opts.nested,
     mapped:!!mapping,inherited:!!opts.inherited}}
 }
 
