@@ -1,0 +1,4 @@
+interface:
+  display_name: "Minecraft 整合包开发"
+  short_description: "用 mc-tools 定位整合包依赖、配方、脚本和运行时故障"
+  default_prompt: "使用 $minecraft-modpack 查清当前实例中一条配方的来源和生效情况。"

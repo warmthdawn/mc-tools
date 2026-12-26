@@ -60,6 +60,8 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 
 ## 一条魔改路径
 
+仓库内的 [minecraft-modpack Skill](.agents/skills/minecraft-modpack/SKILL.md) 说明如何选择证据、排查缺失与确认修改。命令和 SDK 可以单独使用。
+
 1. 用 mcenv 确认实例与本地依赖，mcget 查发布项目与版本，mcrg 查文件中的定义。Java 行为不明时，先用 mcjava 找符号，选中方法再交给 mcdecomp。
 2. 用 mcquery 查目标实例的真实注册表、脚本阶段、回调方法和构造器重载。将未保存的候选交给 mcdev。缺少引擎时查看 skipped。
 3. 用普通编辑器和 Git 保存改动。在隔离副本中按内容选择 mcctl 重载或 mcenv 重启。先取 mcwatch 游标，再用 mcplay 做玩家操作并读取现场。
