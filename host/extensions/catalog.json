@@ -1,0 +1,35 @@
+{
+  "kubejs": {
+    "side": "BOTH",
+    "requires": {"kubejs": "[2001.6.5,2001.7)", "rhino": "[2001.2.2-build.1,2001.3)", "architectury": "[9.1.12,)"},
+    "script": {
+      "suffix": ".js", "root": "kubejs", "defaultStage": "server",
+      "stages": ["startup", "server", "client"], "stageDirectory": "_scripts",
+      "clientStages": ["client"], "localStages": ["startup"], "compileOnClient": true,
+      "topics": ["events", "globals", "scripts", "members", "recipe"], "unstaged": ["recipe"]
+    }
+  },
+  "crt": {
+    "side": "BOTH",
+    "requires": {"crafttweaker": "[14,15)"},
+    "script": {
+      "suffix": ".zs", "root": "scripts", "defaultStage": "crafttweaker",
+      "topics": ["loaders", "brackets", "classes", "globals", "members"], "unstaged": ["loaders"]
+    }
+  },
+  "jei": {
+    "side": "CLIENT",
+    "requires": {"jei": "[15.20.0.130,16)"},
+    "viewer": {"includeHidden": true}
+  },
+  "emi": {
+    "side": "CLIENT",
+    "requires": {"emi": "[1.1,1.2)"},
+    "viewer": {"includeHidden": false}
+  },
+  "create": {
+    "side": "BOTH",
+    "requires": {"create": "[6.0.8]"},
+    "compileBundled": ["Ponder-", "Registrate-", "flywheel-"]
+  }
+}

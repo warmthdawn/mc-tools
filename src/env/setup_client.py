@@ -1,6 +1,7 @@
 """Isolated game directories. Only trusted, explicitly selected content is copied."""
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import re
@@ -13,8 +14,11 @@ from env import client, setup_server
 from common import declarations
 from get import workspace
 
-CONTENT = ("mods", "config", "defaultconfigs", "kubejs", "scripts", "resourcepacks", "shaderpacks")
-BUILD = Path(__file__).resolve().parents[2] / "build"
+PROJECT = Path(__file__).resolve().parents[2]
+BUILD = PROJECT / "build"
+EXTENSIONS = json.loads((PROJECT/"host/extensions/catalog.json").read_text())
+CONTENT = ("mods", "config", "defaultconfigs", "datapacks", "resourcepacks", "shaderpacks",
+           *(e["script"]["root"] for e in EXTENSIONS.values() if "script" in e))
 
 
 def publish(stage, root):
@@ -116,6 +120,7 @@ def initialize(root, opts):
             profile = {"root":str(shared), "version":layers[-1][0],
                        "minecraftVersion": next(iter(vs),None), "dependencies":loaders}
             for name in dict.fromkeys(opts.copy):
+                require(re.fullmatch(r"[\w-]+", name) and name in CONTENT, "invalid_content_directory")
                 copy_directory(src/name, stage/name)
         (stage/"mods").mkdir(exist_ok=True)
         (stage/".mcenv.json").write_bytes(canonical(profile))
@@ -127,7 +132,8 @@ def check_extensions(root, target, paths):
     if len(paths) == 1:
         return []
     if target["side"] == "server":
-        client_only = [p.name for p, _ in paths if p.stem in ("mcbench-jei", "mcbench-emi")]
+        client_only = [p.name for p, _ in paths if p.stem != "mcbench" and
+                       EXTENSIONS[p.stem.removeprefix("mcbench-")]["side"] == "CLIENT"]
         require(not client_only, "client_extension_on_server", files=client_only)
     # Reuse the same declaration and range handling as mcget. Only validate edges
     # involving the selected Host modules. Unrelated pack issues do not block them.
@@ -146,11 +152,13 @@ def check_extensions(root, target, paths):
 
 def host(root, opts):
     require(root.is_dir() and not (root/"mods").is_symlink(), "invalid_instance")
+    require(all(name in EXTENSIONS and re.fullmatch(r"[a-z][a-z0-9_]*",name) for name in opts.extension),
+            "unknown_extension")
     names = ["mcbench"] + ["mcbench-"+key for key in dict.fromkeys(opts.extension)]
     paths = [(BUILD/(name+".jar"), root/"mods"/(name+".jar")) for name in names]
     existing = sorted(p.name for p in (root/"mods").glob("mcbench*.jar"))
     if not opts.install:
-        return {"directory":str(root), "installed":existing, "built":[str(p) for p,_ in paths if p.is_file()]}
+        return {"directory":str(root), "installed":existing, "extensions":sorted(EXTENSIONS), "built":[str(p) for p,_ in paths if p.is_file()]}
     target = instance.inspect(root, partial=True)
     require(target["mc"] == "1.20.1" and target["loader"] == "forge",
             "host_requires_forge_1_20_1", target=target)
@@ -160,7 +168,7 @@ def host(root, opts):
             require(not dest.is_symlink() and (not dest.exists() or
                     (dest.is_file() and file_hash(dest) == file_hash(source))),
                     "host_file_conflict", file=str(dest))
-        require(not [x for x in existing if re.match(r"^mcbench(?:-jei|-emi|-create|-kubejs|-crt)?-\d", x)],
+        require(not [x for x in existing if re.match(r"^mcbench(?:-[a-z_][a-z0-9_]*)?-\d", x)],
                 "check_existing_host", installed=existing)
         notices = check_extensions(root, target, paths)
         (root/"mods").mkdir(exist_ok=True)

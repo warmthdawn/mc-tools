@@ -84,7 +84,7 @@ def parse():
     session.add_argument("--run-id")
     host = directory(sub.add_parser("host", help="inspect Host installation or add built artifacts"))
     host.add_argument("--install", action="store_true", help="only add missing JARs")
-    host.add_argument("--extension", choices=("jei","emi","create","kubejs","crt"), action="append", default=[])
+    host.add_argument("--extension", choices=sorted(setup_client.EXTENSIONS), action="append", default=[])
     for side in ("client","server"):
         commands = sub.add_parser(side, help="manage a local " + side)
         ops = commands.add_subparsers(dest="action", required=True)

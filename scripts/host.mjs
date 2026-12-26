@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync
 import { tmpdir } from 'node:os'
 import { fail,cli,parse } from '../src/common/cli.mjs'
 import { root,build,dependency,gameJar,execute,jdk,minecraftHome } from '../src/java/runtime.mjs'
-import { archive } from '../src/rg/archive.mjs'
+import { archive,MiB } from '../src/rg/archive.mjs'
+import extensions from '../host/extensions/catalog.json' with {type:'json'}
 
 const host=join(root,'host')
 const resources=join(host,'resources')
@@ -42,30 +43,35 @@ export function jar(dir,dest,manifest){
   execute(jdk('jar'),['--create','--file',dest,'--date=2026-01-01T00:00:00Z',...params,'-C',dir,'.'])
 }
 
-const mods={
-  kubejs:[/^kubejs-forge-2001\.6\.5-.*\.jar$/i,'[2001.6.5,2001.7)'],
-  crt:[/^crafttweaker-forge-1\.20\.1-14\..*\.jar$/i,'[14,15)'],
-  jei:[/^jei-1\.20\.1-forge-.*\.jar$/i,'[15.20.0.130,16)'],
-  emi:[/^emi-.*1\.20\.1.*forge.*\.jar$/i,'[1.1,1.2)'],
-  create:[/^create-1\.20\.1-6\.0\.8\.jar$/i,'[6.0.8]']
-}
-function buildExtension(mod,pack,classes,cp,temp){
-  const [pattern,range]=mods[mod]??[]
-  if(!pattern) fail('usage','未知扩展 '+mod)
-  const folder=join(pack,'mods')
-  const matches=readdirSync(folder).filter(f=>pattern.test(f))
-  if(matches.length!==1) fail('mod_jar_required','需要一份 '+mod+' 模组 JAR，请检查 --pack 目录')
-  const file=join(folder,matches[0])
-  const deps=[classes,...cp,file]
-  if(mod==='kubejs'){
-    const rhino=readdirSync(folder).filter(f=>/^rhino-forge-2001\.2\..*\.jar$/i.test(f))
-    if(rhino.length!==1)fail('mod_jar_required','需要一份 Rhino 2001.2 JAR')
-    deps.push(join(folder,rhino[0]))
+function compileInputs(pack,selected){
+  const ids=new Set()
+  for(const name of selected){
+    if(!Object.hasOwn(extensions,name))fail('usage','未知扩展 '+name)
+    for(const id of Object.keys(extensions[name].requires))ids.add(id)
   }
-  if(mod==='create'){
-    for(const e of archive(file,message=>{throw Error(message)})){
-      if(!/^META-INF\/jarjar\/(?:Ponder-|Registrate-|flywheel-)[^/]*\.jar$/.test(e.name))continue
-      const local=join(temp,'create-'+deps.length+'.jar')
+  const raw=execute(process.execPath,[join(root,'bin/mcenv'),'mods','-C',pack,'--loader','forge','--limit','10000',
+    ...[...ids].flatMap(id=>['--id',id])])
+  const inventory=JSON.parse(raw)
+  if(inventory.nextOffset!==null)fail('too_many_mods','实例包含过多同名模组')
+  const files=new Map()
+  for(const id of ids){
+    const matches=inventory.rows.filter(row=>Object.hasOwn(row.ids,id))
+    if(matches.length!==1)fail('mod_jar_required','需要唯一的 '+id+' 模组声明，请用 mcenv mods --id '+id+' 核对',
+      {files:matches.map(r=>r.file)})
+    files.set(id,join(pack,matches[0].file))
+  }
+  return files
+}
+function buildExtension(mod,files,classes,cp,temp){
+  const {requires:dependencies,side,compileBundled=[]}=extensions[mod]
+  const inputs=[...new Set(Object.keys(dependencies).map(id=>files.get(id)))]
+  const deps=[classes,...cp,...inputs]
+  if(compileBundled.length){
+    let budget=128*MiB
+    for(const e of archive(inputs[0],message=>{throw Error(message)})){
+      if(!e.name.endsWith('.jar')||!compileBundled.some(prefix=>e.name.startsWith('META-INF/jarjar/'+prefix)))continue
+      if(e.size>32*MiB || (budget-=e.size)<0)fail('file_limit','超出内嵌编译依赖读取上限')
+      const local=join(temp,mod+'-'+deps.length+'.jar')
       writeFileSync(local,e.read())
       deps.push(local)
     }
@@ -77,17 +83,16 @@ function buildExtension(mod,pack,classes,cp,temp){
   const id='mcbench_'+mod
   const toml=['modLoader="javafml"','loaderVersion="[47,48)"','license="All Rights Reserved"',
     '[[mods]]','modId="'+id+'"','version="0.1.0"','displayName="MC Bench '+mod+'"','displayTest="IGNORE_ALL_VERSION"']
-  const side=['crt','kubejs','create'].includes(mod)?'BOTH':'CLIENT'
-  const modId=mod==='crt'?'crafttweaker':mod
-  const requires=[['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],[modId,range]]
-  if(mod==='kubejs')requires.push(['rhino','[2001.2.2-build.1,2001.3)'],['architectury','[9.1.12,)'])
+  const requires=[['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],...Object.entries(dependencies)]
   for(const [key,v] of requires){
     toml.push('[[dependencies.'+id+']]','modId="'+key+'"','mandatory=true','versionRange="'+v+'"',
       'ordering="AFTER"','side="'+side+'"')
   }
   writeFileSync(meta,toml.join('\n')+'\n')
+  const script=extensions[mod].script
+  if(script)writeFileSync(join(dirname(meta),'mcbench.'+mod+'.json'),JSON.stringify(script))
   jar(dir,join(build,'mcbench-'+mod+'.jar'))
-  console.log('mcbench-'+mod+'.jar  '+matches[0])
+  console.log('mcbench-'+mod+'.jar  '+Object.keys(dependencies).join(', '))
 }
 function sources(dir){
   return readdirSync(dir,{recursive:true}).filter(p=>p.endsWith('.java')).sort().map(p=>join(dir,p))
@@ -118,12 +123,16 @@ export function buildHost(opts={}){
     jar(dir,join(build,'mcbench.jar'),existsSync(manifest)?manifest:null)
     console.log('mcbench.jar  Forge '+forge)
     if(opts.virtual)buildInput(home,tmp.path)
-    for(const mod of new Set(opts.extension||[]))buildExtension(mod,resolve(opts.pack||process.env.MC_PACK||'.'),dir,compile,tmp.path)
+    const selected=new Set(opts.extension||[])
+    if(selected.size){
+      const files=compileInputs(resolve(opts.pack||process.env.MC_PACK||'.'),selected)
+      for(const mod of selected)buildExtension(mod,files,dir,compile,tmp.path)
+    }
   }finally{tmp.remove()}
 }
 if(import.meta.main)await cli('build-host',args=>{
   const {values:o,positionals}=parse(args,['pack','mc-home','forge','extension'],['virtual'],['extension'])
-  if(o.help){console.log('node scripts/host.mjs --mc-home DIR [--forge 47.4.20] [--virtual] [--pack DIR --extension jei --extension emi --extension create --extension kubejs --extension crt]');return}
+  if(o.help){console.log('node scripts/host.mjs --mc-home DIR [--forge 47.4.20] [--virtual] [--pack DIR --extension NAME ...]\n可用扩展  '+Object.keys(extensions).join(' '));return}
   if(positionals.length)fail('usage','不接受位置参数')
   buildHost(o)
 })
