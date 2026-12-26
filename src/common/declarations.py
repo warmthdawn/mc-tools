@@ -134,6 +134,32 @@ def read_file(z, name, limit=MAX_DESCRIPTOR):
     return z.read(item)
 
 
+def metadata_issue(exc, entry=None):
+    issue = {"code": "unreadable_metadata", "error": type(exc).__name__}
+    if entry:
+        issue["via"] = entry
+    if isinstance(exc, json.JSONDecodeError):
+        issue.update(message=exc.msg, line=exc.lineno, column=exc.colno)
+    elif isinstance(exc, (tomllib.TOMLDecodeError, UnicodeDecodeError)):
+        issue.update(message=str(exc))
+    return issue
+
+
+def local_json(raw, entry, issues):
+    """Allow literal newlines in strings only for read-only inventory, with evidence."""
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        if "Invalid control character" not in exc.msg:
+            raise
+        parsed = json.loads(raw, strict=False)
+        # Do not accept NULs or other control characters.
+        if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", exc.doc):
+            raise
+        issues.append({**metadata_issue(exc, entry), "code": "nonstandard_json", "recovered": True})
+        return parsed
+
+
 def fabric(obj, *, details=False):
     key = obj["id"]
     aliases = [k for k in obj.get("provides", []) if isinstance(k, str)]
@@ -209,8 +235,12 @@ def read(path, target, *, resource=False, details=False):
                 return {"ids": {mod["id"]: mod["version"]}, "rules": [], "format": "quilt-id-only",
                         "names": {mod["id"]: mod.get("metadata", {}).get("name")}}
             if "fabric.mod.json" in names and loader in ("fabric", "quilt", None):
-                obj = json.loads(read_file(z, "fabric.mod.json"))
+                messages = []
+                raw = read_file(z, "fabric.mod.json")
+                obj = local_json(raw, "fabric.mod.json", messages) if details else json.loads(raw)
                 result = fabric(obj, details=details)
+                if messages:
+                    result["issues"] = messages
                 bundled, budget = {}, 64 * 1024 * 1024
                 for jar in obj.get("jars", []):
                     name = jar["file"]
@@ -263,4 +293,4 @@ def read(path, target, *, resource=False, details=False):
         NotImplementedError,
         EOFError,
     ) as e:
-        raise Problem("unreadable_metadata", error=type(e).__name__) from None
+        raise Problem(**metadata_issue(e)) from None

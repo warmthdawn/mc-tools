@@ -10,12 +10,14 @@ from common import Problem, declarations, instance, modfile, require
 def options(p):
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--jar", help="identify one archive, including its SHA-512 and declared links")
-    mode.add_argument("--id", action="append", help="exact ID, alias or bundled ID, repeatable")
-    mode.add_argument("--text", help="filter by ID, name or archive filename")
+    filter_by = p.add_mutually_exclusive_group()
+    filter_by.add_argument("--id", action="append", help="exact ID, alias or bundled ID, repeatable")
+    filter_by.add_argument("--text", help="filter by ID, name or archive filename")
     mode.add_argument("--deps", metavar="ID", help="outgoing dependencies")
     mode.add_argument("--why", metavar="ID", help="reverse dependencies, including absent targets")
     mode.add_argument("--issues", action="store_true", help="unresolved dependencies and conflicts")
     mode.add_argument("--diff", metavar="DIR", help="changes from this instance to another directory")
+    p.add_argument("--top-level", action="store_true", help="only compare directly installed IDs with --diff")
     p.add_argument("--tree", action="store_true", help="follow transitive --deps or --why")
     p.add_argument("--optional", action="store_true", help="include optional declarations on dependency edges")
     p.add_argument("--all", action="store_true", help="also list disabled archives")
@@ -46,11 +48,12 @@ def scan(root, target):
             before = modfile.stamp(path)
             desc = declarations.read(path, target, details=True)
             require(before == modfile.stamp(path), "file_changed")
+            issues.extend({**issue, "file": key} for issue in desc.get("issues", []))
             if desc["format"] in ("unknown", "quilt-id-only", "other-loader") or not desc["ids"]:
                 issues.append({"file": key, "code": "limited_metadata", "format": desc["format"],
                                **({"found": desc["descriptors"]} if "descriptors" in desc else {})})
         except (Problem, OSError) as exc:
-            issues.append({"file": key, "code": exc.detail["code"] if isinstance(exc, Problem) else "read_failed"})
+            issues.append({**(exc.detail if isinstance(exc, Problem) else {"code": "read_failed"}), "file": key})
             desc = {"ids": {}, "format": "unreadable", "rules": []}
         desc["disabled"] = key.lower().endswith(".disabled")
         side = desc.get("side")
@@ -91,18 +94,25 @@ def listing(files, args):
         yield row
 
 
-def providers(files):
+def providers(files, *, top_level=False):
     ids, nested = defaultdict(list), defaultdict(list)
     for file, desc in files.items():
         if desc["active"]:
             for key, version in desc["ids"].items():
-                ids[key].append({"file": file, "version": version})
+                row = {"file": file, "version": version}
+                if key in desc.get("aliases", []):
+                    if top_level:
+                        continue
+                    row["aliasOf"] = next(iter(desc["ids"]))
+                ids[key].append(row)
+            if top_level:
+                continue
             for key, version in desc.get("bundled", {}).items():
                 nested[key].append({"file": file, "version": version, "bundled": True})
     return {**nested, **ids}
 
 
-def dependencies(files, target, args):
+def dependencies(files, target, args, result):
     index = providers(files)
     index["minecraft"] = [{"version": target["mc"]}]
     loader = target["loader"]
@@ -146,29 +156,51 @@ def dependencies(files, target, args):
         require(root in index, "unknown_mod_id", id=root)
         require(not any(r.get("bundled") for r in index[root]), "bundled_edges_unavailable", id=root,
                 found=index[root])
-    queue, seen = deque([(root, 1)]), {root}
+    def canonical(key):
+        src = index.get(key, [])
+        if not args.why and len(src) == 1:
+            return src[0].get("aliasOf", key)
+        return key
+    actual = canonical(root)
+    if actual != root:
+        result["resolved"] = {"id": root, "aliasOf": actual, "file": index[root][0]["file"]}
+    queue, seen = deque([(actual, 1)]), {actual}
     while queue:
         key, depth = queue.popleft()
         for row in edges[key]:
             if args.tree and not args.why and row.get("found") and row["found"][0].get("bundled"):
                 row = {**row, "terminal": "bundled_edges_unavailable"}
             yield dict(row, depth=depth) if args.tree else row
-            adjacent = row["from"] if args.why else row["to"]
+            adjacent = canonical(row["from"] if args.why else row["to"])
             if args.tree and adjacent not in seen and row["kind"] not in ("incompatible", "conflicts"):
                 seen.add(adjacent)
                 queue.append((adjacent, depth + 1))
 
 
-def diff(files, other):
-    left, right = providers(files), providers(other)
+def diff(files, other, top_level):
+    left, right = providers(files, top_level=top_level), providers(other, top_level=top_level)
     for key in sorted(left.keys() | right.keys()):
         if left.get(key) != right.get(key):
             yield {"id": key, "before": left.get(key, []), "after": right.get(key, [])}
 
 
+def filtered(rows, args):
+    for row in rows:
+        keys = {row.get(k) for k in ("id", "from", "to")} - {None}
+        if args.id and not keys.intersection(args.id):
+            continue
+        if args.text:
+            names = [p["file"] for field in ("before", "after", "found") for p in row.get(field, []) if "file" in p]
+            if args.text.casefold() not in " ".join([*keys, row.get("file", ""), *names]).casefold():
+                continue
+        yield row
+
+
 def run(args):
     if args.op == "mods":
         trace = args.why or args.deps
+        require(not (args.id or args.text) or not (trace or args.jar), "filter_requires_list_diff_or_issues")
+        require(not args.top_level or args.diff, "top_level_requires_diff")
         require(not args.tree or trace, "tree_requires_deps_or_why")
         require(not args.optional or trace or args.issues, "optional_requires_dependency_view")
         require(not args.all or not (trace or args.issues or args.diff or args.jar), "all_requires_list")
@@ -192,9 +224,11 @@ def run(args):
         after, problems = scan(other, other_target)
         issues.extend({**issue, "directory": str(other)} for issue in problems)
         result.update(other=str(other), otherTarget=other_target)
-        rows = diff(files, after)
+        rows = filtered(diff(files, after, args.top_level), args)
     elif trace or args.issues:
-        rows = dependencies(files, target, args)
+        rows = dependencies(files, target, args, result)
+        if args.issues:
+            rows = filtered(rows, args)
     else:
         rows = listing(files, args)
     rows = list(rows)

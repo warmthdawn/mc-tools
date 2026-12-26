@@ -52,10 +52,26 @@ class Mods(unittest.TestCase):
         self.assertEqual(self.cli("inspect")["target"]["loader"], "fabric")
         self.assertEqual(self.cli("mods", "--id", "alias")["rows"][0]["aliases"], ["alias"])
         self.assertEqual(self.cli("mods", "--id", "lib")["total"], 2)
+        alias = self.cli("mods", "--deps", "alias")
+        self.assertEqual(alias["resolved"]["aliasOf"], "a")
+        self.assertEqual(alias["rows"][0]["to"], "lib")
+        dest = self.root/"empty"
+        dest.mkdir()
+        delta = self.cli("mods", "--diff", dest, "--id", "alias")
+        self.assertEqual(delta["rows"][0]["before"][0]["aliasOf"], "a")
+        self.assertEqual(self.cli("mods", "--diff", dest, "--top-level")["total"], 2)
         self.assertEqual(self.cli("mods", "--id", "c", "--all")["disabled"], 1)
         self.assertEqual(self.cli("mods", "--issues")["rows"], [])
         self.assertEqual(self.cli("mods", "--deps", "a")["rows"][0]["status"], "ok")
         self.assertEqual(self.cli("mods", "--jar", "mods/b.jar")["declarations"][0]["modId"], "b")
+
+    def test_nonstandard_description(self):
+        with zipfile.ZipFile(self.mods/"demo.jar", "w") as z:
+            z.writestr("fabric.mod.json", '{"id":"demo","description":"first\nnext","version":"1"}')
+        found = self.cli("mods", "--id", "demo")
+        self.assertEqual(found["total"], 1)
+        self.assertEqual(found["issues"][0]["line"], 1)
+        self.assertEqual(found["issues"][0]["code"], "nonstandard_json")
 
     def test_graph(self):
         self.jar("a.jar", "a", depends={"b": "*", "absent": "*"}, recommends={"c": "*"})

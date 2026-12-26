@@ -1,5 +1,4 @@
 """Read a local archive and its own links without contacting any provider."""
-import json
 import re
 import tomllib
 import zipfile
@@ -57,15 +56,15 @@ def hints(path):
                             link(links, "website", m.get("displayURL"), entry, modId=mod_id)
                             link(links, "updates", m.get("updateJSONURL"), entry, modId=mod_id)
                     else:
-                        doc = json.loads(raw)
+                        doc = declarations.local_json(raw, entry, issues)
                         m = doc.get("quilt_loader", doc)
                         attrs = m.get("metadata", m)
                         mods.append({"modId": m["id"], "version": m.get("version"),
                                      "name": attrs.get("name"), "via": entry})
                         for kind, url in attrs.get("contact", {}).items():
                             link(links, kind, url, entry)
-                except (Problem, KeyError, ValueError, TypeError, AttributeError, RuntimeError):
-                    issues.append({"code": "unreadable_metadata", "via": entry})
+                except (Problem, KeyError, ValueError, TypeError, AttributeError, RuntimeError) as exc:
+                    issues.append(declarations.metadata_issue(exc, entry))
             for name in sorted(n for n in names if re.fullmatch(
                     r"META-INF/maven/[^/]+/[^/]+/pom\.properties", n))[:32]:
                 fields = dict(re.findall(r"(?m)^(groupId|artifactId|version)=(\S+)",
