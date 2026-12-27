@@ -64,6 +64,7 @@ mcplay close --ref "$SCREEN"
 | --- | --- |
 | `ftbquests` | 可见的 `quest`、前置 ID、队伍完成情况和能否开始。点开后 `extensions["ftbquests:screen"].data.viewed` 有说明及任务进度，`task` 和 `reward` 提供图标位置 |
 | `ldlib` | 客户端布局中的 `slot`、`tank`、`progress`、按钮和标签。槽位的 `data.slot` 可与 `menu.slots[].index` 对照。储罐有容量、流体和数量 |
+| `gtceu` | 探矿仪已收到的地图数据。用 `--kind deposit --text 铜` 筛选。每种资源有采样数、最高密度格的 `blockX`、`blockZ` 和该格样本数 `peak`。不推测深度。扫描中数据会变化 |
 
 扩展里的 `enabled: true` 表示可以向控件发送点击。以 `--virtual` 启动隔离客户端后，`click --ref` 会移动虚拟指针，等待悬停生效，再次校验控件后点击。控件的业务结果以打开的详情、进度或物品变化为准。只读控件和物品槽不会接收这种点击。
 

@@ -92,15 +92,18 @@ final class RecipeSearch {
         if(type!=null&&kind!=null&&!type.equals(kind))return;
         var codec=GameQueries.recipeKey(recipe,row,"serializer");
         if(serializer!=null&&codec!=null&&!serializer.equals(codec))return;
-        if(type!=null&&kind==null){unknown(row,"type_unavailable");return;}
-        if(serializer!=null&&codec==null){unknown(row,"serializer_unavailable");return;}
+        String unavailable=type!=null&&kind==null?"type_unavailable":
+            serializer!=null&&codec==null?"serializer_unavailable":null;
         var flags=new JsonObject();
         var stacks=new GameQueries.RecipeStacks(details?flags:null);
         if(inputs!=null){
             var reason=inputs.search(recipe,row,stacks,GameQueries.copiesBase(recipe)&&!fluid?output:null);
-            if(reason!=null){unknown(row,reason);return;}
+            if(reason!=null){unknown(row,unavailable==null?reason:unavailable);return;}
             if(!row.has("matchedInput"))return;
         }
+        // A known input miss rules a recipe out independently of an unregistered
+        // type. A possible match stays unresolved and never becomes a hit.
+        if(unavailable!=null){unknown(row,unavailable);return;}
         if(review!=null&&output==null&&fluidInput==null)return;
         if(details||inputs!=null||fluidInput!=null||output!=null){
             var expanded=new JsonObject();

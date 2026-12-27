@@ -58,14 +58,25 @@ public final class GameQueries {
         row.addProperty("mixinEvidence","runtime.MixinMerged");
         if(found.partial)row.addProperty("mixinsPartial",true);
     }
-    private static final Map<String,BiFunction<Recipe<?>,RecipeStacks,JsonObject>> recipeReaders=new ConcurrentSkipListMap<>();
+    public record RecipeSlot(Ingredient ingredient,JsonObject attributes){
+        public RecipeSlot{Objects.requireNonNull(ingredient);}
+    }
+    private record Reader(BiFunction<Recipe<?>,RecipeStacks,JsonObject> outcomes,
+                          Function<Recipe<?>,List<RecipeSlot>> slots){}
+    private static final Map<String,Reader> recipeReaders=new ConcurrentSkipListMap<>();
 
     // Readers are registered by trusted mod adapters. They may only describe the supplied recipe.
     public static void registerRecipeReader(String key,Function<Recipe<?>,JsonObject> read){
         registerRecipeReader(key,(recipe,stacks)->read.apply(recipe));
     }
     public static void registerRecipeReader(String key,BiFunction<Recipe<?>,RecipeStacks,JsonObject> read){
-        if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,read)!=null)
+        registerRecipeReader(key,read,null);
+    }
+    // A reader returns null for an unrelated recipe, an empty list for a
+    // known zero-item recipe. Only materialize outputs after input filtering.
+    public static void registerRecipeReader(String key,BiFunction<Recipe<?>,RecipeStacks,JsonObject> read,
+                                            Function<Recipe<?>,List<RecipeSlot>> slots){
+        if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,new Reader(Objects.requireNonNull(read),slots))!=null)
             throw new IllegalArgumentException(key);
     }
     static List<String> recipeSources(){return List.copyOf(recipeReaders.keySet());}
@@ -127,7 +138,7 @@ public final class GameQueries {
         }else row.add("result",primary);
         for(var reader:recipeReaders.entrySet()){
             try{
-                var data=reader.getValue().apply(recipe,stacks);
+                var data=reader.getValue().outcomes().apply(recipe,stacks);
                 if(data==null)continue;
                 if(flag(data,"partial"))result.addProperty("partial",true);
                 if(data.has("outputs")||data.has("fluids")){
@@ -161,7 +172,8 @@ public final class GameQueries {
                         int slot=number(entry,"slot",-1,127),amount=number(entry,"amount",-1,Integer.MAX_VALUE);
                         if(slot<0||amount<0){incomplete=true;continue;}
                         var hit=obj("source",reader.getKey(),"slot",slot,"id",input.toString(),"amount",amount);
-                        for(String key:List.of("hasNbt","snbt","nbtOmitted"))if(entry.has(key))hit.add(key,entry.get(key));
+                        for(String key:List.of("hasNbt","snbt","nbtOmitted","perTick","chance","maxChance","tierChanceBoost"))
+                            if(entry.has(key))hit.add(key,entry.get(key));
                         fluidInputs.add(hit);
                     }
                     if(incomplete)row.addProperty("fluidInputsPartial",true);
@@ -299,7 +311,30 @@ public final class GameQueries {
     public static final class RecipeStacks {
         private final JsonObject flags;
         private int remaining=32768;
+        private List<Ingredient> inputs;
+        private List<RecipeSlot> slots;
+        String inputSource;
         RecipeStacks(JsonObject flags){this.flags=flags;}
+        List<Ingredient> ingredients(Recipe<?> recipe){
+            if(inputs!=null)return inputs;
+            for(var reader:recipeReaders.entrySet()){
+                var read=reader.getValue().slots();
+                if(read==null)continue;
+                var list=read.apply(recipe);
+                if(list==null)continue;
+                if(slots!=null)throw fail("ambiguous_ingredient_reader");
+                inputSource=reader.getKey();
+                slots=list;
+            }
+            inputs=slots==null?recipe.m_7527_():slots.stream().limit(129).map(RecipeSlot::ingredient).toList();
+            return inputs;
+        }
+        void annotate(JsonObject row,int index){
+            if(slots==null)return;
+            row.addProperty("reader",inputSource);
+            var attrs=slots.get(index).attributes();
+            if(attrs!=null&&attrs.size()!=0)row.add("attributes",attrs);
+        }
         public JsonObject read(ItemStack value){
             return tag(stack(value),value.m_41783_());
         }

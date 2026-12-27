@@ -59,6 +59,7 @@ final class RecipeInputs {
         var match=stacks.read(stack);
         match.addProperty("slot",slot);
         match.addProperty("source",source);
+        stacks.annotate(match,slot);
         if(role!=null)match.addProperty("role",role);
         row.add("matchedInput",match);
     }
@@ -87,7 +88,7 @@ final class RecipeInputs {
             return unknown;
         }
         int slot=-1,seen=0,probes=0;
-        for(var ingredient:recipe.m_7527_()){
+        for(var ingredient:stacks.ingredients(recipe)){
             if(++slot>=MAX_SLOTS)return "ingredient_limit";
             if(ingredient==Ingredient.f_43901_)continue;
             boolean probe=ingredient.getClass()!=Ingredient.class;
@@ -118,7 +119,7 @@ final class RecipeInputs {
                 }catch(RuntimeException|LinkageError ex){unknown="slot_predicate_error";}
             }
         }
-        return slot<0?"opaque_ingredients":unknown;
+        return slot<0&&stacks.inputSource==null?"opaque_ingredients":unknown;
     }
 
     static boolean acceptsBase(RegistryAccess access,SmithingRecipe recipe,String id){
@@ -157,9 +158,10 @@ final class RecipeInputs {
                 "total",incomplete?null:totals[i]));
             return;
         }
-        for(var ingredient:recipe.m_7527_()){
+        for(var ingredient:stacks.ingredients(recipe)){
             if(inputs.size()>=MAX_SLOTS){flags.addProperty("partial",true);break;}
             var slot=new JsonObject();
+            stacks.annotate(slot,inputs.size());
             var options=new JsonArray();
             slot.add("choices",options);
             inputs.add(slot);
@@ -181,7 +183,7 @@ final class RecipeInputs {
                 flags.addProperty("partial",true);
             }
         }
-        row.addProperty("inputSource",inputs.isEmpty()?"unavailable":"Recipe.getIngredients");
-        if(inputs.isEmpty())flags.addProperty("partial",true);
+        row.addProperty("inputSource",stacks.inputSource!=null?stacks.inputSource:inputs.isEmpty()?"unavailable":"Recipe.getIngredients");
+        if(inputs.isEmpty()&&stacks.inputSource==null)flags.addProperty("partial",true);
     }
 }

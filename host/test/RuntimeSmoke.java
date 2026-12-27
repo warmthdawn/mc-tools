@@ -236,6 +236,10 @@ public final class RuntimeSmoke {
                 !str(info,field+"Error").equals(isType?"unregistered":"IllegalStateException"))
                 throw new AssertionError(info);
         }
+        for(String item:List.of("minecraft:dirt","minecraft:stone")){
+            var scoped=RuntimeSearch.find(access,other,obj("kind","recipe","type","minecraft:crafting","input",item));
+            if(num(scoped.get("skipped"))!=(item.endsWith("stone")?1:0))throw new AssertionError(scoped);
+        }
         // A subclass can change assembly without overriding the vanilla preview.
         var customId=ResourceLocation.m_135820_("runtime:custom_trim");
         other.m_44024_(List.of(new SmithingTrimRecipe(customId,ing.get(0),ing.get(0),ing.get(0)){}));
@@ -303,6 +307,21 @@ public final class RuntimeSmoke {
             throw new AssertionError(view);
     }
     private static void checkReaders(RegistryAccess access,RecipeManager recipes){
+        var opaque=recipes.m_44043_(ResourceLocation.m_135820_("minecraft:armor_dye")).orElseThrow();
+        var blank=recipes.m_44043_(ResourceLocation.m_135820_("minecraft:book_cloning")).orElseThrow();
+        var sample=BuiltInRegistries.f_257033_.m_7745_(ResourceLocation.m_135820_("minecraft:quartz"));
+        var itemSlot=new GameQueries.RecipeSlot(Ingredient.m_43929_(sample),obj("count",3,"perTick",true));
+        GameQueries.registerRecipeReader("test_slots",(r,s)->r==opaque?
+            obj("outputs",List.of(obj("id","minecraft:glass","count",4))):null,
+            r->r==opaque?List.of(itemSlot):r==blank?List.of():null);
+        var input=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","minecraft:armor_dye",
+            "input","minecraft:quartz","output","minecraft:glass","details",true));
+        var row=input.getAsJsonArray("rows").get(0).getAsJsonObject();
+        if(GameQueries.flag(input,"partial")||!"test_slots".equals(str(row,"inputSource"))||
+            num(row.getAsJsonObject("matchedInput").getAsJsonObject("attributes").get("count"))!=3||
+            num(row.getAsJsonObject("matchedOutput").get("count"))!=4)throw new AssertionError(input);
+        var none=RuntimeSearch.find(access,recipes,obj("kind","recipe","id","minecraft:book_cloning","input","minecraft:quartz"));
+        if(num(none.get("skipped"))!=0||none.getAsJsonArray("rows").size()!=0)throw new AssertionError(none);
         var iron=obj("kind","recipe","id","demo:iron_from_stone","output","minecraft:iron_ingot");
         var water=obj("kind","recipe","id","demo:iron_from_stone","output","fluid:minecraft:water");
         var gold=obj("kind","recipe","id","demo:iron_from_stone","output","minecraft:gold_ingot");

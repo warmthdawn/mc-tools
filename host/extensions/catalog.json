@@ -31,6 +31,11 @@
     "side": "BOTH",
     "requires": {"gtlcore":"installed","gtceu":"installed","ldlib":"installed"}
   },
+  "gtceu": {
+    "side": "BOTH",
+    "optionalClient": "ProspectorScreen.java",
+    "requires": {"gtceu":"installed","ldlib":"installed"}
+  },
   "ftbquests": {
     "side": "CLIENT",
     "requires": {"ftbquests":"installed","ftblibrary":"installed"}

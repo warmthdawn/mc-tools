@@ -43,6 +43,16 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 
 ### 服务端配方
 
+优先读 `ingredients`、`outputs`、`fluids` 和 `fluidInputs`。某些机器的标准预览 `result` 为空，但可选读取器能取得它们实际公开的列表。宿主统一负责标签解析、候选展开、筛选、分页和未判定项。扩展通过 `GameQueries.registerRecipeReader` 补充专有数据，可以在第三个回调中交回运行时的 `RecipeSlot` 列表。返回 null 表示该读取器不负责此类配方，空列表表示已知没有物品输入。多个读取器同时声明同一配方的输入会报告冲突。
+
+例如，装有 GTCEu 的开发副本可用 `--extension gtceu` 读取能力列表及按刻消耗。它独立于配方查看器和加速兼容插件。下面的查询直接从服务端配方管理器找铜锭到青铜锭的途径。
+
+```sh
+mcquery server recipe --type gtceu:alloy_smelter --input minecraft:copper_ingot --output gtceu:bronze_ingot --details
+```
+
+同一槽的多个 `choices` 是可选项。按刻生效的槽标记 `perTick`，消耗概率为零的物品标记 `consumed: false`。随机数量按上下限描述，概率保留模组的 `chance`、`maxChance` 和 `tierChanceBoost`。配方声明的时长、EU/t 以及条件数在 `extensions.gtceu` 中。机器自身的速度、配方修正和条件仍可能影响运行结果。
+
 直接读当前服务端的配方管理器，含脚本在其中新增、替换或移除配方后的状态。无需本地源文件、脚本框架或配方查看器。客户端需要进入已支持的世界，专服可以直接连接自己的 Host。没有 Host 时请先用 `mcenv session -C "$LAB"` 定位会话。查磁盘声明、脚本和配置用 [mcrg](mcrg.md)。
 
 | 问题 | 在 `mcquery server recipe` 后追加 |

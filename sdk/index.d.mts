@@ -130,15 +130,20 @@ type Resource={source:string,id:string,found:boolean,selected:string|null,stack:
 type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,displayKey?:string,tags?:string[],snbt?:string|null,empty?:boolean,variant:string}
 type StackData={hasNbt?:boolean,snbt?:string,nbtOmitted?:boolean}
 type Ingredient=StackData & {id:string|null,count:number,conditional?:boolean}
+type RecipeTerms={chance?:number|null,maxChance?:number,tierChanceBoost?:number,perTick?:boolean}
+type SlotTerms={reader?:string,attributes?:RecipeTerms & Data}
+type ItemResult=RecipeTerms & {slot?:number,alternatives?:number} & (Ingredient|
+  (StackData & Id & {minCount:number,maxCount:number,count?:never}))
+type FluidResult=RecipeTerms & StackData & Id & {amount:number,slot?:number}
 type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,width?:number,height?:number,result?:Ingredient,preview?:Ingredient,
   typeError?:string,serializerError?:string,
   conditional?:boolean,relation?:'single'|'base'|'independent',
-  inputSource?:'Recipe.getIngredients'|'SmithingRecipe'|'unavailable',inputError?:string,
-  matchedInput?:((Ingredient|(StackData & Id & {amount:number})) & {slot:number,source:string,role?:'base'|'template'|'addition'}),
-  fluidInputs?:(StackData & {slot:number,id:string,amount:number,source:string})[],fluidInputsPartial?:boolean,reason?:string,partial?:boolean,special?:boolean,
-  matchedOutput?:Ingredient & {chance?:number|null}|(StackData & Id & {amount:number}),outputsOmitted?:number,fluidsOmitted?:number,
-  ingredients?:{empty?:boolean,choices:Ingredient[],total:number|null,role?:string,opaque?:boolean,error?:string}[],outputs?:(Ingredient & {chance?:number|null})[],
-  fluids?:(StackData & Id & {amount:number})[],outputSources?:string[],
+  inputSource?:string,inputError?:string,
+  matchedInput?:((Ingredient|FluidResult) & SlotTerms & {slot:number,source:string,role?:'base'|'template'|'addition'}),
+  fluidInputs?:(FluidResult & {slot:number,source:string})[],fluidInputsPartial?:boolean,reason?:string,partial?:boolean,special?:boolean,
+  matchedOutput?:ItemResult|FluidResult,outputsOmitted?:number,fluidsOmitted?:number,
+  ingredients?:(SlotTerms & {empty?:boolean,choices:Ingredient[],total:number|null,role?:string,opaque?:boolean,error?:string})[],outputs?:ItemResult[],
+  fluids?:FluidResult[],outputSources?:string[],
   outputCoverage?:{items:'single'|'base'|'primary'|'reader'|'none',fluids:'empty'|'reader'|'none'},primaryError?:string,
   extensions?:Record<string,Data>,detailError?:string}
 type ViewerItem=string|{fluid:string}
