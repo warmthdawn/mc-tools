@@ -22,6 +22,13 @@ description: 用 mc-tools 为 Minecraft 整合包定位本地模组与依赖、�
 - **资源和代码来源**　先用 [mcrg](../../../docs/mcrg.md) 的 --field、--group-by 和 --cat 缩小范围。查加载顺序用 `mcquery server resource --id "$RESOURCE"`，客户端资源改用 client，必要时加 --content 读取胜出文件。查类用 `mcjava class "$CLASS" mods --game --mixins --json`。skippedNested 非零时按需限定 JAR 并加 --nested。mixedBy 的 declared 只表明注解目标，运行时 --mixins 也只覆盖可观察到的合并方法。定位到方法后才用 mcdecomp。
 - **启动失败**　先读 mcenv 返回的 diagnostic。用 `mcenv diagnose --run-id "$RUN"` 取同次异常链，缺上下文时按 source 取 --full。外部启动用 --local，核对文件时间。保留异常、Caused by、相关文件和行号，分清首个错误与退出时的连带异常。只引用脱敏内容。
 
+## 玩家界面与等待
+
+- 看 `mcquery session` 的 `screenReaders` 和 `recipeReaders`。先用 `mcplay screen --text 关键词 --limit 5`、`menu`、`hud` 或 `inspect` 查局部状态。任务用 `--kind quest`，储罐用 `--kind tank`，探矿仪用 `--kind deposit`。可见范围和读取器覆盖不完整时，不据此断言目标不存在。
+- 槽位操作优先用 `slot`，保留回执里的新引用，只输出变化的槽位和目标状态。`sent: true` 或断线后先看背包与光标，不能盲目重发。重复遇到同一种自绘界面时，考虑扩展 [界面读取器](../../../docs/mcplay.md#控件和可选插件)。
+- 结构化数据解答不了当前问题时才截一张图。批量操作只回传关键变化，不逐步读图，不批量展示历史截图。跨 CLI 调用传上一帧 `--since-frame` 或上一张图的 `--since`。遇到 `skipped` 或 `unchanged` 不再读图。只有需要观察未被读取器覆盖的自绘状态时才强制取新图。
+- 测试副本等待机器加工时可用 [持续加速](../../../docs/mcctl.md#持续加速)，只加速一台机器用半径 0。脚本优先 `host.ctl.withSpeed`。用进度增量和服务端产物验证效果，设置超时，结束时恢复。
+
 ## 修改和确认
 
 1. 从 [mcquery](../../../docs/mcquery.md) 查目标阶段支持的事件、签名与注册表。把候选交给 `mcdev check - --path "$RELATIVE_PATH"`，磁盘文件可用 --pack 指定根。按 diagnostics 中的 lookup 缩小查询。partial、unsupported 和 skipped 说明哪些检查尚未覆盖。

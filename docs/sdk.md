@@ -11,6 +11,9 @@
 | `await mcenv.session({directory,runId})` | 受管进程的私有会话目录 |
 | `await host.query.server.recipe({output:'minecraft:stick',details:true})` | 当前途径、各原料槽的候选、产物与覆盖范围 |
 | `await host.query.server.recipe({input:'minecraft:oak_planks'})` | 当前用途、首个命中槽、展示产物和未判定原因 |
+| `await host.play.screen({kind:'tank',limit:4})` | 当前界面可见的储罐控件和读取覆盖情况 |
+| `await host.play.slot({ref,mode:'shift'})` | 新菜单引用及本次操作的槽位变化回执 |
+| `await host.ctl.withSpeed({rate:4,center:[3,64,5],radius:0},run)` | 在回调期间加速指定机器，退出时释放租约 |
 | `await mcrg.search({pack,ref:['minecraft:iron_ingot','minecraft:gold_ingot'],type:'loot',nested:true})` | 文件中显式写出的引用与位置 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |
@@ -21,6 +24,18 @@
 | `await mcbench.connect({session})` | 共享同一游戏会话的 query、play、watch、ctl、dev |
 
 参数名用 camelCase，例如 CLI 的 --loader-version 对应 loaderVersion，--run-id 对应 runId。多值选项传数组。mcget.plan 和 mcget.add 的第一个参数是项目数组，按整包导入可传空数组和第二参数 `{from, directory}`。下载与进程接口的参数和结果经结构化传输，不经过 shell。客户端启动在内存中传 auth 对象，字段见 [mcenv](mcenv.md)。切勿把凭据硬编码进脚本。
+
+## 界面观察
+
+先查 [mcplay 控件及菜单](mcplay.md#控件和可选插件)。需要看到未知图形时，给同一个 `play` 连接重复传入当前 `frame`，它会跳过没变化的界面。只在结果里确实返回了新路径时查看文件，批量操作可在最后选择一张。
+
+```js
+const screen = await host.play.screen({text:'蒸汽',limit:4})
+if (screen?.widgetSource === 'none') {
+  const result = await host.play.capture({frame:screen.frame, out:`ui-${Date.now()}.png`})
+  if (result.path) console.log(result.path)
+}
+```
 
 ## 一次玩家操作
 

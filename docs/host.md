@@ -11,6 +11,24 @@ mcenv host -C "$LAB" --install --extension jei
 
 可选扩展的模组依赖、适用端和脚本入口保存在 [扩展清单](../host/extensions/catalog.json)。扩展构建用 mcenv mods 按实际声明 ID 选择唯一启用的归档，允许用户重命名 JAR。缺失时会列出要核对的 ID。
 
+下列四个扩展分别构建、安装，均按目标目录实际安装的依赖版本编译。基础 Host 无需这些模组。更换相关模组版本后重新构建。
+
+| `--extension` | 适用端 | 读取或控制的范围 |
+| --- | --- | --- |
+| `ftbquests` | 客户端 | FTB Quests 任务页、任务详情、依赖与进度 |
+| `ldlib` | 客户端 | LDLib 容器的真实槽位、储罐、进度和交互控件 |
+| `gtceu` | 两端 | 服务端读取 GTCEu 的物品及流体配方，客户端可选读取探矿仪地图 |
+| `gtlcore` | 两端 | 仅在加速作用期间适配 GTLCore 的机器更新间隔。只在需要该行为且已安装 GTLCore 的测试副本中启用 |
+
+例如，目标实例有 FTB Quests 和 LDLib 时，在新开发副本中按需安装界面读取器。
+
+```sh
+node scripts/host.mjs --virtual --pack "$MC_PACK" --extension ftbquests --extension ldlib
+mcenv host -C "$LAB" --install --extension ftbquests --extension ldlib
+```
+
+使用 `--bench --virtual` 启动该客户端后，进入本地世界并用 `mcquery session` 查看 `screenReaders` 和 `recipeReaders`。新增界面适配时，在扩展的客户端初始化代码中调用 `ScreenReaders.register(1,id,reader)`。只读取当前屏幕，用 `view.describe` 提供界面摘要、`view.add` 申明可见元素、`view.truncate` 报告缺失。插件不能注册替代游戏操作的点击回调。插件的 `mcbench_扩展名.mixins.json` 只随对应扩展 JAR 打包。
+
 第一条构建命令只要本机已安装的 Forge 1.20.1 共享库和 JDK 17 或 21。第二条按需选择，以目标实例 mods 里的 JEI 15、EMI 1.1 或 Create 编译对应扩展。生成物在 build 下。只安装目标客户端实际需要的扩展。安装前按 JAR 内声明的模组 ID 和依赖范围检查，跳过 .disabled 文件。缺少依赖和明确的版本冲突会在写入前中止。无法比较的版本会保留 notices，实际兼容性由目标加载器验证。查询、安装、--bench 启动预检均按启用的模组 ID 定位 Host 和扩展。相同内容改名后仍可使用。同 ID 有多份或内容不同时，安装会报告冲突并保留原文件。主机也可以放在已安装 Forge 1.20.1 的独立专服测试目录。JEI 和 EMI 扩展限客户端。不要把开发工具加入发布包。
 
 Create 扩展按目标实例的版本编译并写入对应的精确依赖。更换版本时请针对目标实例重建。配方读取器独立编译，可选的客户端 HUD 和交互区域若编译失败会显示编译器诊断，生成的 JAR 只含读取器。已实测 0.5.1.j 的配方读取和 6.0.8 的完整扩展构建。
