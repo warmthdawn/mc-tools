@@ -25,8 +25,8 @@ final class ServerViews {
     private final String epoch=UUID.randomUUID().toString().substring(0,12);
     private long sequence;
     ServerViews(ServerLevel level) {this.level=level;}
-    private static int[] xyz(BlockPos p) {return new int[]{p.m_123341_(),p.m_123342_(),p.m_123343_()};}
-    private static BlockPos pos(JsonElement v) {
+    static int[] xyz(BlockPos p) {return new int[]{p.m_123341_(),p.m_123342_(),p.m_123343_()};}
+    static BlockPos pos(JsonElement v) {
         if (v==null || !v.isJsonArray() || v.getAsJsonArray().size()!=3) throw fail("bad_position");
         var a=v.getAsJsonArray();
         return new BlockPos(num(a.get(0)),num(a.get(1)),num(a.get(2)));

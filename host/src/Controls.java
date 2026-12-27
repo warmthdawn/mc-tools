@@ -17,7 +17,7 @@ import static dev.mcbench.Wire.*;
 @Mod.EventBusSubscriber(modid="mcbench")
 public final class Controls {
     static final List<String> OPS=List.of("control.status","control.pause","control.step","control.resume",
-        "control.command","control.data");
+        "control.speed","control.command","control.data");
     static final AtomicLong changes=new AtomicLong();
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent e){
         if(!Workbench.enabled())return;
@@ -76,6 +76,7 @@ public final class Controls {
     static CompletableFuture<JsonObject> start(MinecraftServer server,ServerPlayer player,String op,JsonObject a){
         if(!server.m_130010_())throw fail("server_stopping");
         return switch(op){
+            case "control.speed" -> LevelClock.live.control(op,a,RegionClock.select(server,player,a));
             case "control.command" -> CompletableFuture.completedFuture(command(server,player,a));
             case "control.data" -> reload(CoreSurface.reloadSelected(server),"server");
             default -> LevelClock.live.control(op,a);

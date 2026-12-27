@@ -13,7 +13,7 @@
 | [mcquery](docs/mcquery.md) | 已加载的注册表、配方、模组、资源与脚本 API |
 | [mcplay](docs/mcplay.md) | 玩家、当前世界、界面、操作和输入 |
 | [mcwatch](docs/mcwatch.md) | 订阅和回看 Host 捕获的事件 |
-| [mcctl](docs/mcctl.md) | 暂停、按正常节奏步进、恢复、命令和重载 |
+| [mcctl](docs/mcctl.md) | 全局或区域持续加速、暂停、步进、恢复、命令和重载 |
 | [mcdev](docs/mcdev.md) | 使用目标环境检查候选文件 |
 
 ## 配方从运行时查起

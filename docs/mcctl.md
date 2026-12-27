@@ -13,7 +13,43 @@ mcctl resume --lease "$LEASE"
 
 命令使用服务端控制台权限。仅在可信的开发副本中运行。集成服可以传 `--as player` 使用本地玩家权限和位置。原样返回命令值和捕获的文字反馈。返回值 0 的含义取决于命令。
 
-**目前不支持世界加速。** `step` 只控制暂停后放行多少个正常服务器 tick。以 20 TPS 连续运行时，`step --ticks 200` 约需 10 秒。服务器卡顿时会更久。等待机器加工时保持世界运行，用 [mcplay inspect](mcplay.md#方块与机器) 检查输出槽，并给等待设上限。
+## 持续加速
+
+`speed` 启用倍率后立即返回。世界继续运行，可以同时用 `mcplay` 操作或检查产物。倍率是 2 到 32 的整数，`seconds` 是现实时间的租约上限，默认 60 秒，最长 600 秒。把返回的 `lease` 保存在脚本中。调整、续期或恢复时带上它，租约到期自动恢复 1 倍。暂停与加速共用一个租约。
+
+```sh
+mcctl speed 4 --seconds 45
+mcctl status
+mcctl speed 2 --seconds 30 --lease "$LEASE"
+mcctl resume --lease "$LEASE"
+```
+
+- **整个世界**  缩短服务端两刻之间的等待，保留正常的服务器更新流程。4 倍的目标是 80 TPS，实际取决于负载。用 `speed.worldTps` 看实测速度。游戏本身暂停时仍会暂停。
+- **指定区域**  同时给出 `--center '[x,y,z]'` 和 `--radius N`，选择沿三轴各延伸 N 格、包含边界的立方体。0 只选中心一格，最大 32。调整倍率时再次带上范围，省略范围会切换到全局。集成服默认玩家所在维度，独立服默认主世界，可指定 `--dimension`。范围未完整加载会报错。
+- 区域内仅对游戏当刻实际选择的方块实体增加更新轮次，保留遍历顺序，跳过被移除、替换或停止更新的目标。世界时间、玩家、随机刻、计划刻和区外机器维持原速。相邻的物品、能量和流体传输仍会影响区外。单轮目标超过 512 个、额外更新超过时间预算或发生异常时，自动停下并在 `lastSpeed.reason` 中说明原因。
+- `speed.region.extraCalls` 统计实际调用次数。某些模组按现实时间或另一个调度器工作，请用 [mcplay inspect](mcplay.md#方块与机器) 或 `mcplay screen --kind progress` 核对实际进度。GTLCore 的机器有 40 毫秒间隔限制，测试该版本时可另装 `--extension gtlcore`。该扩展只在加速期间调节选中机器的更新间隔。
+- 区域内的更新回调临时看到递增的游戏刻，离开回调就恢复真实游戏时间。把绝对时间写入存档的机器可能因此延迟，依赖全局事件的机器也可能保持原速。请在开发副本中使用。优先选择全局加速来验证完整的机器网络。
+
+```sh
+mcctl speed 4 --center '[3,64,5]' --radius 0 --seconds 30
+mcctl resume --lease "$LEASE"
+```
+
+脚本可使用 `withSpeed`，正常返回和抛错都会尝试释放租约。下面等待输出槽变化，最多等待 15 秒。请按当前机器的槽位和物品 ID 调整条件。
+
+```js
+await host.ctl.withSpeed({rate: 4, center: [3,64,5], radius: 0, seconds: 30}, async () => {
+  const until = Date.now() + 15000
+  do {
+    const menu = await host.play.menu()
+    if (menu.slots.some(s => s.index === 2 && s.item === 'minecraft:glass')) return
+    await new Promise(resolve => setTimeout(resolve, 250))
+  } while (Date.now() < until)
+  throw new Error('等待产物超时')
+})
+```
+
+## 重载和暂停
 
 data 重载服务端已选数据包，resources 重载客户端资源。等待游戏返回的异步任务完成。hostReload 是经本 Host 完成的重载次数，verified 初始为 false。由调用方用 mcquery 和 mcplay 确认目标内容。旧引用会失效。只在明确知道脚本框架提供何种命令时调用该命令。注册阶段的变更按需经 mcenv 重启实例。
 

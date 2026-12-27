@@ -204,7 +204,12 @@ export interface Watch {
   read(options?:Events):Async<EventBatch>
   follow(options?:Events & {signal?:{readonly aborted:boolean}}):AsyncGenerator<EventBatch>
 }
-type Clock={scope:'server.levels',paused:boolean,simulated:number,remaining:number,leaseMs:number,available:boolean}
+type SpeedOptions={rate:number,seconds?:number,lease?:string} & (
+  {center:XYZ,radius:number,dimension?:string}|{center?:never,radius?:never,dimension?:never})
+type SpeedStats={rate:number,worldRate:number,worldTicks:number,elapsedMs:number,worldTps:number,
+  region?:{scope:'block_entities',center:XYZ,radius:number,dimension:string,tickers:number,extraRounds:number,extraCalls:number,
+    failure?:{pos:XYZ,type:string,message:string|null}}}
+type Clock={rate:number,worldSpeedAvailable:boolean,speed?:SpeedStats,lastSpeed?:SpeedStats & {reason:string},scope:'server.levels',paused:boolean,simulated:number,remaining:number,leaseMs:number,available:boolean}
 type Step=Clock & {from:number,advanced:number}
 type Hold=Clock & {lease:string,wasPaused:boolean}
 type Held={lease:string,step(ticks?:number):Async<Step>,renew():Async<Hold>}
@@ -212,6 +217,8 @@ export interface Control {
   status():Async<Clock>
   command(options:{text:string,as?:'console'|'player'}):Async<{sent:boolean,value:number,messages:string[],partial:boolean,request:string}>
   reload(options:{scope:'resources'|'data'}):Async<{request:string,completed:boolean,verified:boolean,hostReload:number}>
+  speed(options:SpeedOptions):Async<Hold>
+  withSpeed<T>(options:SpeedOptions & {lease?:never},run:(control:Pick<Held,'lease'|'renew'>)=>T|Promise<T>):Async<T>
   pause(options?:{lease?:string,seconds?:number}):Async<Hold>
   step(options:{lease:string,ticks?:number}):Async<Step>
   resume(options:{lease:string}):Async<Clock>

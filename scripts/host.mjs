@@ -111,7 +111,14 @@ function buildExtension(mod,files,classes,cp,temp){
   writeFileSync(meta,toml.join('\n')+'\n')
   const script=extensions[mod].script
   if(script)writeFileSync(join(dirname(meta),'mcbench.'+mod+'.json'),JSON.stringify(script))
-  jar(dir,join(build,'mcbench-'+mod+'.jar'))
+  const config=id+'.mixins.json'
+  let manifest
+  if(existsSync(join(src,config))){
+    cpSync(join(src,config),join(dir,config))
+    manifest=join(temp,id+'.mf')
+    writeFileSync(manifest,'Manifest-Version: 1.0\nMixinConfigs: '+config+'\n\n')
+  }
+  jar(dir,join(build,'mcbench-'+mod+'.jar'),manifest)
   console.log('mcbench-'+mod+'.jar  '+Object.keys(dependencies).join(', '))
 }
 function sources(dir){

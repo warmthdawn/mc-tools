@@ -27,6 +27,10 @@
     "requires": {"emi": "[1.1,1.2)"},
     "viewer": {"includeHidden": false}
   },
+  "gtlcore": {
+    "side": "BOTH",
+    "requires": {"gtlcore":"installed","gtceu":"installed","ldlib":"installed"}
+  },
   "create": {
     "side": "BOTH",
     "requires": {"create": "installed"},

@@ -3,6 +3,6 @@
   "minVersion": "0.8.5",
   "package": "dev.mcbench.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["LevelMixin"],
+  "mixins": ["LevelMixin","ServerLoopMixin","TickerMixin"],
   "injectors": { "defaultRequire": 1 }
 }
