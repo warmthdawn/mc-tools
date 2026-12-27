@@ -7,6 +7,7 @@ import { archive,MiB } from '../src/rg/archive.mjs'
 import extensions from '../host/extensions/catalog.json' with {type:'json'}
 
 import pkg from '../package.json' with {type:'json'}
+import { recordBuild } from './release.mjs'
 
 const host=join(root,'host')
 const resources=join(host,'resources')
@@ -114,6 +115,11 @@ function buildExtension(mod,files,classes,cp,temp){
   const script=extensions[mod].script
   if(script)writeFileSync(join(dirname(meta),'mcbench.'+mod+'.json'),JSON.stringify(script))
   jar(dir,join(build,'mcbench-'+mod+'.jar'))
+  const compiledAgainst=Object.fromEntries(Object.keys(dependencies).map(key=>[key,files.get(key).version]))
+  const requiresMods=Object.fromEntries(Object.entries(dependencies).map(([key,spec])=>
+    [key,spec==='installed'?'['+compiledAgainst[key]+']':spec]))
+  recordBuild('mcbench-'+mod+'.jar',{id,loader:'forge',minecraft:'1.20.1',side,requires:requiresMods,compiledAgainst,
+    ...(optional?{clientReader:existsSync(join(dir,'dev','mcbench'+mod,optionalClient.replace('.java','.class')))}:{})})
   console.log('mcbench-'+mod+'.jar  '+Object.keys(dependencies).join(', '))
 }
 function sources(dir){
@@ -130,6 +136,8 @@ function buildInput(home,tmp){
   const manifest=join(tmp,'agent.mf')
   writeFileSync(manifest,'Manifest-Version: 1.0\nPremain-Class: dev.mcbenchinput.Agent\nBoot-Class-Path: mcbench-device.jar\n\n')
   jar(agent,join(build,'mcbench-input.jar'),manifest)
+  recordBuild('mcbench-device.jar',{role:'virtual-device'})
+  recordBuild('mcbench-input.jar',{role:'virtual-agent'})
   console.log('mcbench-input.jar  + mcbench-device.jar')
 }
 function buildPlugins(home,tmp){
@@ -141,6 +149,7 @@ function buildPlugins(home,tmp){
   const manifest=join(tmp,'plugins.mf')
   writeFileSync(manifest,'Manifest-Version: 1.0\nPremain-Class: dev.mcbenchjs.Agent\n\n')
   jar(dir,join(build,'mcbench-plugins.jar'),manifest)
+  recordBuild('mcbench-plugins.jar',{role:'startup-agent'})
   console.log('mcbench-plugins.jar  project scripts')
 }
 export function buildHost(opts={}){
@@ -156,6 +165,7 @@ export function buildHost(opts={}){
     writeFileSync(toml,readFileSync(toml,'utf8').replace('${benchVersion}',pkg.version))
     const manifest=join(host,'MANIFEST.MF')
     jar(dir,join(build,'mcbench.jar'),existsSync(manifest)?manifest:null)
+    recordBuild('mcbench.jar',{id:'mcbench',minecraft:'1.20.1',loader:'forge',loaderRange:'[47,48)',compiledAgainst:forge})
     console.log('mcbench.jar  Forge '+forge)
     buildPlugins(home,tmp.path)
     if(opts.virtual)buildInput(home,tmp.path)

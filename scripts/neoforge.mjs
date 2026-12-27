@@ -6,6 +6,7 @@ import {join,basename} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {root,build,mappings,minecraftHome} from '../src/java/runtime.mjs'
 import {cli,fail,parse} from '../src/common/cli.mjs'
+import {recordBuild} from './release.mjs'
 
 const host=join(root,'host'),neo=join(host,'neoforge')
 const aliases={
@@ -74,4 +75,6 @@ if(import.meta.main)await cli('neoforge',args=>{
     {stdio:'inherit'})
   if(child.error)throw child.error
   if(child.status!==0)fail('neoforge_build_failed','NeoForge 1.21.1 构建失败')
+  recordBuild('mcbench-neoforge-1.21.1.jar',{id:'mcbench',minecraft:'1.21.1',loader:'neoforge',
+    loaderRange:'[21.1,21.2)',compiledAgainst:'21.1.251',requires:{neoforge:'[21.1,21.2)'}})
 })
