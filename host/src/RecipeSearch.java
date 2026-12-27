@@ -95,7 +95,7 @@ final class RecipeSearch {
         String unavailable=type!=null&&kind==null?"type_unavailable":
             serializer!=null&&codec==null?"serializer_unavailable":null;
         var flags=new JsonObject();
-        var stacks=new GameQueries.RecipeStacks(details?flags:null);
+        var stacks=new GameQueries.RecipeStacks(details?flags:null,access);
         stacks.recipeId=str(row,"id");
         if(inputs!=null){
             var reason=inputs.search(recipe,row,stacks,GameQueries.copiesBase(recipe)&&!fluid?output:null);
@@ -178,7 +178,7 @@ final class RecipeSearch {
                 var id=it.next();
                 scanned++;
                 if(!id.toString().contains(text))continue;
-                var recipe=manager.m_44043_(id).orElse(null);
+                var recipe=Platform.recipe(manager,id);
                 if(recipe==null)continue;
                 var row=new JsonObject();
                 row.addProperty("id",id.toString());

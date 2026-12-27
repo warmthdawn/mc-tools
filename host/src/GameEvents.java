@@ -43,7 +43,7 @@ public final class GameEvents {
         data.add("pos",JSON.toJsonTree(new int[]{pos.m_123341_(),pos.m_123342_(),pos.m_123343_()}));
         data.addProperty("id",Objects.toString(ForgeRegistries.BLOCKS.getKey(state.m_60734_()),null));
         data.addProperty("cancelled",cancelled);
-        Events.live.add(kind,"server","forge",data);
+        Events.live.add(kind,"server",Platform.LOADER,data);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
     public static void use(PlayerInteractEvent.RightClickBlock e){
@@ -68,32 +68,31 @@ public final class GameEvents {
         var data=context(actor);
         data.addProperty("id",Objects.toString(ForgeRegistries.ENTITY_TYPES.getKey(actor.m_6095_()),null));
         data.addProperty("cancelled",e.isCanceled());
-        Events.live.add("entity.death","server","forge",data);
+        Events.live.add("entity.death","server",Platform.LOADER,data);
     }
-    private static void item(String kind,Entity actor,ItemStack stack){
+    static void item(String kind,Entity actor,ItemStack stack){
         if(!active(actor))return;
         var data=context(actor);
         data.add("stack",GameQueries.stack(stack));
-        Events.live.add(kind,"server","forge",data);
+        Events.live.add(kind,"server",Platform.LOADER,data);
     }
-    @SubscribeEvent public static void pickup(PlayerEvent.ItemPickupEvent e){item("item.pickup",e.getEntity(),e.getStack());}
     @SubscribeEvent public static void craft(PlayerEvent.ItemCraftedEvent e){item("item.craft",e.getEntity(),e.getCrafting());}
     @SubscribeEvent public static void smelt(PlayerEvent.ItemSmeltedEvent e){item("item.smelt",e.getEntity(),e.getSmelting());}
     @SubscribeEvent public static void menu(PlayerContainerEvent e){
         if(!active(e.getEntity()))return;
         var data=context(e.getEntity());
         data.addProperty("type",e.getContainer().getClass().getName());
-        Events.live.add(e instanceof PlayerContainerEvent.Open?"menu.open":"menu.close","server","forge",data);
+        Events.live.add(e instanceof PlayerContainerEvent.Open?"menu.open":"menu.close","server",Platform.LOADER,data);
     }
-    @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent e){
-        if(e.phase!=TickEvent.Phase.END||!active(e.player))return;
-        var main=e.player.m_21205_();
-        var off=e.player.m_21206_();
+    static void tick(Player player){
+        if(!active(player))return;
+        var main=player.m_21205_();
+        var off=player.m_21206_();
         var now=new Hand(Objects.toString(ForgeRegistries.ITEMS.getKey(main.m_41720_()),null),main.m_41613_(),
-            Objects.toString(ForgeRegistries.ITEMS.getKey(off.m_41720_()),null),off.m_41613_(),e.player.m_150109_().f_35977_);
-        var old=hands.put(e.player,now);
+            Objects.toString(ForgeRegistries.ITEMS.getKey(off.m_41720_()),null),off.m_41613_(),player.m_150109_().f_35977_);
+        var old=hands.put(player,now);
         if(old==null||old.equals(now))return;
-        var data=context(e.player);
+        var data=context(player);
         data.add("before",JSON.toJsonTree(old));
         data.add("after",JSON.toJsonTree(now));
         Events.live.add("player.hands","server","tick.sample",data);

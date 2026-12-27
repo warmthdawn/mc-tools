@@ -145,20 +145,27 @@ def unique_host(found):
         require(len(paths) < 2, "duplicate_mod_id", id=key, files=[p.name for p in paths])
 
 
+HOST_BUILDS = {("forge", "1.20.1"): "mcbench.jar", ("neoforge", "1.21.1"): "mcbench-neoforge-1.21.1.jar"}
+
+
 def host(root, opts):
     require(root.is_dir() and not (root/"mods").is_symlink(), "invalid_instance")
     require(all(name in EXTENSIONS and re.fullmatch(r"[a-z][a-z0-9_]*",name) for name in opts.extension),
             "unknown_extension")
-    names = ["mcbench"] + ["mcbench-"+key for key in dict.fromkeys(opts.extension)]
-    sources = [BUILD/(name+".jar") for name in names]
+    target = instance.inspect(root, partial=True)
+    artifact = HOST_BUILDS.get((target["loader"],target["mc"]))
+    available = [k for k,v in EXTENSIONS.items() if artifact and
+                 target["loader"] == v["loader"] and target["mc"] == v["minecraft"]]
+    sources = {"mcbench": BUILD/artifact} if artifact else {}
+    sources.update({"mcbench_"+k:BUILD/("mcbench-"+k+".jar") for k in opts.extension if k in available})
     if not opts.install:
-        _, found, issues = host_files(root, instance.inspect(root, partial=True))
+        _, found, issues = host_files(root, target)
         return {"directory":str(root), "installed":sorted({p.name for paths in found.values() for p in paths}),
-                "extensions":sorted(EXTENSIONS), "built":[str(p) for p in sources if p.is_file()], "issues":issues}
+                "target":target, "supported":bool(artifact), "extensions":sorted(available),
+                "built":[str(p) for p in sources.values() if p.is_file()], "issues":issues}
     with lock(root):
-        target = instance.inspect(root, partial=True)
-        require(target["mc"] == "1.20.1" and target["loader"] == "forge",
-                "host_requires_forge_1_20_1", target=target)
+        require(artifact, "unsupported_host_target", target=target)
+        require(set(opts.extension).issubset(available), "extension_target_mismatch", target=target, available=available)
         if target["side"] == "server":
             client_only = [f"mcbench-{k}.jar" for k in opts.extension if EXTENSIONS[k]["side"] == "CLIENT"]
             require(not client_only, "client_extension_on_server", files=client_only)
@@ -166,13 +173,12 @@ def host(root, opts):
         unique_host(found)
         active = {k:v for k,v in files.items() if v["active"]}
         paths, touched = [], set()
-        for source in sources:
+        for key, source in sources.items():
             require(source.is_file(), "host_build_required", file=str(source))
-            key = source.stem.replace("-", "_")
             desc = declarations.read(source, target)
             require(key in desc["ids"], "invalid_host_build", file=source.name)
             installed = found[key]
-            dest = installed[0] if installed else root/"mods"/source.name
+            dest = installed[0] if installed else root/"mods"/(key.replace("_","-")+".jar")
             require(not dest.is_symlink() and (not dest.exists() or
                     (dest.is_file() and file_hash(dest) == file_hash(source))),
                     "host_file_conflict", file=str(dest), id=key)
@@ -199,7 +205,7 @@ def host(root, opts):
                 for source, dest in paths:
                     if dest.exists():
                         continue
-                    part = Path(tmp)/source.name
+                    part = Path(tmp)/dest.name
                     shutil.copyfile(source,part)
                     os.link(part, dest)
                     added.append(dest)

@@ -179,7 +179,7 @@ final class ServerViews {
             }
             case "forge:items" -> {
                 fields(q,"from","face","slots");
-                yield CapsSurface.access(be,ForgeCapabilities.ITEM_HANDLER,face(q),h->slots(h.getSlots(),q,h::getStackInSlot));
+                yield PlatformCaps.access(be,ForgeCapabilities.ITEM_HANDLER,face(q),h->slots(h.getSlots(),q,h::getStackInSlot));
             }
             case "forge:energy" -> {
                 fields(q,"from","face");
@@ -188,7 +188,7 @@ final class ServerViews {
             }
             case "forge:fluids" -> {
                 fields(q,"from","face");
-                yield CapsSurface.access(be,ForgeCapabilities.FLUID_HANDLER,face(q),h->{
+                yield PlatformCaps.access(be,ForgeCapabilities.FLUID_HANDLER,face(q),h->{
                     if (h.getTanks()>64) throw fail("too_many_tanks");
                     var tanks=new JsonArray();
                     for (int i=0;i<h.getTanks();i++) {
@@ -256,7 +256,7 @@ final class ServerViews {
             int moved;
             if (kind.equals("forge:energy")) {
                 fields(q,"from","face","action","amount");
-                moved=CapsSurface.access(p.be(),ForgeCapabilities.ENERGY,face(q),h->CapsSurface.simulateEnergy(h,action,n));
+                moved=PlatformCaps.access(p.be(),ForgeCapabilities.ENERGY,face(q),h->CapsSurface.simulateEnergy(h,action,n));
                 out.addProperty("unit","FE");
             } else {
                 fields(q,"from","face","action","amount","fluid");
@@ -264,7 +264,7 @@ final class ServerViews {
                 if (key==null || !ForgeRegistries.FLUIDS.containsKey(key)) throw fail("unknown_fluid");
                 var offered=new FluidStack(Objects.requireNonNull(ForgeRegistries.FLUIDS.getValue(key)),n);
                 if (offered.isEmpty()) throw fail("unknown_fluid");
-                moved=CapsSurface.access(p.be(),ForgeCapabilities.FLUID_HANDLER,face(q),h->
+                moved=PlatformCaps.access(p.be(),ForgeCapabilities.FLUID_HANDLER,face(q),h->
                     action.equals("fill")?CapsSurface.simulateFill(h,offered):CapsSurface.simulateDrain(h,offered));
                 out.addProperty("fluid",key.toString()); out.addProperty("unit","mB");
             }
@@ -273,7 +273,7 @@ final class ServerViews {
             return out;
         }
         int index=num(q.get("slot"));
-        return CapsSurface.access(p.be(),ForgeCapabilities.ITEM_HANDLER,face(q),h->{
+        return PlatformCaps.access(p.be(),ForgeCapabilities.ITEM_HANDLER,face(q),h->{
             if (index<0 || index>=h.getSlots()) throw fail("bad_slot");
             if (action.equals("insert")) {
                 fields(q,"from","face","action","slot","stack");

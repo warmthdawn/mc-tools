@@ -321,7 +321,8 @@ public final class GameQueries {
         private List<RecipeSlot> slots;
         String inputSource,recipeId;
         final Map<Object,Object> pluginResults=new IdentityHashMap<>();
-        RecipeStacks(JsonObject flags){this.flags=flags;}
+        private final net.minecraft.core.RegistryAccess access;
+        RecipeStacks(JsonObject flags,net.minecraft.core.RegistryAccess access){this.flags=flags;this.access=access;}
         List<Ingredient> ingredients(Recipe<?> recipe){
             if(inputs!=null)return inputs;
             for(var reader:readers().entrySet()){
@@ -343,7 +344,7 @@ public final class GameQueries {
             if(attrs!=null&&attrs.size()!=0)row.add("attributes",attrs);
         }
         public JsonObject read(ItemStack value){
-            return tag(stack(value),value.m_41783_());
+            return tag(stack(value),Platform.itemData(value,access));
         }
         public JsonObject tag(JsonObject row,CompoundTag tag){
             if(tag==null)return row;
@@ -387,7 +388,7 @@ public final class GameQueries {
     static JsonObject recipe(net.minecraft.world.item.crafting.RecipeManager manager,net.minecraft.core.RegistryAccess access,JsonObject a){
         var key=id(a,"id");
         var rows=new JsonArray();
-        var recipe=manager.m_44043_(key).orElse(null);
+        var recipe=Platform.recipe(manager,key);
         var result=obj("source","server.recipeManager","view","advertised","partial",false);
         if(recipe!=null){
             var row=obj("id",key.toString(),"implementation",recipe.getClass().getName());
@@ -395,7 +396,7 @@ public final class GameQueries {
             recipeKey(recipe,row,"type");
             recipeKey(recipe,row,"serializer");
             if(flag(row,"partial"))result.addProperty("partial",true);
-            var stacks=new RecipeStacks(result);
+            var stacks=new RecipeStacks(result,access);
             stacks.recipeId=key.toString();
             advertised(recipe,access,row,result,stacks);
             recipeDetails(recipe,access,row,result,stacks);

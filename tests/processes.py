@@ -41,6 +41,28 @@ class Processes(unittest.TestCase):
         with self.assertRaisesRegex(Problem, "empty_directory_required"):
             self.cli("client","init","-C",self.game,"--from",origin)
 
+    def test_neoforge_host_uses_only_the_declared_platform(self):
+        build = self.game.parent/"build"
+        build.mkdir()
+        profile = self.game/".mcenv.json"
+        def select(mc):
+            profile.write_text(json.dumps({"minecraftVersion":mc,"dependencies":{"neoforge":"21.1.251"}}))
+        with zipfile.ZipFile(build/"mcbench-neoforge-1.21.1.jar","w") as z:
+            z.writestr("META-INF/neoforge.mods.toml",'[[mods]]\nmodId="mcbench"\nversion="0.1.0"')
+        args=["host","-C",self.game]
+        with patch("env.setup_client.BUILD",build):
+            select("1.21")
+            with self.assertRaisesRegex(Problem,"unsupported_host_target"):
+                self.cli(*args,"--install")
+            select("1.21.1")
+            self.assertTrue(self.cli(*args)["supported"])
+            with self.assertRaisesRegex(Problem,"extension_target_mismatch"):
+                self.cli(*args,"--install","--extension","gtceu")
+            self.assertFalse((self.game/"mods").exists())
+            self.cli(*args,"--install")
+            self.assertEqual((self.game/"mods/mcbench.jar").read_bytes(),
+                             (build/"mcbench-neoforge-1.21.1.jar").read_bytes())
+
     def test_host_checks_declared_ids_before_installing_anything(self):
         build = self.game.parent/"build"
         build.mkdir()

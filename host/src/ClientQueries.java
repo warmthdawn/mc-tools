@@ -33,9 +33,12 @@ final class ClientQueries {
         row.addProperty("source",source);
         row.addProperty("count",stack.m_41613_());
         row.addProperty("descriptionKey",stack.m_41778_());
-        row.addProperty("customName",stack.m_41788_());
+        row.addProperty("customName",PlatformClient.customName(stack));
         row.add("tags",JSON.toJsonTree(stack.m_204131_().map(t->t.f_203868_().toString()).limit(256).toList()));
-        if(a.has("nbt")&&a.get("nbt").getAsBoolean())row.addProperty("snbt",stack.m_41783_()==null?null:stack.m_41783_().toString());
+        if(a.has("nbt")&&a.get("nbt").getAsBoolean()){
+            var tag=Platform.itemData(stack,mc.f_91073_==null?null:mc.f_91073_.m_9598_());
+            row.addProperty("snbt",tag==null?null:tag.toString());
+        }
         return row;
     }
     static JsonObject call(Minecraft mc,String op,JsonObject a){

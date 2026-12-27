@@ -1,11 +1,10 @@
 package dev.mcbench;
 // Static Forge 1.20.1 probes, caller supplies a freshly checked BE.
 import java.util.Objects;
-import java.util.function.Function;
+import static dev.mcbench.PlatformCaps.access;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.energy.IEnergyStorage;
 import net.minecraftforge.fluids.FluidStack;
@@ -14,17 +13,6 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 
 final class CapsSurface {
-    // The protocol requires an explicit face. Only "unsided" translates to null.
-    // A null face is never tried automatically after another lookup fails.
-    static <T,R> R access(BlockEntity be, Capability<T> cap, Direction face, Function<T,R> read) {
-        WorldSurface.preflight(be);
-        var found = be.getCapability(cap, face);
-        var handler = found.resolve().orElseThrow(() -> new IllegalStateException("absent"));
-        R value = read.apply(handler);
-        if (!found.isPresent() || be.m_58901_()) throw new IllegalStateException("stale_cap");
-        return value;
-    }
-
     record Port(int index, CoreSurface.Stack stack, int limit) {}
     static Port item(BlockEntity be, Direction face, int index) {
         return access(be, ForgeCapabilities.ITEM_HANDLER, face, h -> {

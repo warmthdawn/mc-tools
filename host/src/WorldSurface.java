@@ -89,7 +89,7 @@ final class WorldSurface {
     // Restrict the return to the requested top-level numbers. No NBT mutation.
     static Map<String,String> numbers(BlockEntity be, List<String> keys) {
         if (keys.isEmpty() || keys.size() > 8) throw new IllegalArgumentException("bad_keys");
-        var nbt = be.m_187482_();
+        var nbt = Platform.blockData(be);
         var out = new HashMap<String,String>();
         for (String k : keys) {
             if (!(nbt.m_128423_(k) instanceof NumericTag n))
@@ -102,7 +102,7 @@ final class WorldSurface {
     static void preflight(BlockEntity be) {
         if (be.m_58901_()) throw new IllegalStateException("stale_ref");
         // RandomizableContainerBlockEntity.getItem may unpack a loot table.
-        if (be instanceof RandomizableContainerBlockEntity && be.m_187482_().m_128441_("LootTable"))
+        if (be instanceof RandomizableContainerBlockEntity && Platform.blockData(be).m_128441_("LootTable"))
             throw new IllegalStateException("deferred_loot");
     }
 

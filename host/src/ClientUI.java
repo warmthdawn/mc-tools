@@ -10,8 +10,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.registries.ForgeRegistries;
 import static dev.mcbench.Wire.*;
 
@@ -243,10 +241,7 @@ final class ClientUI {
                 int n=num(a.get("amount"));
                 if (n< -20 || n>20 || n==0) throw fail("bad_amount");
                 session.sending();
-                // Forge's convenience hook reads the OS cursor. Use our scaled coordinates.
-                if (!MinecraftForge.EVENT_BUS.post(new ScreenEvent.MouseScrolled.Pre(s,x,y,n))
-                    && track()==s && !s.m_6050_(x,y,n))
-                    MinecraftForge.EVENT_BUS.post(new ScreenEvent.MouseScrolled.Post(s,x,y,n));
+                PlatformClient.scroll(s,x,y,n,this::track);
             } else click(s,x,y,button(a));
         } else {
             var w=widget(v,str(a,"ref"));

@@ -18,7 +18,7 @@ public final class Workbench {
     private static final String DIRECTORY=System.getProperty("mcbench.dir","");
     private static final AtomicBoolean started=new AtomicBoolean();
     static JsonObject capabilities(JsonObject row){
-        row.addProperty("loader","forge");
+        row.addProperty("loader",Platform.LOADER);
         row.add("scripts",Scripts.describe());
         row.add("recipeReaders",JSON.toJsonTree(GameQueries.recipeSources()));
         row.addProperty("directory",net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().toAbsolutePath().normalize().toString());
@@ -35,7 +35,7 @@ public final class Workbench {
                 var mods=new JsonObject();
                 for(var mod:net.minecraftforge.fml.ModList.get().getMods())
                     mods.addProperty(mod.getModId(),mod.getVersion().toString());
-                var env=obj("loader","forge","loaderVersion",mods.get("forge"),"minecraft","1.20.1",
+                var env=obj("loader",Platform.LOADER,"loaderVersion",mods.get(Platform.LOADER),"minecraft",Platform.MINECRAFT,
                     "side",client?"client":"server","mods",mods);
                 var session=ProjectPlugins.attach(host,env,client?Client::instance:()->null);
                 Wire.listen(Path.of(DIRECTORY),()->session);
@@ -53,7 +53,6 @@ public final class Workbench {
         }
     }
 
-    @Mod.EventBusSubscriber(modid="mcbench",value=Dist.CLIENT)
     public static final class Client implements Wire.Session {
         private final Minecraft mc;
         private volatile GameSession current;
@@ -62,8 +61,8 @@ public final class Workbench {
         Client(Minecraft mc){this.mc=mc;}
         static Object instance(){return host.mc;}
 
-        @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
-            if(!enabled() || event.phase!=TickEvent.Phase.END)return;
+        static void tick(){
+            if(!enabled())return;
             if(host==null){host=new Client(Minecraft.m_91087_());start(host,true);}
             VirtualInput.tick(host.mc);
             if(host.mc.f_91073_==null)host.current=null;
@@ -102,7 +101,7 @@ public final class Workbench {
                     operations.add("session.describe");
                     operations.addAll(Events.OPS);
                     operations.addAll(Scripts.operations(true));
-                    return capabilities(obj("mode","client","protocol",VERSION,"minecraft","1.20.1","operations",operations));
+                    return capabilities(obj("mode","client","protocol",VERSION,"minecraft",Platform.MINECRAFT,"operations",operations));
                 }
             }
             return session.call(op,args);

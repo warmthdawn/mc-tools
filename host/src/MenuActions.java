@@ -62,8 +62,8 @@ final class MenuActions {
     private static Item fingerprint(ItemStack v) {
         var item=CoreSurface.stack(v);
         if(item.id()==null)return new Item(item,"",null);
-        var share=v.getShareTag();
-        return new Item(item,v.m_41739_(new CompoundTag()).toString(),
+        var share=PlatformClient.shared(v);
+        return new Item(item,PlatformClient.identity(v,share),
             share==null||share.m_128456_()?null:share.m_6426_());
     }
     static Signature signature(AbstractContainerMenu m) {

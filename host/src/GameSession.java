@@ -166,7 +166,7 @@ final class GameSession implements Wire.Session {
             if(target instanceof EntityHitResult hit && bound==null){
                 var mob=hit.m_82443_();
                 if(args.has("uuid")&&!mob.m_20148_().toString().equals(str(args,"uuid")))throw fail("wrong_target");
-                if(!player.canReach(mob,0))throw fail("out_of_reach");
+                if(!PlatformClient.reach(player,mob))throw fail("out_of_reach");
                 sending();
                 mc.f_91072_.m_105223_(player,mob);
             }else if(target instanceof BlockHitResult block && block.m_6662_()==HitResult.Type.BLOCK && !args.has("uuid")){
@@ -175,7 +175,7 @@ final class GameSession implements Wire.Session {
                     if(!bound.pos().equals(pos))throw fail("wrong_target");
                     localState(pos,bound.id());
                 }
-                if(!player.canReach(pos,0))throw fail("out_of_reach");
+                if(!PlatformClient.reach(player,pos))throw fail("out_of_reach");
                 sending();
                 mc.f_91072_.m_105269_(pos,block.m_82434_());
                 mc.f_91072_.m_105276_();
@@ -240,7 +240,7 @@ final class GameSession implements Wire.Session {
         var pos=service(p->views.resolve(args).pos());
         return client(()->{
             requireWorldInput();
-            if (!player.canReach(pos,0)) throw fail("out_of_reach");
+            if (!PlatformClient.reach(player,pos)) throw fail("out_of_reach");
             sending();
             player.m_7618_(EntityAnchorArgument.Anchor.EYES,point==null?Vec3.m_82512_(pos):point.at(pos));
             // Never manufacture a hit. The caller waits for the normal client ray cast.
@@ -275,7 +275,7 @@ final class GameSession implements Wire.Session {
                     !Objects.equals(h.entity(),current.entity())) throw fail("wrong_target");
             net.minecraft.world.InteractionResult result;
             if (hit.m_6662_()==HitResult.Type.BLOCK && hit instanceof BlockHitResult block) {
-                if (block.m_82425_()==null || !player.canReach(block.m_82425_(),0)) throw fail("out_of_reach");
+                if (block.m_82425_()==null || !PlatformClient.reach(player,block.m_82425_())) throw fail("out_of_reach");
                 if (point!=null) {
                     point.require(current.point());
                     var state=localState(block.m_82425_(),bound.id());
@@ -287,7 +287,7 @@ final class GameSession implements Wire.Session {
                 sending();
                 result=mc.f_91072_.m_233732_(player,side,block);
             } else if (hit instanceof EntityHitResult e && !args.has("ref")) {
-                if (!player.canReach(e.m_82443_(),0)) throw fail("out_of_reach");
+                if (!PlatformClient.reach(player,e.m_82443_())) throw fail("out_of_reach");
                 sending();
                 result=mc.f_91072_.m_105230_(player,e.m_82443_(),e,side);
                 if (!result.m_19077_()) result=mc.f_91072_.m_105226_(player,e.m_82443_(),side);
@@ -329,7 +329,7 @@ final class GameSession implements Wire.Session {
             if (!OPERATIONS.contains(op)) throw fail("unsupported");
             return switch (op) {
                 case "session.describe" -> client(()->Workbench.capabilities(obj("source","game","protocol",VERSION,"mode","integrated",
-                    "minecraft","1.20.1","world",true,"virtual",VirtualInput.enabled(),"operations",operations(),"hud",HudReaders.describe(),
+                    "minecraft",Platform.MINECRAFT,"world",true,"virtual",VirtualInput.enabled(),"operations",operations(),"hud",HudReaders.describe(),
                     "recipeViewers",RecipeViewers.names(),"screenReaders",ScreenReaders.names(),
                     "focus",obj("active",mc.m_91302_(),"mouseGrabbed",mc.f_91067_.m_91600_(),
                         "overlay",mc.m_91265_()!=null,"pauseScreen",mc.f_91080_!=null && mc.f_91080_.m_7043_()))));

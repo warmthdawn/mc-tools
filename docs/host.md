@@ -1,5 +1,18 @@
 # MC Bench Host
 
+## 版本与适用范围
+
+运行 `mcenv inspect` 核对实例，`mcenv host` 显示目标、可选扩展和可用构建。安装用 `mcenv host --install`。同一实例只安装对应平台的一份 Host，普通 Node 插件在两个平台使用同一份接口。
+
+| 游戏与加载器 | Host 文件 | 本地验证范围 |
+| --- | --- | --- |
+| 1.20.1 · Forge 47.x | build/mcbench.jar | 47.4.16 的单人世界与 47.4.20 的数据加载。可选扩展见下表 |
+| 1.21.1 · NeoForge 21.1.x | build/mcbench-neoforge-1.21.1.jar | JDK 21、21.1.251 的数据加载，真实配方管理器增删替换、物品组件、配方解析、Level Mixin 和 Node 读取器。尚未完整实玩 |
+
+NeoForge 的服务端配方位于 `data/<namespace>/recipe/`。物品的 snbt 记录数据组件变更，插件使用当前版本的真实成员名。可选 Java 扩展只在声明过的平台上提供。安装器拒绝在 NeoForge 上加载 Forge 扩展。`mcquery session` 区分当前 loader、minecraft、已注册读取器和可调用的 operations。
+
+## 从源码构建
+
 仅为某个整合包补界面、机器或配方时，优先写[单文件项目插件](plugins.md)。Host 提供数据快照，标准 Node.js 执行插件，启动变换单独启用，项目插件由整合包项目管理。下面的构建用于准备工具本身和通用扩展。
 
 ```sh
@@ -12,15 +25,19 @@ mcenv client init -C "$LAB" --from "$MC_PACK" --copy mods
 mcenv host -C "$LAB" --install --extension jei
 ```
 
+构建 NeoForge 版使用 JDK 21 和 Gradle（已验证 9.2.1）。在仓库根运行 `node scripts/neoforge.mjs --mc-home "$MC_HOME" --gradle /path/to/gradle --test`。首次运行由 ModDevGradle 准备 NeoForge 21.1.251。MC_HOME 在这一步提供共用源码所需的 Forge 1.20.1 成员映射，也能用 `--mappings members.tsv` 指定已有表。用户安装构建产物无需映射文件和 Gradle。`--test` 使用独立数据生成进程，出现 MCBENCH_NEO_OK 表示运行时断言通过。测试类不进发行 JAR。
+
+## Forge 1.20.1 通用扩展
+
 可选扩展的模组依赖、适用端和脚本入口保存在 [扩展清单](../host/extensions/catalog.json)。扩展构建用 mcenv mods 按实际声明 ID 选择唯一启用的归档，允许用户重命名 JAR。缺失时会列出要核对的 ID。
 
-下列通用扩展分别构建、安装，均按目标目录实际安装的依赖版本编译。基础 Host 无需这些模组。更换相关模组版本后重新构建。
+下列通用扩展分别构建、安装。表中版本为本次验证组合。按目标目录实际安装的依赖版本编译，标为 installed 的依赖在构建时写成具体版本。基础 Host 无需这些模组。更换相关模组版本后重新构建。
 
 | `--extension` | 适用端 | 读取或控制的范围 |
 | --- | --- | --- |
-| `ftbquests` | 客户端 | FTB Quests 任务页、任务详情、依赖与进度 |
-| `ldlib` | 客户端 | LDLib 容器的真实槽位、储罐、进度和交互控件 |
-| `gtceu` | 两端 | 服务端读取 GTCEu 的物品及流体配方，客户端可选读取探矿仪地图 |
+| `ftbquests` · ftbquests 2001.4.22、ftblibrary 2001.2.13 | 客户端 | FTB Quests 任务页、任务详情、依赖与进度 |
+| `ldlib` · ldlib 1.0.33.b | 客户端 | LDLib 容器的真实槽位、储罐、进度和交互控件 |
+| `gtceu` · gtceu 1.4.4、ldlib 1.0.33.b | 两端 | 服务端读取 GTCEu 的物品及流体配方，客户端可选读取探矿仪地图 |
 
 例如，目标实例有 FTB Quests 和 LDLib 时，在新开发副本中按需安装界面读取器。
 

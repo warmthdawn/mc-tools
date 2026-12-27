@@ -20,13 +20,13 @@ public final class RecipeViewers {
     // Only resolve IDs for returned rows. In particular, an EMI compatibility
     // wrapper may have a synthetic display ID and a different backing recipe.
     public record Hit(String category, Object recipe, boolean direct, Supplier<ResourceLocation> displayId,
-                      Supplier<Recipe<?>> backing) {
+                      Supplier<?> backing) {
         private JsonObject row() {
             var result=obj("category",category,"id",Objects.toString(displayId.get(),null),"implementation",recipe.getClass().getName());
             ResourceLocation backingId=null;
             try {
                 var value=backing.get();
-                if (value!=null) backingId=value.m_6423_();
+                if (value!=null) backingId=Platform.backingId(value);
             } catch (RuntimeException | LinkageError e) {
                 result.addProperty("backingError",true);
             }

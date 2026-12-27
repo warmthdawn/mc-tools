@@ -1,5 +1,6 @@
 {
   "kubejs": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "BOTH",
     "requires": {"kubejs": "[2001.6.5,2001.7)", "rhino": "[2001.2.2-build.1,2001.3)", "architectury": "[9.1.12,)"},
     "script": {
@@ -10,6 +11,7 @@
     }
   },
   "crt": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "BOTH",
     "requires": {"crafttweaker": "[14,15)"},
     "script": {
@@ -18,29 +20,35 @@
     }
   },
   "jei": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "CLIENT",
     "requires": {"jei": "[15.20.0.130,16)"},
     "viewer": {"includeHidden": true}
   },
   "emi": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "CLIENT",
     "requires": {"emi": "[1.1,1.2)"},
     "viewer": {"includeHidden": false}
   },
   "gtceu": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "BOTH",
     "optionalClient": "ProspectorScreen.java",
     "requires": {"gtceu":"installed","ldlib":"installed"}
   },
   "ftbquests": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "CLIENT",
     "requires": {"ftbquests":"installed","ftblibrary":"installed"}
   },
   "ldlib": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "CLIENT",
     "requires": {"ldlib":"installed"}
   },
   "create": {
+    "minecraft": "1.20.1", "loader": "forge",
     "side": "BOTH",
     "requires": {"create": "installed"},
     "optionalClient": "CreateHud.java",

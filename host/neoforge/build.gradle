@@ -1,0 +1,43 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.147'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+layout.buildDirectory.set(file('../../build/neo-dev'))
+neoForge {
+    version = '21.1.251'
+    mods {
+        mcbench { sourceSet sourceSets.main }
+    }
+    runs {
+        data {
+            data()
+            if (project.hasProperty('benchCheck')) {
+                systemProperty 'mcbench.node', project.property('benchNode')
+                systemProperty 'mcbench.runtime', file('../../src/plugins/runtime.mjs').absolutePath
+            }
+            programArguments.addAll '--mod', 'mcbench', '--all', '--output', file('../../build/neo-data').absolutePath
+            gameDirectory = file('../../build/neo-data-run')
+        }
+    }
+}
+sourceSets.main {
+    java.srcDirs = ['src', '../bridge', '../../build/neo-generated']
+    if (project.hasProperty('benchCheck')) java.srcDir 'test'
+    resources.srcDirs = ['resources']
+}
+tasks.named('processResources', ProcessResources) {
+    from('../resources') { include 'mcbench.mixins.json' }
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add('-proc:none')
+}
+tasks.named('jar', Jar) {
+    exclude 'dev/mcbench/NeoSmoke*.class'
+    archiveFileName = 'mcbench-neoforge-1.21.1.jar'
+    destinationDirectory = file('../../build')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

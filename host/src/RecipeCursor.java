@@ -22,7 +22,7 @@ final class RecipeCursor {
     private RecipeCursor(RecipeManager manager){
         try(var keys=manager.m_44073_()){
             keys.limit(MAX+1L).forEachOrdered(id->order.add(new Entry(id,
-                new WeakReference<Recipe<?>>(manager.m_44043_(id).orElse(null)))));
+                new WeakReference<Recipe<?>>(Platform.recipe(manager,id)))));
         }
     }
     private boolean current(RecipeManager manager){
@@ -32,7 +32,7 @@ final class RecipeCursor {
             for(var entry:order){
                 if(!it.hasNext()||!entry.id.equals(it.next()))return false;
                 var recipe=entry.recipe.get();
-                if(recipe==null||recipe!=manager.m_44043_(entry.id).orElse(null))return false;
+                if(recipe==null||recipe!=Platform.recipe(manager,entry.id))return false;
             }
             return !it.hasNext();
         }

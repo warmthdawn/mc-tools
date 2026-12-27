@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[4,5)"
+license="All Rights Reserved"
+[[mods]]
+modId="mcbench"
+version="0.1.0"
+displayName="MC Bench Host"
+description='''Local development Host for NeoForge. Disabled unless mcbench.dir is set.'''
+[[mixins]]
+config="mcbench.mixins.json"
+[[dependencies.mcbench]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.mcbench]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,21.2)"
+ordering="NONE"
+side="BOTH"

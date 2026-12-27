@@ -18,7 +18,7 @@ import static dev.mcbench.Wire.*;
 
 // A single outstanding read can arm the NEXT full render tick. No recording,
 // background screenshots, cached previous frame, overlay replay or GUI clicks.
-@Mod.EventBusSubscriber(modid="mcbench",value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.FORGE)
+@Mod.EventBusSubscriber(modid="mcbench",value=Dist.CLIENT)
 public final class HudCapture {
     private static final AtomicReference<HudCapture> pending=new AtomicReference<>();
     private static long serial;

@@ -19,11 +19,10 @@ public final class Controls {
     static final List<String> OPS=List.of("control.status","control.pause","control.step","control.resume",
         "control.speed","control.command","control.data");
     static final AtomicLong changes=new AtomicLong();
-    @SubscribeEvent public static void tick(TickEvent.ServerTickEvent e){
+    static void tick(MinecraftServer server,boolean start){
         if(!Workbench.enabled())return;
-        var server=e.getServer();
         if(!server.m_6982_()&&server.m_6992_()){LevelClock.live.reset();return;}
-        if(e.phase==TickEvent.Phase.START)LevelClock.live.begin();
+        if(start)LevelClock.live.begin();
         else LevelClock.live.end();
     }
     @SubscribeEvent public static void stop(ServerStoppedEvent e){if(Workbench.enabled())LevelClock.live.reset();}

@@ -24,6 +24,6 @@ final class CoreSurface {
     }
 
     static int command(MinecraftServer server, CommandSourceStack caller, String command) {
-        return server.m_129892_().m_230957_(caller, command);
+        return Platform.command(server,caller,command);
     }
 }
