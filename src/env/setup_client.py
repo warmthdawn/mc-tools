@@ -148,6 +148,33 @@ def unique_host(found):
 HOST_BUILDS = {("forge", "1.20.1"): "mcbench.jar", ("neoforge", "1.21.1"): "mcbench-neoforge-1.21.1.jar"}
 
 
+def extension_target(name, target, index, incomplete):
+    """Describe only the requested extension. The built JAR pins version-specific adapters."""
+    spec = EXTENSIONS[name]
+    path = BUILD/("mcbench-"+name+".jar")
+    platform = {k:spec[k] for k in ("minecraft","loader","side")}
+    suitable = (platform["minecraft"] == target["mc"] and platform["loader"] == target["loader"]
+                and (platform["side"] == "BOTH" or platform["side"].lower() == target["side"]))
+    requires = dict(spec["requires"])
+    version = None
+    if path.is_file():
+        desc = declarations.read(path, {**target, "loader":spec["loader"], "side":"client"})
+        version = desc["ids"].get("mcbench_"+name)
+        require(version, "invalid_host_build", file=path.name)
+        for rule in desc["rules"]:
+            if rule["id"] in requires:
+                requires[rule["id"]] = rule["spec"]
+    mods = {}
+    for key, constraint in requires.items():
+        entries = index.get(key, [])
+        rule = {"spec":constraint}
+        status = declarations.dependency_status(rule,entries,incomplete=incomplete)
+        mods[key] = {"requires":None if constraint=="installed" else constraint,
+                     "found":[e["version"] for e in entries],
+                     "status":"unknown" if constraint=="installed" or len(entries)>1 else status}
+    return {**platform, "targetMatches":suitable, "version":version, "mods":mods}
+
+
 def host(root, opts):
     require(root.is_dir() and not (root/"mods").is_symlink(), "invalid_instance")
     require(all(name in EXTENSIONS and re.fullmatch(r"[a-z][a-z0-9_]*",name) for name in opts.extension),
@@ -161,9 +188,12 @@ def host(root, opts):
     action = next((k for k in ("install","upgrade","rollback","uninstall") if getattr(opts,k,False)),None)
     if not action:
         managed = hostfiles.Installation(root,target)
-        _, found, issues = host_files(root, target)
+        files, found, issues = host_files(root, target)
+        index = declarations.dependency_index(files, target) if opts.extension else {}
+        details = {k:extension_target(k,target,index,bool(issues)) for k in dict.fromkeys(opts.extension)}
         return {"directory":str(root), "installed":sorted({p.name for paths in found.values() for p in paths}),
                 "target":target, "supported":bool(artifact), "extensions":sorted(available), **managed.status(),
+                **({"extensionTargets":details} if details else {}),
                 "built":[str(p) for p in sources.values() if p.is_file()], "issues":issues}
     with lock(root):
         require(artifact, "unsupported_host_target", target=target)

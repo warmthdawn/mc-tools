@@ -45,6 +45,8 @@ mcenv host -C "$LAB" --install --extension jei
 
 ## Forge 1.20.1 通用扩展
 
+先用 `mcenv host --extension jei --extension create` 查看所选构建的 `extensionTargets`。其中 `targetMatches` 只核对游戏、加载器与端，`mods` 分列版本要求、已发现的版本和判断结果。版本必须在构建时确定而尚未构建的字段为 null。存在未知项时，以实际启动结果为准。加上 `--install` 才会写入实例。
+
 可选扩展的模组依赖、适用端和脚本入口保存在 [扩展清单](../host/extensions/catalog.json)。扩展构建用 mcenv mods 按实际声明 ID 选择唯一启用的归档，允许用户重命名 JAR。缺失时会列出要核对的 ID。
 
 下列通用扩展分别构建、安装。表中版本为本次验证组合。按目标目录实际安装的依赖版本编译，标为 installed 的依赖在构建时写成具体版本。基础 Host 无需这些模组。更换相关模组版本后重新构建。

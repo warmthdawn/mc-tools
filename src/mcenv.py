@@ -91,7 +91,8 @@ def parse():
     lifecycle.add_argument("--upgrade", action="store_true", help="upgrade unchanged, mcenv-managed Host files")
     lifecycle.add_argument("--rollback", action="store_true", help="restore the previous Host transaction")
     lifecycle.add_argument("--uninstall", action="store_true", help="remove only unchanged, mcenv-managed files")
-    host.add_argument("--extension", choices=sorted(setup_client.EXTENSIONS), action="append", default=[])
+    host.add_argument("--extension", choices=sorted(setup_client.EXTENSIONS), action="append", default=[],
+                      help="show build, platform and required mod versions, or select for install/upgrade")
     for side in ("client","server"):
         commands = sub.add_parser(side, help="manage a local " + side)
         ops = commands.add_subparsers(dest="action", required=True)

@@ -129,15 +129,21 @@ class Processes(unittest.TestCase):
         jar(mods/"real.jar.disabled","crafttweaker","14.1")
         args = ["host","-C",self.game,"--install","--extension","crt"]
         with patch("env.setup_client.BUILD",build):
+            def report():
+                return self.cli("host","-C",self.game,"--extension","crt")["extensionTargets"]["crt"]
+            self.assertTrue(report()["targetMatches"])
+            self.assertEqual(report()["mods"]["crafttweaker"], {"requires":"[14,15)","found":[],"status":"missing"})
             with self.assertRaisesRegex(Problem,"extension_dependencies_missing") as err:
                 self.cli(*args)
             self.assertEqual(err.exception.detail["missing"], ["crafttweaker"])
             self.assertFalse((mods/"mcbench.jar").exists())
             jar(mods/"renamed.jar","crafttweaker","13.0")
+            self.assertEqual(report()["mods"]["crafttweaker"]["status"],"mismatch")
             with self.assertRaisesRegex(Problem,"version_constraint"):
                 self.cli(*args)
             self.assertFalse((mods/"mcbench.jar").exists())
             jar(mods/"renamed.jar","crafttweaker","14.0.59.custom")
+            self.assertEqual(report()["mods"]["crafttweaker"]["status"],"unknown")
             result = self.cli(*args)
             self.assertEqual(len(result["added"]), 2)
             self.assertEqual(result["notices"][0]["code"], "unverified_range")
