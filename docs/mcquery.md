@@ -59,7 +59,7 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 - matchedInput 给出第一个命中的候选、从零计数的槽位和依据。Ingredient.getItems 表示公开候选，Ingredient.test 表示原料判断接受了普通物品栈样本。SmithingRecipe 使用模板、基底和添加物各自的判断接口，role 分别为 template、base 和 addition。流体原料由读取器给出 ID、数量、槽位和来源。
 - 按原料反查时返回可读的 result。若读取器提供多种产物，每个类别最多附四条，其余数量见 outputsOmitted 和 fluidsOmitted。按产物查时返回 matchedOutput。需要所有可读数据时加 --details，读取 ingredients、fluidInputs、outputs 和 fluids。数量与概率以实际读到的值为准。
 - 有序配方详情给出 width 和 height，ingredients 从左到右、从上到下排列，empty 标识空格。带附加数据的栈标明 hasNbt，详情按配方共享 32 KiB 的 SNBT 预算。超限时返回 nbtOmitted 和 partial。
-- 结果的 view 为 advertised。查询不执行合成、消耗物品或随机抽取。同时指定输入和产物时看 relation。single 表示标准实现的单一物品产物，base 表示来自基底的有条件产物，independent 表示同一配方中分别看到了原料和产物，不能推导二者一定发生转化。原版纹饰的静态预览只在详情的 preview 中出现，按实际基底判断可能的产物 ID 并标 conditional。是否已镶嵌相同纹饰等执行条件仍需另查。物品 ID 检索不穷举 NBT、耐久和所有运行条件。查看器独有的展示配方与模组私有索引可能不在服务端管理器中。
+- 结果的 view 为 advertised。查询不执行合成、消耗物品或随机抽取。同时指定输入和产物时看 relation。single 表示标准实现的单一物品产物，base 表示来自基底的有条件产物，independent 表示同一配方中分别看到了原料和产物，不能推导二者一定发生转化。原版纹饰的静态预览只在详情的 preview 中出现，按实际基底判断可能的产物 ID 并标 conditional。对纹饰派生类或观察到 Mixin 合并标记的实现，仅保留预览和独立读取器证据，缺少产物证据时列为未判定。是否已镶嵌相同纹饰等执行条件仍需另查。物品 ID 检索不穷举 NBT、耐久和所有运行条件。查看器独有的展示配方与模组私有索引可能不在服务端管理器中。
 
 **服务端配方续页**　保留筛选条件，传 `--cursor "$NEXT_CURSOR"` 或 SDK 的 `cursor:page.nextCursor`。只可改 limit。nextCursor 为空才算翻完。nextOffset 仅表示已访问的位置，单独传非零 offset 会报 recipe_cursor_required。游标校验管理器、已确认的重载、配方 ID 顺序和对象身份。若出现 stale_query，丢弃整轮结果并从头查。对象内部原地改字段、仅修改标签或外部状态，不保证能被身份比较发现。
 

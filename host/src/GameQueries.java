@@ -82,12 +82,12 @@ public final class GameQueries {
     private static final Set<Class<?>> SINGLE=Set.of(ShapedRecipe.class,ShapelessRecipe.class,
         SmeltingRecipe.class,BlastingRecipe.class,SmokingRecipe.class,CampfireCookingRecipe.class,
         StonecutterRecipe.class,SmithingTransformRecipe.class);
-    private static boolean unmodified(Class<?> type){
+    private static boolean noMergeMarkers(Class<?> type){
         var evidence=MERGED.get(type);
         return !evidence.partial&&evidence.names.isEmpty();
     }
     static boolean copiesBase(Recipe<?> recipe){
-        return recipe.getClass()==SmithingTrimRecipe.class;
+        return recipe.getClass()==SmithingTrimRecipe.class&&noMergeMarkers(recipe.getClass());
     }
 
     // Adapters may expose multiple advertised outcomes. Never call assemble(), matches() or roll().
@@ -107,11 +107,11 @@ public final class GameQueries {
             row.addProperty("primaryError",ex.getClass().getSimpleName());
             result.addProperty("partial",true);
         }
-        boolean copy=copiesBase(recipe);
-        if(copy){
+        boolean preview=recipe instanceof SmithingTrimRecipe,copy=copiesBase(recipe);
+        if(preview){
             row.add("preview",primary);
             row.addProperty("conditional",true);
-            sources.add("SmithingRecipe.base");
+            if(copy)sources.add("SmithingRecipe.base");
         }else row.add("result",primary);
         for(var reader:recipeReaders.entrySet()){
             try{
@@ -168,8 +168,9 @@ public final class GameQueries {
         }
         // A fluid-only reader or a reader of secondary items cannot hide the
         // advertised primary result. Prefer the richer row for the same item.
-        boolean hasPrimary=!copy&&!primary.get("id").isJsonNull(),listed=false;
-        boolean fixed=hasPrimary&&SINGLE.contains(recipe.getClass())&&unmodified(recipe.getClass())&&
+        boolean hasPrimary=!preview&&!primary.get("id").isJsonNull(),listed=false;
+        if(preview&&!copy&&!itemReader)result.addProperty("partial",true);
+        boolean fixed=hasPrimary&&SINGLE.contains(recipe.getClass())&&noMergeMarkers(recipe.getClass())&&
             sources.isEmpty()&&!row.has("fluidInputs")&&!row.has("fluidInputsPartial");
         for(var item:items)if(primary.get("id").equals(item.getAsJsonObject().get("id"))){listed=true;break;}
         if(hasPrimary&&!listed){

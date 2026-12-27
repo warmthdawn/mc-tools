@@ -13,6 +13,10 @@ async function declarations(host:Host){
   await host.query.server.resource({id:'demo:recipes/test.json',content:true})
   const uses=await host.query.server.recipe({input:'minecraft:oak_planks',details:true})
   uses.rows[0]?.matchedInput?.slot
+  uses.rows[0]?.matchedInput?.hasNbt
+  uses.rows[0]?.matchedOutput?.snbt
+  uses.rows[0]?.preview?.id
+  if(uses.nextCursor)await host.query.server.recipe({input:'minecraft:oak_planks',details:true,cursor:uses.nextCursor})
   uses.rows[0]?.ingredients?.[0]?.choices
   if(uses.unresolved?.opaque_ingredients)await host.query.server.recipe({input:'minecraft:oak_planks',unresolved:'opaque_ingredients'})
   const mark=await host.watch.mark()

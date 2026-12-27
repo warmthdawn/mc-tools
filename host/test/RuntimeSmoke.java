@@ -207,6 +207,18 @@ public final class RuntimeSmoke {
         var hit=RuntimeSearch.find(access,other,obj("kind","recipe","input","minecraft:stone","output","minecraft:stone"));
         if(!str(hit.getAsJsonArray("rows").get(0).getAsJsonObject(),"relation").equals("independent"))
             throw new AssertionError(hit);
+        // A subclass can change assembly without overriding the vanilla preview.
+        var customId=ResourceLocation.m_135820_("runtime:custom_trim");
+        other.m_44024_(List.of(new SmithingTrimRecipe(customId,ing.get(0),ing.get(0),ing.get(0)){}));
+        var custom=GameQueries.recipe(other,access,obj("id",customId.toString()));
+        var detail=custom.getAsJsonArray("rows").get(0).getAsJsonObject();
+        if(!detail.has("preview")||detail.has("result")||!GameQueries.flag(custom,"partial"))
+            throw new AssertionError(custom);
+        for(String target:List.of("minecraft:iron_chestplate","minecraft:stone")){
+            var uncertain=RuntimeSearch.find(access,other,obj("kind","recipe","output",target));
+            if(!uncertain.getAsJsonArray("rows").isEmpty()||num(uncertain.get("skipped"))!=1)
+                throw new AssertionError(uncertain);
+        }
     }
     private static void checkInputs(RegistryAccess access,RecipeManager manager){
         var ore=RuntimeSearch.find(access,manager,obj("kind","recipe","input","minecraft:netherite_ingot",
