@@ -31,6 +31,14 @@
     "side": "BOTH",
     "requires": {"gtlcore":"installed","gtceu":"installed","ldlib":"installed"}
   },
+  "ftbquests": {
+    "side": "CLIENT",
+    "requires": {"ftbquests":"installed","ftblibrary":"installed"}
+  },
+  "ldlib": {
+    "side": "CLIENT",
+    "requires": {"ldlib":"installed"}
+  },
   "create": {
     "side": "BOTH",
     "requires": {"create": "installed"},

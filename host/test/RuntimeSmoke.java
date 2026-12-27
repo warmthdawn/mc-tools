@@ -276,6 +276,32 @@ public final class RuntimeSmoke {
         if(GameQueries.flag(fluid,"partial")||fluid.getAsJsonArray("rows").size()!=0)throw new AssertionError(fluid);
     }
     // No mod API is needed to exercise readers which expose different output domains.
+    private static void checkMenuAndScreen(){
+        var item=new CoreSurface.Stack("example:tool",1);
+        var serverTag=new net.minecraft.nbt.CompoundTag();
+        serverTag.m_128405_("damage",2);
+        var clientTag=serverTag.m_6426_();
+        clientTag.m_128405_("maxDamage",128);
+        var different=clientTag.m_6426_();
+        different.m_128405_("damage",3);
+        var server=new MenuActions.Item(item,"server",serverTag);
+        var client=new MenuActions.Item(item,"client",clientTag);
+        var conflict=new MenuActions.Item(item,"changed",different);
+        var empty=new MenuActions.Item(new CoreSurface.Stack(null,0),"",null);
+        if(!server.sameVisible(client)||client.sameVisible(server)||server.sameVisible(conflict)
+            ||server.sameVisible(empty)||server.equals(client))throw new AssertionError("shared tag checks");
+        var before=new MenuActions.Signature(List.of(server,client,empty),empty);
+        var refill=new MenuActions.Signature(List.of(server,empty,client),empty);
+        if(!before.diff(refill).changed().equals(List.of(1,2))||before.diff(refill).cursorChanged()
+            ||!before.diff(before).changed().isEmpty()||before.confirmed(0,before,refill))
+            throw new AssertionError("refilled output requires a server packet receipt");
+        var widgets=List.of(obj("kind","label","label","smelting","ref","w1"),
+            obj("kind","button","label","Smelting","ref","u2"),obj("kind","button","label","Smelting II","ref","u3"));
+        var view=ScreenReaders.page(obj("widgets",widgets),obj("text","smelting","kind","button","offset",1,"limit",1)).getAsJsonObject();
+        if(num(view.getAsJsonObject("page").get("matched"))!=2||
+            !str(view.getAsJsonArray("widgets").get(0).getAsJsonObject(),"ref").equals("u3"))
+            throw new AssertionError(view);
+    }
     private static void checkReaders(RegistryAccess access,RecipeManager recipes){
         var iron=obj("kind","recipe","id","demo:iron_from_stone","output","minecraft:iron_ingot");
         var water=obj("kind","recipe","id","demo:iron_from_stone","output","fluid:minecraft:water");
@@ -379,6 +405,8 @@ public final class RuntimeSmoke {
         reload(access,recipes,pack);
         inMemoryRecipes(access);
         checkInputs(access,recipes);
+        checkMenuAndScreen();
+        output.println("OK: shared item tags, refill receipts and filtered GUI references");
         checkCursor(access,recipes);
         checkStackDetails(access);
         checkOutcomes(access,recipes);

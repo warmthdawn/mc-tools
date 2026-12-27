@@ -327,7 +327,7 @@ final class GameSession implements Wire.Session {
             return switch (op) {
                 case "session.describe" -> client(()->Workbench.capabilities(obj("source","game","protocol",VERSION,"mode","integrated",
                     "minecraft","1.20.1","world",true,"virtual",VirtualInput.enabled(),"operations",operations(),"hud",HudReaders.describe(),
-                    "recipeViewers",RecipeViewers.names(),
+                    "recipeViewers",RecipeViewers.names(),"screenReaders",ScreenReaders.names(),
                     "focus",obj("active",mc.m_91302_(),"mouseGrabbed",mc.f_91067_.m_91600_(),
                         "overlay",mc.m_91265_()!=null,"pauseScreen",mc.f_91080_!=null && mc.f_91080_.m_7043_()))));
                 case "observe" -> observe();
@@ -366,9 +366,10 @@ final class GameSession implements Wire.Session {
                 case "player.usePoint" -> use(a,PointTarget.parse(a));
                 case "hud.read","hud.capture" -> HudCapture.request(this,a,op.equals("hud.capture"));
                 case "block.surface" -> surface(a);
-                case "screen.read" -> client(ui::read);
+                case "screen.read" -> client(()->ui.read(a));
                 case "screen.capture" -> client(()->ui.capture(a));
-                case "screen.click","screen.clickAt","screen.drag","screen.scroll","screen.type","screen.key","screen.close" ->
+                case "screen.click" -> str(a,"ref").startsWith("u")?ui.clickNode(str(a,"ref")):client(()->ui.act(op,a));
+                case "screen.clickAt","screen.drag","screen.scroll","screen.type","screen.key","screen.close" ->
                     client(()->ui.act(op,a));
                 case "menu.read" -> menu.read();
                 case "menu.click" -> menu.click(a);

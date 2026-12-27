@@ -87,10 +87,16 @@ final class ServerViews {
         var filter=a.has("where")?a.getAsJsonObject("where"):new JsonObject();
         fields(filter,"id","hasBlockEntity");
         if (filter.has("hasBlockEntity") && !filter.getAsJsonPrimitive("hasBlockEntity").isBoolean()) throw fail("bad_filter");
-        var page=WorldSurface.scan(level,c,radii[0],radii[1],radii[2],
-            filter.has("id")?str(filter,"id"):null,
-            filter.has("hasBlockEntity")?filter.get("hasBlockEntity").getAsBoolean():null,
-            a.has("limit")?num(a.get("limit")):32,a.has("offset")?num(a.get("offset")):0);
+        WorldSurface.Page page;
+        try{
+            page=WorldSurface.scan(level,c,radii[0],radii[1],radii[2],
+                filter.has("id")?str(filter,"id"):null,
+                filter.has("hasBlockEntity")?filter.get("hasBlockEntity").getAsBoolean():null,
+                a.has("limit")?num(a.get("limit")):32,a.has("offset")?num(a.get("offset")):0);
+        }catch(IllegalArgumentException e){
+            if(!Set.of("invalid_bounds","scan_too_large","outside_world").contains(String.valueOf(e.getMessage())))throw e;
+            throw fail(e.getMessage());
+        }
         var out=meta();
         out.add("coverage",obj("scanned",page.scanned(),"volume",page.volume(),"complete",page.scanned()==page.volume(),
             "skippedChunks",page.skipped().stream().map(k->new int[]{k.x(),k.z()}).toList()));

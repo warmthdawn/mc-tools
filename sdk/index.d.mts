@@ -151,7 +151,7 @@ type Signature=ScriptEntry & {kind:string,parameters?:{name:string|null,type:str
 type Schema=ScriptEntry & {call:string,mode?:'json'|'schema',overloads?:{arity:number,parameters:string[],kind?:'json'}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
 type ScriptSpec={topics:string[],stages?:string[],defaultStage:string,clientStages?:string[],suffix?:string,root?:string}
 type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[],
-  recipeReaders?:string[],scripts?:Record<string,ScriptSpec>,directory?:string,pid?:number,hostReload?:number}
+  recipeReaders?:string[],screenReaders?:string[],scripts?:Record<string,ScriptSpec>,directory?:string,pid?:number,hostReload?:number}
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>
   packs:Browse
@@ -253,8 +253,15 @@ type Point={face:Face,local:XYZ,tolerance:number,item?:string|null,region?:strin
 type Entity=Data & Id & {uuid:string,pos:XYZ,name:string,yaw:number,pitch:number,dimension:string,alive:boolean,health?:number}
 type Player=Entity & {selected:number,hotbar:{index:number,item:string|null,count:number}[],mainHand:Ingredient,offHand:Ingredient}
 type Block=Ref & Id & {pos:XYZ,hasBlockEntity:boolean,liveType:string|null}
-type Screen=Ref & {frame:string,type:string,title:string,menu:string|null,width:number,height:number,widgets:(Data & Ref)[]}
-type Menu=Data & {revision:number,slots:(Data & Ref)[]}
+type Screen=Ref & {frame:string,type:string,title:string,menu:string|null,width:number,height:number,
+  extensions:Data,widgetSource:'extended'|'none'|'vanilla',page:{total:number,matched:number,offset:number,more:boolean},
+  widgets:(Data & Ref & {kind:string,label:string,x:number,y:number,width:number,height:number,enabled:boolean,source?:string,data?:Data})[]}
+type Menu=Data & Ref & {revision:number,synced:boolean,cursor:{item:string,count:number}|null,
+  slots:(Data & Ref & {index:number,area:string,item:string|null,count:number,active:boolean,backingIndex:number,
+    menuX:number,menuY:number,guiX?:number,guiY?:number})[],
+  confirmation?:{source:'server.packet'|'server.prediction_match',slot:number,mode:string,changedSlots:number[],cursorChanged:boolean}}
+type Capture=Data & {frame:string,skipped?:'same_frame',unchanged?:boolean,imageId?:string,path?:string,
+  width?:number,height?:number,guiWidth?:number,guiHeight?:number,bytes?:number,png?:string}
 type Location=Filter & Dimension & {uuid?:string,center?:XYZ,radius?:number}
 type Select=Record<string,{from:string,face?:Face|'unsided',keys?:string[],slots?:number[]}>
 type Mouse={frame:string,x:number,y:number}
@@ -278,10 +285,11 @@ export interface Play {
   use(args?:{hand?:Hand,ref?:string,point?:Point}):Async
   attack(args?:{ref?:string,uuid?:string}):Async
   respawn():Async
-  screen():Async<Screen|null>
+  screen(options?:{text?:string,kind?:string,limit?:number,offset?:number}):Async<Screen|null>
   menu():Async<Menu>
   hud(args?:{ref?:string,point?:Point}):Async
-  capture(args?:{frame?:string,ref?:string,point?:Point,out?:string}):Async
+  capture(args:{frame:string,out?:string,since?:string|null,sinceFrame?:string}):Async<Capture>
+  capture(args?:{ref?:string,point?:Point,out?:string,since?:string|null}):Async<Data & {image:Capture}>
   click(args:Ref|(Mouse & {button?:Button})):Async<Screen|null>
   scroll(args:Mouse & {amount:number}):Async<Screen|null>
   drag(args:{frame:string,path:XY[],button?:Button}):Async<Screen|null>
@@ -308,4 +316,3 @@ export interface Host {
   close():void
 }
 export const mcbench:{connect(options?:{session?:string,timeoutMs?:number}):Async<Host>}
-

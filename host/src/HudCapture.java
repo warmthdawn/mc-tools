@@ -28,11 +28,13 @@ public final class HudCapture {
     private final String expectedId;
     private final PointTarget point;
     private final boolean image;
+    private final String since;
     private Thread owner;
     private HudTrace trace;
     private Object graphics;
 
-    private HudCapture(GameSession s,ServerViews.Pin pinned,PointTarget point,boolean image) {
+    private HudCapture(GameSession s,ServerViews.Pin pinned,PointTarget point,boolean image,String since) {
+        this.since=since;
         this.session=s;this.point=point;this.image=image;
         this.expected=pinned==null?null:pinned.pos();
         this.expectedId=pinned==null?null:pinned.id();
@@ -41,7 +43,7 @@ public final class HudCapture {
     static JsonObject request(GameSession s,JsonObject a,boolean image) {
         var pinned=a.has("ref")?s.service(p->s.views.resolve(a)):null;
         var point=a.has("point")?PointTarget.parse(a):null;
-        var capture=new HudCapture(s,pinned,point,image);
+        var capture=new HudCapture(s,pinned,point,image,image?ClientUI.since(a):null);
         if (!pending.compareAndSet(null,capture)) throw fail("hud_busy");
         try {
             var result=capture.reply.get(4,TimeUnit.SECONDS);
@@ -148,7 +150,7 @@ public final class HudCapture {
         out.add("extensions",HudReaders.sample());
         out.add("context",obj("sneaking",player.m_6144_(),
             "main",CoreSurface.stack(player.m_21205_()).id(),"off",CoreSurface.stack(player.m_21206_()).id()));
-        if (image) out.add("image",session.ui.picture(frame,width,height));
+        if (image) out.add("image",session.ui.picture(frame,width,height,since));
         return out;
     }
 }

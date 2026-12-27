@@ -40,6 +40,8 @@ mcplay use --ref "$BLOCK" --hand main
 ```sh
 mcplay inventory
 mcplay screen
+mcplay screen --kind quest --text 蒸汽 --limit 4
+mcplay screen --kind tank
 mcplay capture --frame "$FRAME" --out inventory.png
 mcplay click --ref "$WIDGET"
 mcplay click --frame "$FRAME" --x 120 --y 60 --button left
@@ -52,7 +54,32 @@ mcplay slot --ref "$SLOT" --mode shift
 mcplay close --ref "$SCREEN"
 ```
 
-操作后重新读取界面和菜单。坐标使用 GUI 单位，截图同时提供像素尺寸。截图只写新文件。背包按钮调用只支持普通背包，创造模式可通过实际输入打开。菜单槽点击支持 left、right、shift，核对客户端预测与服务端变化。若 `sent` 为真或响应中断，要重新观察确认结果。按键和点击可能触发模组行为，工具不会自动重试。
+先用 `screen` 读控件，`menu` 读物品和光标，`inspect` 查机器实际库存。背包按钮只支持普通背包，创造模式可通过实际输入打开。
+
+### 控件和可选插件
+
+`widgets` 默认取前 32 项，用 `--kind`、`--text`、`--offset`、`--limit` 缩小范围或续页。文字检索也匹配控件的附加数据，例如任务 ID。分页保留原始 `ref`。坐标使用缩放后的 GUI 单位。`widgetSource: none` 表示没有读到控件，仍可能有自绘内容。用 `mcquery session` 查看 `screenReaders`，再看当前界面 `extensions` 的状态。插件报告 `partial` 或 `reader_error` 时保留其他来源的结果。
+
+| 可选扩展 | 在当前界面可读取的内容 |
+| --- | --- |
+| `ftbquests` | 可见的 `quest`、前置 ID、队伍完成情况和能否开始。点开后 `extensions["ftbquests:screen"].data.viewed` 有说明及任务进度，`task` 和 `reward` 提供图标位置 |
+| `ldlib` | 客户端布局中的 `slot`、`tank`、`progress`、按钮和标签。槽位的 `data.slot` 可与 `menu.slots[].index` 对照。储罐有容量、流体和数量 |
+
+扩展里的 `enabled: true` 表示可以向控件发送点击。以 `--virtual` 启动隔离客户端后，`click --ref` 会移动虚拟指针，等待悬停生效，再次校验控件后点击。控件的业务结果以打开的详情、进度或物品变化为准。只读控件和物品槽不会接收这种点击。
+
+### 槽位回执
+
+`menu` 返回服务端物品栈、当前光标和客户端槽位位置。可见槽位的 `guiX/guiY` 是屏幕上的左上角，`menuX/menuY` 相对容器。槽位引用只对应本次版本。客户端与服务端各自保留完整快照，检查物品、数量和服务端的共享标签，允许客户端多出缓存字段。
+
+`slot` 支持 left、right、shift。成功后可直接使用返回的新菜单。优先用 `confirmation.source = server.packet` 核对本次本地点击包在服务端实际改变的 `changedSlots` 和 `cursorChanged`。若无法观察原始包，只接受客户端预测与服务端读回严格相符的变化，标记为 `server.prediction_match`。工作台会短暂等待延迟更新。
+
+遇到 `synced: false`、`stale_ref` 或 `menu_not_synced` 时重新读菜单。若 `sent: true`、`unconfirmed` 或连接中断，先对照背包和光标确认结果，避免重复操作。工具不会重放输入。
+
+### 截图去重
+
+只有缺少关键视觉信息时才取一张图。CLI 用 `mcplay capture --frame "$FRAME" --since-frame "$PREVIOUS" --out next.png`。当前引用仍有效且界面状态未变时，返回 `skipped: same_frame`，不读取像素。若要观察自绘动画，省略 `--since-frame`。GUI 和 HUD 都可传 `--since "$IMAGE_ID"`，完全相同的 PNG 返回 `unchanged: true`。两种情况都不写新文件，已有文件也不会被覆盖。
+
+同一个 SDK 连接会自动记住 GUI 与 HUD 各自的上一次标识。`capture({frame, since:null})` 强制重取。未传 `out` 时可直接访问 `png` 字段，普通日志、对象展开和 JSON 序列化省略二进制。HUD 的标识和文件路径在 `image` 对象内。结构化帧只覆盖可读取的状态，不能用来判断所有自绘动画是否静止。
 
 ## 独立测试客户端的虚拟输入
 

@@ -52,14 +52,33 @@ final class ClientUI {
         if (menu!=session.player.f_36096_) throw fail("menu_changed");
         return new Window("m"+token+"."+menu.f_38840_,menu.f_38840_);
     }
-    JsonElement read() {
+    void coordinates(Window expected,JsonArray rows) {
+        if (!expected.equals(window())) throw fail("stale_ref");
+        var screen=(AbstractContainerScreen<?>)previous;
+        var slots=screen.m_6262_().f_38839_;
+        if (rows.size()!=slots.size()) throw fail("menu_not_synced");
+        for(int i=0;i<slots.size();i++){
+            var slot=slots.get(i);
+            var row=rows.get(i).getAsJsonObject();
+            int x=slot.f_40220_,y=slot.f_40221_;
+            row.addProperty("menuX",x);row.addProperty("menuY",y);
+            if(slot.m_6659_()&&x>=-screen.getGuiLeft()&&y>=-screen.getGuiTop()
+                &&x<screen.f_96543_-screen.getGuiLeft()&&y<screen.f_96544_-screen.getGuiTop()){
+                row.addProperty("guiX",x+screen.getGuiLeft());row.addProperty("guiY",y+screen.getGuiTop());
+            }
+        }
+    }
+    JsonElement read(){return read(new JsonObject());}
+    JsonElement read(JsonObject args){return ScreenReaders.page(snapshot(),args);}
+    private JsonElement snapshot() {
         var s=track();
         if (s==null) return JsonNull.INSTANCE;
         AbstractContainerMenu menu=s instanceof AbstractContainerScreen<?> c ? c.m_6262_() : null;
         var next=new ArrayList<AbstractWidget>();
         var rows=new JsonArray();
         for (var child:s.m_6702_()) {
-            if (!(child instanceof AbstractWidget w) || !w.f_93624_) continue;
+            if (!(child instanceof AbstractWidget w) || !w.f_93624_
+                || !ScreenReaders.inside(s,w.m_252754_(),w.m_252907_(),w.m_5711_(),w.m_93694_())) continue;
             if (next.size()>=256) throw fail("too_many_widgets");
             next.add(w);
             var row=obj("x",w.m_252754_(),"y",w.m_252907_(),"width",w.m_5711_(),"height",w.m_93694_(),
@@ -68,37 +87,53 @@ final class ClientUI {
             if (w instanceof EditBox box) row.addProperty("value",box.m_94155_());
             rows.add(row);
         }
-        String now=s.f_96543_+"x"+s.f_96544_+":"+rows+(menu==null?"":MenuActions.signature(menu).toString());
+        var extensions=ScreenReaders.append(s,rows);
+        String now=s.f_96543_+"x"+s.f_96544_+":"+rows+extensions+(menu==null?"":MenuActions.signature(menu).toString());
         if (!now.equals(layout) || !next.equals(controls)) revision++;
         layout=now; controls=next; frame="f"+token+"."+revision;
-        for (int i=0;i<next.size();i++) rows.get(i).getAsJsonObject().addProperty("ref","w"+token+"."+revision+"."+i);
+        for (int i=0;i<rows.size();i++) rows.get(i).getAsJsonObject().addProperty("ref",
+            (i<next.size()?"w":"u")+token+"."+revision+"."+i);
         return obj("source","game","side","client","ref","g"+token,"frame",frame,
             "type",name(menu,s),"title",s.m_96636_().getString(),"owner",null,
+            "extensions",extensions,"widgetSource",extensions.size()>0?"extended":rows.size()==0?"none":"vanilla",
             "menu",menu==null?null:window().ref(),"width",s.f_96543_,"height",s.f_96544_,"widgets",rows);
     }
     private JsonObject requireScreen() {
-        var view=read();
+        var view=snapshot();
         if (view.isJsonNull()) throw fail("no_screen");
         return view.getAsJsonObject();
     }
     JsonObject capture(JsonObject args) {
         var v=requireScreen();
         if (!frame.equals(str(args,"frame"))) throw fail("stale_frame");
-        return picture(frame,v.get("width").getAsInt(),v.get("height").getAsInt());
+        if(args.has("sinceFrame")&&frame.equals(str(args,"sinceFrame")))
+            return obj("side","client","frame",frame,"skipped","same_frame");
+        return picture(frame,v.get("width").getAsInt(),v.get("height").getAsInt(),since(args));
     }
-    JsonObject picture(String frame,int guiWidth,int guiHeight) {
+    static String since(JsonObject args){
+        if(!args.has("since"))return null;
+        String id=str(args,"since");
+        if(!id.matches("[0-9a-f]{64}"))throw fail("bad_since");
+        return id;
+    }
+    JsonObject picture(String frame,int guiWidth,int guiHeight,String since) {
         try (var image=Screenshot.m_92279_(session.mc.m_91385_())) {
             if ((long)image.m_84982_()*image.m_85084_()>16000000L) throw fail("image_too_large");
             var png=image.m_85121_();
             if (png.length>16000000) throw fail("image_too_large");
-            return obj("side","client","frame",frame,"guiWidth",guiWidth,"guiHeight",guiHeight,
-                "width",image.m_84982_(),"height",image.m_85084_(),"png",Base64.getEncoder().encodeToString(png));
-        } catch (java.io.IOException e) {throw fail("capture_failed");}
+            String id=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(png));
+            var info=obj("side","client","frame",frame,"guiWidth",guiWidth,"guiHeight",guiHeight,
+                "width",image.m_84982_(),"height",image.m_85084_(),"imageId",id,"unchanged",id.equals(since));
+            if(!id.equals(since))info.addProperty("png",Base64.getEncoder().encodeToString(png));
+            return info;
+        } catch(java.security.NoSuchAlgorithmException e){throw fail("digest_unavailable");}
+        catch (java.io.IOException e) {throw fail("capture_failed");}
     }
     private AbstractWidget widget(JsonObject view,String ref) {
         int i=0;
         for (var entry:view.getAsJsonArray("widgets")) {
             if (str(entry.getAsJsonObject(),"ref").equals(ref)) {
+                if(i>=controls.size())throw fail("not_editable");
                 var w=controls.get(i);
                 if (!w.f_93623_) throw fail("disabled");
                 return w;
@@ -106,6 +141,31 @@ final class ClientUI {
             i++;
         }
         throw fail("stale_ref");
+    }
+    private JsonObject node(JsonObject view,String ref){
+        for(var el:view.getAsJsonArray("widgets")){
+            var row=el.getAsJsonObject();
+            if(!ref.equals(str(row,"ref")))continue;
+            if(!row.has("source")||!row.get("enabled").getAsBoolean())throw fail("disabled");
+            return row;
+        }
+        throw fail("stale_ref");
+    }
+    // Called on the I/O worker. FTB-style UIs compute hover during rendering,
+    // so use the real input path and re-check the target after pointer movement.
+    JsonElement clickNode(String ref){
+        var args=session.client(()->{
+            var view=requireScreen();
+            var row=node(view,ref);
+            int x=num(row.get("x"))+num(row.get("width"))/2,y=num(row.get("y"))+num(row.get("height"))/2;
+            // Some mod UIs route mouse events by the last rendered hover.
+            // A synthetic click at x/y alone can activate a different widget.
+            if(!VirtualInput.enabled())throw fail("virtual_input_required");
+            return obj("frame",frame,"sequence",List.of(obj("type","move","x",x,"y",y),
+                obj("type","wait","ticks",2),obj("type","tap","button","left")));
+        });
+        VirtualInput.request(session,"input.sequence",args,()->node(requireScreen(),ref));
+        return session.client(()->{revision++;return read();});
     }
     private void bounds(Screen s,int x,int y) {
         if (x<0 || x>=s.f_96543_ || y<0 || y>=s.f_96544_) throw fail("out_of_bounds");

@@ -72,11 +72,15 @@ final class VirtualInput {
         }
     }
     static JsonObject request(GameSession game,String op,JsonObject args){
+        return request(game,op,args,null);
+    }
+    static JsonObject request(GameSession game,String op,JsonObject args,Runnable beforeTap){
         if(op.equals("input.state"))return game.client(()->state(game,args));
         if(!enabled())throw fail("virtual_input_required");
         var seq=game.client(()->{
             if(active!=null)throw fail("input_busy");
             var s=new Sequence(game,args,op.equals("input.walk"));
+            s.beforeTap=beforeTap;
             active=s;
             s.run();
             return s;
@@ -131,6 +135,7 @@ final class VirtualInput {
         return n;
     }
     static final class Sequence {
+        Runnable beforeTap;
         final CompletableFuture<JsonObject> done=new CompletableFuture<>();
         final List<Step> actions=new ArrayList<>();
         final GameSession game;
@@ -237,6 +242,7 @@ final class VirtualInput {
                 while(cursor<actions.size()){
                     var step=actions.get(cursor++);
                     if(step.type().equals("wait")){wake=ticks+step.waitTicks();return;}
+                    if(beforeTap!=null&&step.type().equals("tap"))beforeTap.run();
                     if(!sent){game.sending();sent=true;}
                     perform(step);
                     if(mc.f_91080_!=screen&&cursor<actions.size()){abort("view_changed");return;}

@@ -13,8 +13,8 @@ const play={
   select:['player.select','index','index'],inventory:['player.inventory'],
   aim:['player.lookAt',pinned+' point'],turn:['player.turn','yaw pitch'],
   use:['player.use','ref point hand'],attack:['player.attack','ref uuid'],respawn:['player.respawn'],
-  screen:['screen.read'],menu:['menu.read'],hud:['hud.read','ref point'],
-  capture:['hud.capture','frame ref point out'],
+  screen:['screen.read','text kind limit offset'],menu:['menu.read'],hud:['hud.read','ref point'],
+  capture:['hud.capture','frame ref point out since sinceFrame'],
   click:['screen.click','ref frame x y button'],scroll:['screen.scroll','frame x y amount','frame x y amount'],
   drag:['screen.drag','frame path button','frame path'],
   type:['screen.type','ref text','ref text'],key:['screen.key','ref key','ref key'],close:['screen.close','ref','ref'],
@@ -60,7 +60,11 @@ export function playRequest(name,values={}){
   }
   if(name==='capture'){
     delete a.out
-    if(a.frame!==undefined){allowed(a,['frame']);op='screen.capture'}
+    if(a.since===null)delete a.since
+    if(a.since!==undefined&&(typeof a.since!=='string'||!/^[a-f0-9]{64}$/.test(a.since)))
+      fail('usage','--since 需要上一张截图的 imageId')
+    if(a.sinceFrame!==undefined)required(a,'frame')
+    if(a.frame!==undefined){allowed(a,['frame','since','sinceFrame']);op='screen.capture'}
   }
   if(a.point!==undefined){
     required(a,'ref')
@@ -74,9 +78,25 @@ export function playRequest(name,values={}){
   return [op,a]
 }
 export function playResult(name,values,result){
-  if(name==='capture'&&values.out!==undefined){
+  if(name==='capture'){
     const image=result.image??result
+    if(image.skipped==='same_frame'){
+      if(!values.frame||values.sinceFrame!==values.frame||image.frame!==values.frame||image.png!==undefined)
+        fail('invalid_image','截图帧标识与请求不符')
+      return result
+    }
+    if(image.unchanged){
+      if(!values.since||image.imageId!==values.since||image.png!==undefined)fail('invalid_image','截图标识与请求不符')
+      return result
+    }
     if(typeof image.png!=='string')fail('missing_image','Host 没有返回 PNG')
+    if(values.out===undefined){
+      // Direct SDK access remains available. Logging/serializing a report
+      // should never paste an entire PNG into the agent's context.
+      const {png,...meta}=image
+      Object.defineProperty(meta,'png',{value:png})
+      return result.image?{...result,image:meta}:meta
+    }
     const bytes=Buffer.from(image.png,'base64')
     if(bytes.length<8||bytes.readBigUInt64BE()!==0x89504e470d0a1a0an)fail('invalid_image','Host 返回了无效 PNG')
     const path=resolve(values.out)
@@ -88,9 +108,20 @@ export function playResult(name,values,result){
   return result
 }
 export function playClient(call){
+  const last=new Map()
   return Object.fromEntries(playMethods.map(name=>[name,async (values={})=>{
+    const stream=values.frame===undefined?'hud':'screen'
+    if(name==='capture'&&values.since===undefined&&last.has(stream)){
+      const {imageId,frame}=last.get(stream)
+      values={since:imageId,...(stream==='screen'&&frame?{sinceFrame:frame}:{}),...values}
+    }
     const result=await call(...playRequest(name,values))
-    return playResult(name,values,result)
+    const out=playResult(name,values,result)
+    if(name==='capture'){
+      const {imageId,frame}=out.image??out
+      if(imageId)last.set(stream,{imageId,frame})
+    }
+    return out
   }]))
 }
 export async function main(args){
@@ -118,7 +149,8 @@ export async function main(args){
       '  mcplay move --direction forward --ticks 6',
       '  mcplay walk --to "[3.5,64,5.5]" --max-ticks 80',
       '  mcplay input --sequence \'[{"type":"tap","key":"e"}]\'',
-      '  mcplay capture --out view.png',
+      '  mcplay capture --out view.png [--since IMAGE_ID]',
+      '  mcplay capture --frame FRAME --since-frame PREVIOUS_FRAME --out next.png',
       '  mcplay click --frame FRAME --x 50 --y 30',
       '  mcplay slot --ref SLOT_REF --mode shift'
     ].join('\n'))
