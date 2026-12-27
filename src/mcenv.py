@@ -86,7 +86,11 @@ def parse():
     session = directory(sub.add_parser("session", help="locate the Host socket of one managed run"))
     session.add_argument("--run-id")
     host = directory(sub.add_parser("host", help="inspect Host installation or add built artifacts"))
-    host.add_argument("--install", action="store_true", help="only add missing JARs")
+    lifecycle = host.add_mutually_exclusive_group()
+    lifecycle.add_argument("--install", action="store_true", help="only add missing JARs")
+    lifecycle.add_argument("--upgrade", action="store_true", help="upgrade unchanged, mcenv-managed Host files")
+    lifecycle.add_argument("--rollback", action="store_true", help="restore the previous Host transaction")
+    lifecycle.add_argument("--uninstall", action="store_true", help="remove only unchanged, mcenv-managed files")
     host.add_argument("--extension", choices=sorted(setup_client.EXTENSIONS), action="append", default=[])
     for side in ("client","server"):
         commands = sub.add_parser(side, help="manage a local " + side)

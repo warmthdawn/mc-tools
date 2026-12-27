@@ -63,6 +63,54 @@ class Processes(unittest.TestCase):
             self.assertEqual((self.game/"mods/mcbench.jar").read_bytes(),
                              (build/"mcbench-neoforge-1.21.1.jar").read_bytes())
 
+    def test_host_upgrades_rollback_and_interruption_preserve_unowned_files(self):
+        from common import canonical, instance
+        from env.hostfiles import Installation
+        build = self.game.parent/"build"
+        build.mkdir()
+        (self.game/".mcenv.json").write_text('{"minecraftVersion":"1.20.1","dependencies":{"forge":"47.4.20"}}')
+        args=["host","-C",self.game]
+        def release(version):
+            for file,mod in (("mcbench.jar","mcbench"),("mcbench-crt.jar","mcbench_crt")):
+                with zipfile.ZipFile(build/file,"w") as z:
+                    z.writestr("META-INF/mods.toml",f'[[mods]]\nmodId="{mod}"\nversion="{version}"')
+        release("1")
+        core = self.game/"mods/mcbench.jar"
+        extension = self.game/"mods/mcbench-crt.jar"
+        with patch("env.setup_client.BUILD",build):
+            self.cli(*args,"--install","--extension","crt")
+            self.assertEqual(self.cli(*args)["managed"],["mcbench-crt.jar","mcbench.jar"])
+            previous = (core.read_bytes(),extension.read_bytes())
+            release("2")
+            with self.assertRaisesRegex(Problem,"host_file_conflict"):
+                self.cli(*args,"--install")
+            self.assertEqual(len(self.cli(*args,"--upgrade")["updated"]),2)
+            self.assertEqual(core.read_bytes(),(build/"mcbench.jar").read_bytes())
+            self.assertEqual(self.cli(*args,"--upgrade")["updated"],[])
+            self.cli(*args,"--rollback")
+            self.assertEqual((core.read_bytes(),extension.read_bytes()),previous)
+            # Emulate the writer dying after one of two archives was replaced.
+            record = Installation(self.game,instance.inspect(self.game))
+            record.file.write_bytes(canonical({**record.state,"pending":record.state["previous"]}))
+            extension.write_bytes((build/"mcbench-crt.jar").read_bytes())
+            with self.assertRaisesRegex(Problem,"host_update_interrupted"):
+                self.cli(*args,"--upgrade")
+            self.assertTrue(self.cli(*args,"--rollback")["recovered"])
+            self.assertEqual((core.read_bytes(),extension.read_bytes()),previous)
+            extension.write_bytes(b"manual")
+            for action in ("--upgrade","--rollback","--uninstall"):
+                with self.assertRaisesRegex(Problem,"host_file_conflict"):
+                    self.cli(*args,action)
+            self.assertEqual(extension.read_bytes(),b"manual")
+            self.assertEqual(core.read_bytes(),previous[0])
+            extension.write_bytes(previous[1])
+            other=self.game/"mods/external.jar"
+            other.write_bytes(b"external")
+            self.assertEqual(len(self.cli(*args,"--uninstall")["removed"]),2)
+            self.assertEqual(other.read_bytes(),b"external")
+            self.cli(*args,"--rollback")
+            self.assertEqual((core.read_bytes(),extension.read_bytes()),previous)
+
     def test_host_checks_declared_ids_before_installing_anything(self):
         build = self.game.parent/"build"
         build.mkdir()
@@ -116,6 +164,8 @@ class Processes(unittest.TestCase):
             self.assertEqual(self.cli(*args)["installed"], ["renamed.jar"])
             self.assertEqual(self.cli(*args,"--install")["added"], [])
             self.assertFalse((mods/"mcbench.jar").exists())
+            with self.assertRaisesRegex(Problem,"host_not_managed"):
+                self.cli(*args,"--uninstall")
             if os.name == "posix":
                 self.assertTrue(setup_client.configure(self.game,Namespace(bench=True,jvm=[])))
             with zipfile.ZipFile(renamed, "a") as z:

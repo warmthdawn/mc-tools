@@ -11,6 +11,22 @@
 
 NeoForge 的服务端配方位于 `data/<namespace>/recipe/`。物品的 snbt 记录数据组件变更，插件使用当前版本的真实成员名。可选 Java 扩展只在声明过的平台上提供。安装器拒绝在 NeoForge 上加载 Forge 扩展。`mcquery session` 区分当前 loader、minecraft、已注册读取器和可调用的 operations。
 
+## 安装、升级与恢复
+
+先关闭测试实例，设置好 MC_PACK 和固定的 MCTOOLS_CACHE。外部启动的进程需要自行确认已结束。以下命令也可用 `-C DIR` 指定实例。
+
+```sh
+mcenv host
+mcenv host --install
+mcenv host --upgrade
+mcenv host --rollback
+mcenv host --uninstall
+```
+
+`--install` 只添加缺少的文件。同名或同 ID 的不同文件仍然会返回 host_file_conflict。内容相同的手工安装不会自动转为托管。`--upgrade` 替换这一实例由 mcenv 添加的文件，包括上次选装的扩展。`--uninstall` 只移除托管且摘要一致的文件。`--rollback` 恢复上一次发生实际变更前的整组状态，也能撤销卸载。升级和卸载都不会替换已被手动修改的文件。
+
+备份和事务记录保存在当前工具缓存的 hosts 目录下，按实例绝对路径区分。变更途中断电或进程退出时，`mcenv host` 的 interrupted 为 true，先运行 `--rollback` 返回事务前的状态。清空缓存、迁移实例路径会丢失对应的托管记录。历史手工安装请先备份并移出旧工具文件，再安装所选构建。不要同时运行多个不同缓存的安装器。
+
 ## 从源码构建
 
 仅为某个整合包补界面、机器或配方时，优先写[单文件项目插件](plugins.md)。Host 提供数据快照，标准 Node.js 执行插件，启动变换单独启用，项目插件由整合包项目管理。下面的构建用于准备工具本身和通用扩展。

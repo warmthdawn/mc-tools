@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 from common import Problem, canonical, file_hash, instance, lock, require
-from env import client, mods, setup_server
+from env import client, mods, setup_server, hostfiles
 from common import declarations
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -158,13 +158,29 @@ def host(root, opts):
                  target["loader"] == v["loader"] and target["mc"] == v["minecraft"]]
     sources = {"mcbench": BUILD/artifact} if artifact else {}
     sources.update({"mcbench_"+k:BUILD/("mcbench-"+k+".jar") for k in opts.extension if k in available})
-    if not opts.install:
+    action = next((k for k in ("install","upgrade","rollback","uninstall") if getattr(opts,k,False)),None)
+    if not action:
+        managed = hostfiles.Installation(root,target)
         _, found, issues = host_files(root, target)
         return {"directory":str(root), "installed":sorted({p.name for paths in found.values() for p in paths}),
-                "target":target, "supported":bool(artifact), "extensions":sorted(available),
+                "target":target, "supported":bool(artifact), "extensions":sorted(available), **managed.status(),
                 "built":[str(p) for p in sources.values() if p.is_file()], "issues":issues}
     with lock(root):
         require(artifact, "unsupported_host_target", target=target)
+        require(not opts.extension or action in ("install","upgrade"), "unexpected_extension")
+        managed = hostfiles.Installation(root,target)
+        interrupted = "pending" in managed.state
+        managed.check(recover=action=="rollback" and interrupted)
+        result = {"directory":str(root), "action":action, "target":target, "notices":[]}
+        if interrupted:
+            return {**result, **managed.recover()}
+        if action=="upgrade":
+            require(managed.current,"host_not_managed")
+            for name in managed.current:
+                if name!="mcbench.jar":
+                    key=name[len("mcbench-"):-4]
+                    require(key in available,"extension_target_mismatch", extension=key)
+                    sources["mcbench_"+key]=BUILD/name
         require(set(opts.extension).issubset(available), "extension_target_mismatch", target=target, available=available)
         if target["side"] == "server":
             client_only = [f"mcbench-{k}.jar" for k in opts.extension if EXTENSIONS[k]["side"] == "CLIENT"]
@@ -172,22 +188,45 @@ def host(root, opts):
         files, found, _ = host_files(root, target)
         unique_host(found)
         active = {k:v for k,v in files.items() if v["active"]}
-        paths, touched = [], set()
+        wanted = dict(managed.current)
+        touched = set()
+        if action in ("rollback","uninstall"):
+            if action=="rollback":
+                require("previous" in managed.state,"no_host_rollback")
+                wanted = managed.state["previous"]
+            else:
+                require(managed.current,"host_not_managed")
+                wanted = {}
+            sources = {name[:-4].replace("-","_"):managed.home/sha for name,sha in wanted.items()}
+            removed = {name[:-4].replace("-","_") for name in managed.current.keys()-wanted.keys()}
+            for name in managed.current:
+                active.pop("mods/"+name,None)
+            for path,desc in active.items():
+                for rule in desc["rules"]:
+                    require(rule["id"] not in removed or rule.get("breaks"), "host_dependency_in_use",
+                            file=path, requires=rule["id"])
         for key, source in sources.items():
             require(source.is_file(), "host_build_required", file=str(source))
             desc = declarations.read(source, target)
             require(key in desc["ids"], "invalid_host_build", file=source.name)
             installed = found[key]
             dest = installed[0] if installed else root/"mods"/(key.replace("_","-")+".jar")
-            require(not dest.is_symlink() and (not dest.exists() or
-                    (dest.is_file() and file_hash(dest) == file_hash(source))),
+            sha = hostfiles.digest(source)
+            actual = hostfiles.digest(dest)
+            owned = dest.name in managed.current
+            require(actual is None or actual==sha or owned and action in ("upgrade","rollback"),
                     "host_file_conflict", file=str(dest), id=key)
+            if action=="rollback":
+                require(wanted.get(dest.name)==sha and (owned or actual is None),
+                        "host_file_conflict",file=str(dest),id=key)
+            elif owned or actual is None:
+                wanted[dest.name] = sha
+                managed.save(source,sha)
             disabled = [k for k,v in files.items() if v["disabled"] and key in v["ids"]]
             require(installed or not disabled, "disabled_by_instance", id=key, files=disabled)
             path = "mods/"+dest.name
             touched.add(path)
             active[path] = {**desc, "active": True}
-            paths.append((source,dest))
         missing, notices = [], []
         for status, _, info in declarations.affected_issues(active, target, touched):
             if status == "missing":
@@ -198,23 +237,7 @@ def host(root, opts):
                 raise Problem("version_constraint" if status == "mismatch" else "declared_incompatible", **info)
         require(not missing, "extension_dependencies_missing", missing=sorted(set(missing)),
                 hint="Install enabled matching mods in this copy before installing extensions.")
-        (root/"mods").mkdir(exist_ok=True)
-        added = []
-        with tempfile.TemporaryDirectory(dir=root) as tmp:
-            try:
-                for source, dest in paths:
-                    if dest.exists():
-                        continue
-                    part = Path(tmp)/dest.name
-                    shutil.copyfile(source,part)
-                    os.link(part, dest)
-                    added.append(dest)
-            except BaseException:
-                for dest in added:
-                    if dest.samefile(Path(tmp)/dest.name):
-                        dest.unlink()
-                raise
-    return {"directory":str(root), "added":[str(d) for d in added], "notices":notices}
+        return {**result, **managed.commit(wanted), "notices":notices}
 
 
 def project_plugins(root, opts, installed, target, files):

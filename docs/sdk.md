@@ -60,7 +60,7 @@ try {
 }
 ```
 
-SDK 脚本在游戏进程外运行。客户端和专服的启动参数可以传 `{bench:true,plugins:true}` 或将 plugins 设为可信目录路径。项目插件在游戏进程内执行。通过 `(await host.query.session()).plugins` 检查状态。
+SDK 脚本在游戏进程外运行。客户端和专服的启动参数可以传 `{bench:true,plugins:true}` 或将 plugins 设为可信目录路径。项目插件使用独立 Node.js 进程。启动修改另传 `startupPlugins:true`。`host.query.plugin(id,params)` 查询运行时，`host.play.plugin({id,params})` 读取玩家现场。通过 `(await host.query.session()).plugins` 检查状态。
 
 连接按顺序发送请求，watch 首次使用时另开一条连接。事件批次的 dropped 需要单独处理。close 关闭连接，不退出游戏。收到 sent 或 delivery unknown 时先重新观察，避免重复点击。网络或参数错误会抛出带 code 和 detail 的异常。mcget.add 待复核时保留计划供后续处理。mcdev 候选诊断作为正常结果返回。
 

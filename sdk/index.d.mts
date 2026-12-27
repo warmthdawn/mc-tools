@@ -59,7 +59,7 @@ export const mcenv: {
     directory:string,runId:string|null,status:string|null,diagnostic:RunDiagnostic}>
   list(options?:{all?:boolean}):Async<{runs:Run[]}>
   session(options?:Directory & {runId?:string}):Async<ProcessRef & {session:string, pid:number}>
-  host(options?:Directory & {install?:boolean,extension?:SetOf<string>}):Async
+  host(options?:Directory & {install?:boolean,upgrade?:boolean,rollback?:boolean,uninstall?:boolean,extension?:SetOf<string>}):Async
   client:Lifecycle<Client,ClientAuth> & {
     init(options:Directory & {from?:string,root?:string,version?:string,mc?:string,copy?:SetOf<string>,offline?:boolean}):Async
   }
