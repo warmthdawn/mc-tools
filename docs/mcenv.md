@@ -39,7 +39,7 @@ mcenv client plan -C "$LAB" --world Test --bench --details
 
 `--bench` 会请求已安装的 Host 建立新的私有会话，`--wait 120` 等待其套接字可用。未加 `--bench` 的客户端仅报告进程已启动。游戏是否已进入可操作的世界要再查 Host。`mcenv session -C "$LAB"` 返回本轮的 session 目录。按需传给其他工具的 `--session` 或设置 `MCBENCH_DIR`。
 
-客户端和专服的 plan、start、restart 支持 `--bench --plugins [DIR]`。仅在可信开发环境使用，脚本拥有游戏 JVM 的权限。默认使用实例的 `.mcbench/plugins`，指定路径时相对当前工作目录解析，允许源码和副本分离。此项不会随 `--save` 保存，`--check` 会排除启动组件，实际加载状态见 [项目插件](plugins.md)。
+客户端和专服的 plan、start、restart 支持 `--bench --plugins [DIR]`。仅在可信开发环境使用。Node.js 模块以当前用户的权限运行，Host 可以调用模块指定的游戏访问器。需要启动期类变换时显式加 `--startup-plugins`。默认使用实例的 `.mcbench/plugins`，指定路径时相对当前工作目录解析，允许源码和副本分离。此项不会随 `--save` 保存，`--check` 会排除启动组件，实际加载状态见 [项目插件](plugins.md)。
 
 ```sh
 mcenv client plan -C "$LAB" --bench --plugins --check

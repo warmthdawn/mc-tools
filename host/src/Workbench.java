@@ -18,6 +18,7 @@ public final class Workbench {
     private static final String DIRECTORY=System.getProperty("mcbench.dir","");
     private static final AtomicBoolean started=new AtomicBoolean();
     static JsonObject capabilities(JsonObject row){
+        row.addProperty("loader","forge");
         row.add("scripts",Scripts.describe());
         row.add("recipeReaders",JSON.toJsonTree(GameQueries.recipeSources()));
         row.addProperty("directory",net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().toAbsolutePath().normalize().toString());
@@ -31,7 +32,12 @@ public final class Workbench {
         if(!enabled() || !started.compareAndSet(false,true))return;
         var thread=new Thread(()->{
             try{
-                var session=ProjectPlugins.attach(host,client);
+                var mods=new JsonObject();
+                for(var mod:net.minecraftforge.fml.ModList.get().getMods())
+                    mods.addProperty(mod.getModId(),mod.getVersion().toString());
+                var env=obj("loader","forge","loaderVersion",mods.get("forge"),"minecraft","1.20.1",
+                    "side",client?"client":"server","mods",mods);
+                var session=ProjectPlugins.attach(host,env,client?Client::instance:()->null);
                 Wire.listen(Path.of(DIRECTORY),()->session);
             }
             catch(Exception ex){System.err.println("[mcbench] Host disabled: "+ex);}
@@ -54,6 +60,7 @@ public final class Workbench {
         private static Client host;
         private Object screen;
         Client(Minecraft mc){this.mc=mc;}
+        static Object instance(){return host.mc;}
 
         @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
             if(!enabled() || event.phase!=TickEvent.Phase.END)return;

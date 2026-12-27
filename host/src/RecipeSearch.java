@@ -96,6 +96,7 @@ final class RecipeSearch {
             serializer!=null&&codec==null?"serializer_unavailable":null;
         var flags=new JsonObject();
         var stacks=new GameQueries.RecipeStacks(details?flags:null);
+        stacks.recipeId=str(row,"id");
         if(inputs!=null){
             var reason=inputs.search(recipe,row,stacks,GameQueries.copiesBase(recipe)&&!fluid?output:null);
             if(reason!=null){unknown(row,unavailable==null?reason:unavailable);return;}
@@ -169,6 +170,7 @@ final class RecipeSearch {
         String text=a.has("text")?str(a,"text"):"";
         int limit=GameQueries.number(a,"limit",query.details?4:16,query.details?16:128);
         int scanned=0;
+        long yieldAfter=ProjectPlugins.active.recipes.isEmpty()?Long.MAX_VALUE:System.nanoTime()+20_000_000L;
         boolean more;
         try(var keys=only==null?manager.m_44073_():Stream.of(only)){
             var it=keys.skip(offset).iterator();
@@ -189,6 +191,7 @@ final class RecipeSearch {
                     if(query.details&&(query.rows.size()>=4||recipe instanceof SmithingRecipe))break;
                 }
                 if(query.inputs!=null&&query.inputs.pageFull())break;
+                if(System.nanoTime()>=yieldAfter)break;
             }
             more=it.hasNext();
         }

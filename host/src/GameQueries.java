@@ -62,7 +62,7 @@ public final class GameQueries {
         public RecipeSlot{Objects.requireNonNull(ingredient);}
     }
     record Reader(BiFunction<Recipe<?>,RecipeStacks,JsonObject> outcomes,
-                          Function<Recipe<?>,List<RecipeSlot>> slots){}
+                          BiFunction<Recipe<?>,RecipeStacks,List<RecipeSlot>> slots){}
     private static final Map<String,Reader> recipeReaders=new ConcurrentSkipListMap<>();
 
     // Readers are registered by trusted mod adapters. They may only describe the supplied recipe.
@@ -76,9 +76,10 @@ public final class GameQueries {
     // known zero-item recipe. Only materialize outputs after input filtering.
     public static void registerRecipeReader(String key,BiFunction<Recipe<?>,RecipeStacks,JsonObject> read,
                                             Function<Recipe<?>,List<RecipeSlot>> slots){
-        if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,new Reader(Objects.requireNonNull(read),slots))!=null)
+        if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,new Reader(Objects.requireNonNull(read),slots==null?null:(r,s)->slots.apply(r)))!=null)
             throw new IllegalArgumentException(key);
     }
+    static boolean builtin(String id){return recipeReaders.containsKey(id);}
     static void includeBuiltins(Map<String,Reader> readers){readers.putAll(recipeReaders);}
     private static Map<String,Reader> readers(){
         var loaded=ProjectPlugins.active.recipes;
@@ -318,14 +319,15 @@ public final class GameQueries {
         private int remaining=32768;
         private List<Ingredient> inputs;
         private List<RecipeSlot> slots;
-        String inputSource;
+        String inputSource,recipeId;
+        final Map<Object,Object> pluginResults=new IdentityHashMap<>();
         RecipeStacks(JsonObject flags){this.flags=flags;}
         List<Ingredient> ingredients(Recipe<?> recipe){
             if(inputs!=null)return inputs;
             for(var reader:readers().entrySet()){
                 var read=reader.getValue().slots();
                 if(read==null)continue;
-                var list=read.apply(recipe);
+                var list=read.apply(recipe,this);
                 if(list==null)continue;
                 if(slots!=null)throw fail("ambiguous_ingredient_reader");
                 inputSource=reader.getKey();
@@ -394,6 +396,7 @@ public final class GameQueries {
             recipeKey(recipe,row,"serializer");
             if(flag(row,"partial"))result.addProperty("partial",true);
             var stacks=new RecipeStacks(result);
+            stacks.recipeId=key.toString();
             advertised(recipe,access,row,result,stacks);
             recipeDetails(recipe,access,row,result,stacks);
             rows.add(row);

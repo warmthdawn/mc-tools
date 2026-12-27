@@ -79,8 +79,8 @@ export function queryRequest(source,topic,values={}){
 }
 export function queryResult(source,topic,args,result){
   if(source==='session'){
-    const {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,screenReaders,scripts,plugins,hud,virtual,directory,hostReload,pid}=result
-    return {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,screenReaders,scripts,plugins,hud,virtual,directory,hostReload,pid}
+    const {mode,protocol,minecraft,loader,operations,recipeViewers,recipeReaders,screenReaders,scripts,plugins,hud,virtual,directory,hostReload,pid}=result
+    return {mode,protocol,minecraft,loader,operations,recipeViewers,recipeReaders,screenReaders,scripts,plugins,hud,virtual,directory,hostReload,pid}
   }
   if(source==='client'&&topic==='bindings'){
     const q=args.text?.toLowerCase(),offset=args.offset??0,limit=args.limit??16
@@ -111,6 +111,10 @@ async function extended(call,name,topic,values,kind){
 }
 
 async function lookup(call,source,topic,a){
+  if(source==='plugin'){
+    if(!topic||!/^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_./-]*$/.test(topic))fail('usage','mcquery plugin ID [--args JSON]')
+    return call('plugin.query',{id:topic,params:a})
+  }
   if(source&&source!=='session'&&!Object.hasOwn(sources,source))return extended(call,source,topic,a)
   const [op,args]=queryRequest(source,topic,a)
   const result=await call(op,args)
@@ -142,6 +146,7 @@ async function lookup(call,source,topic,a){
 
 export function queryClient(call){
   const query={session:()=>lookup(call,'session',undefined,{}),
+    plugin:(id,params={})=>lookup(call,'plugin',id,params),
     script:(engine,topic,options={})=>extended(call,engine,topic,options,'script'),
     viewer:(name,options)=>extended(call,name,'recipe',options,'viewer')}
   for(const [source,topics] of Object.entries(sources)){
@@ -172,7 +177,7 @@ export async function main(args){
       ].join('\n'))
       return
     }
-    console.log('mcquery session | mcquery SOURCE TOPIC [--session DIR] [--args JSON]\n')
+    console.log('mcquery session | mcquery plugin ID [--args JSON] | mcquery SOURCE TOPIC [--session DIR] [--args JSON]\n')
     for(const [source,topics] of Object.entries(sources))console.log('  '+source+'  '+Object.keys(topics).join(' '))
     console.log([
       '','  mcquery server item --id minecraft:iron_ingot --mixins',

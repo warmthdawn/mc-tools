@@ -22,31 +22,23 @@ try{
   compileJava(['RuntimeSmoke','PluginSmoke'].map(name=>join(root,'host/test/'+name+'.java')),cp,tmp.path)
   const plugins=join(tmp.path,'local project','.mcbench','plugins')
   mkdirSync(plugins,{recursive:true})
-  writeFileSync(join(plugins,'test.startup.js'),`
-    plugin.transform("dev.mcbench.PluginSmoke$Target", function(node) {
-      var Ldc = Java.type("org.objectweb.asm.tree.LdcInsnNode")
-      for (var i=0;i<node.methods.size();i++) {
-        var method=node.methods.get(i)
-        if (method.name !== "value") continue
-        var insns=method.instructions.toArray()
-        for (var j=0;j<insns.length;j++) if (insns[j] instanceof Ldc && insns[j].cst === "before") {
-          insns[j].cst="after"
-          return true
-        }
-      }
-      return false
+  const env={minecraft:'1.20.1',loader:'forge',side:'client',mods:{}}
+  const header='// mcbench '+JSON.stringify({id:'startup',api:1,side:'both',targets:[{minecraft:'1.20.1',loader:'forge',mods:{}}]})
+  writeFileSync(join(plugins,'test.startup.mjs'),header+`
+export default plugin=>{
+    const method="value()Ljava/lang/String;"
+    const select={methods:[method]}
+    plugin.transform("dev.mcbench.PluginSmoke$Target",select,({methods})=>{
+      const list=methods.find(m=>m.name+m.desc===method).instructions
+      const at=list.findIndex(i=>i.op==="LDC" && i.value==="before")
+      return at<0?null:{method,at,constant:"after"}
     })
-    plugin.transform("dev.mcbench.PluginSmoke$Skipped", function(node) {
-      node.methods.clear()
-      return false
-    })
-    plugin.transform("dev.mcbench.PluginSmoke$Broken", function(node) {
-      var Insn = Java.type("org.objectweb.asm.tree.InsnNode")
-      node.methods.get(0).instructions.insert(new Insn(Java.type("org.objectweb.asm.Opcodes").POP))
-      return true
-    })
-  `)
+    plugin.transform("dev.mcbench.PluginSmoke$Skipped",select,()=>null)
+    plugin.transform("dev.mcbench.PluginSmoke$Broken",select,()=>({method,at:0,after:[{op:"POP"}]}))
+  }`)
   const args=['-Xmx768m','-Djava.awt.headless=true','-Dmcbench.dir='+dir,'-Dmcbench.plugins='+plugins,
+    '-Dmcbench.node='+process.execPath,'-Dmcbench.runtime='+join(root,'src/plugins/runtime.mjs'),
+    '-Dmcbench.startup='+Buffer.from(JSON.stringify(env)).toString('base64'),
     '-javaagent:'+join(build,'mcbench-plugins.jar'),'-cp',cp.join(delimiter),'dev.mcbench.RuntimeSmoke']
   if(o['data-only']){
     console.log(execute(jdk(),[...args,'--data-only'],{cwd:tmp.path}))

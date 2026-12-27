@@ -36,10 +36,10 @@ description: 使用 mc-tools 开发和排查 Minecraft 整合包。用于核对�
 
 已有命令能给出可靠答案就直接用。反复缺少同一类数据时，先定位当前对象的实现和可读取接口。仅为当前项目服务的适配放在项目的 `.mcbench/plugins/`，无需修改通用 Host 或扩展清单。
 
-1. 查看 `mcquery session` 的 `plugins.directory` 和 `plugins.active`。没有插件环境时，只在可信开发副本下用 `--bench --plugins` 或 `--bench --plugins "$PROJECT/.mcbench/plugins"` 启动。脚本有游戏进程权限，先审阅目录里的代码。
-2. 按[项目插件接口](../../../docs/plugins.md)选择 `plugin.screen`、`plugin.hud`、`plugin.block` 或 `plugin.recipe`，写一个 JS 文件即可。回调只读取当前对象。按接口约定跳过不适用的对象，区分未知、部分可读和已确认为空。
-3. `mcctl reload plugins` 失败时旧读取器仍在工作，先查 `plugins.error`。成功后重新取引用，用一次命中、一次排除或可观察的状态变化复核。遇到 `reader_error` 查 `plugins.readerErrors`。只回传必要字段。
-4. 只有需要改变内部执行逻辑时才用 `*.startup.js`。确认方法描述符和唯一匹配，条件不符就跳过。若 `plugins.restartRequired` 为真，重启后检查 `plugins.startup`，再核实目标行为。开发插件随项目维护，发布时排除。
+1. 查看 `mcquery session` 的 `plugins.directory` 和 `plugins.active`。没有插件环境时，只在可信开发副本下用 `--bench --plugins` 或 `--bench --plugins "$PROJECT/.mcbench/plugins"` 启动。标准 Node.js 模块具有本地执行权限，先审阅入口和依赖。
+2. 在 `.mjs` 或 `.mts` 的首行声明实际适用的游戏、加载器、模组版本和端。按[项目插件接口](../../../docs/plugins.md)选择已有读取器。只选取必要字段，回调处理普通数据。无法用已有接口表达时，运行环境查询用 `plugin.query`，玩家现场用 `plugin.play`。按接口约定跳过不适用的对象，区分未知、部分可读和已确认为空。
+3. `mcctl reload plugins` 失败时旧读取器仍在工作，先查 `plugins.error`。检查 `plugins.skipped` 的版本和重复适配提示。成功后重新取引用，用一次命中、一次排除或可观察的状态变化复核。遇到 `reader_error` 查 `plugins.readerErrors`。只回传必要字段。
+4. 只有需要改变内部执行逻辑时才用 `*.startup.mjs`，通过 `--startup-plugins` 单独启用。确认方法描述符和唯一匹配，条件不符就跳过。若 `plugins.restartRequired` 为真，重启后检查 `plugins.startup`，再核实目标行为。开发插件随项目维护，发布时排除。
 
 ## 修改和确认
 

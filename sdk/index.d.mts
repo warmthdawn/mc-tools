@@ -22,7 +22,7 @@ export const mcget: {
 }
 
 type ProcessRef = Directory & {runId:string}
-type Launch = Directory & {java?:string, memory?:string, minMemory?:string, jvm?:SetOf<string>, gameArg?:SetOf<string>, ignoreSaved?:boolean, bench?:boolean, plugins?:boolean|string}
+type Launch = Directory & {java?:string, memory?:string, minMemory?:string, jvm?:SetOf<string>, gameArg?:SetOf<string>, ignoreSaved?:boolean, bench?:boolean, plugins?:boolean|string,startupPlugins?:boolean}
 type Client = Launch & {root?:string, version?:string, resolution?:string, join?:string, joinLocal?:string, serverRunId?:string, world?:string, virtual?:boolean}
 type Server = Launch & {jar?:string, argsFile?:string, port?:number, world?:string, safeMode?:boolean}
 type RunDiagnostic = {scope:'run'|'local-files',mode:'errors'|'full',complete:boolean,issues:Data[],
@@ -156,10 +156,11 @@ type Signature=ScriptEntry & {kind:string,parameters?:{name:string|null,type:str
 type Schema=ScriptEntry & {call:string,mode?:'json'|'schema',overloads?:{arity:number,parameters:string[],kind?:'json'}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
 type ScriptSpec={topics:string[],stages?:string[],defaultStage:string,clientStages?:string[],suffix?:string,root?:string}
 type PluginError={file:string,message:string,line?:number}
-export type ProjectPlugins={directory?:string,active:Record<string,string[]>,error?:PluginError,
+export type ProjectPlugins={directory?:string,runtime:'node',api:1,enabled:Data[],skipped:Data[],
+  operations:{id:string,kind:'play'|'query',description:string}[],startupEnabled:boolean,startupSkipped?:Data[],active:Record<string,string[]>,error?:PluginError,
   readerErrors?:Record<string,PluginError>,restartRequired?:boolean,
   startup?:{file:string,target?:string,status:'pending'|'applied'|'skipped'|'error',error?:string}[]}
-type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[],plugins?:ProjectPlugins,
+type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,loader?:string,recipeViewers?:string[],plugins?:ProjectPlugins,
   recipeReaders?:string[],screenReaders?:string[],scripts?:Record<string,ScriptSpec>,directory?:string,pid?:number,hostReload?:number}
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>
@@ -168,6 +169,7 @@ interface Catalog {
 }
 export interface Query {
   session():Async<Session>
+  plugin(id:string,params?:Data):Async<{status:string,data?:Data}>
   script(engine:string,topic:string,options?:Filter & {stage?:string,of?:string}):Async<Page>
   viewer(name:string,options:ViewerRequest & {includeHidden?:boolean}):Async<Page>
   server:Catalog & {
@@ -280,6 +282,7 @@ export type InputAction=({type:'down'|'up'|'tap'|'repeat'} & TargetKey)|{type:'w
   {type:'moveBy'|'scroll',dx?:number,dy:number}|{type:'text',text:string}
 type Receipt={completed:boolean,reason:string,ticks:number,sent:boolean,actions:number}
 export interface Play {
+  plugin(args:{id:string,params?:Data}):Async<{status:string,data?:Data}>
   device(options?:{id?:string}):Async<{enabled:boolean,bindings?:Data[],device?:Data,screen:Screen|null,window:XY,pixels:XY,gui:XY}>
   input(args:{sequence:InputAction[],frame?:string,confirm?:boolean}):Async<Receipt>
   bind(args:{id:string,ticks?:number,frame?:string,confirm?:boolean}):Async<Receipt>

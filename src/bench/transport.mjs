@@ -9,6 +9,8 @@ const hints={
   recipe_cursor_required:'请保留筛选条件并传入上一页的 nextCursor',
   virtual_input_required:'此动作需要用 mcenv client start --bench --virtual 启动独立测试客户端',
   plugins_disabled:'当前会话未启用项目插件。仅在可信开发副本中用 --bench --plugins 启动',
+  unknown_plugin_operation:'请从 mcquery session 的 plugins.operations 选择已注册的查询或玩家观察',
+  reader_error:'插件读取失败，请查看 mcquery session 的 plugins.readerErrors',
   shared_binding:'当前有多个有效绑定共用该键，用 mcplay device --id 查看。确认要发送同一个键时传 --confirm',
   modifier_required:'该绑定带修饰键，请用 mcplay device --id 查看后组合原始键序列',
   inactive_binding:'当前界面没有可用的同名绑定，请先用 mcplay device --id 核对',

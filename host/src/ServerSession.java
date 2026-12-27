@@ -23,6 +23,7 @@ final class ServerSession implements Wire.Session {
         all.addAll(Scripts.operations());
         for(var key:Candidates.SERVER)if(!all.contains(key))all.add(key);
         all.addAll(Scene.OPS);
+        ProjectPlugins.operations(all,false);
         return all;
     }
     private JsonElement dispatch(String op,JsonObject args){
@@ -30,6 +31,7 @@ final class ServerSession implements Wire.Session {
         if(!server.m_130010_())throw fail("server_stopping");
         if(op.equals("session.describe"))return Workbench.capabilities(obj("source","game","mode","dedicated",
             "minecraft","1.20.1","protocol",VERSION,"operations",operations(),"tick",server.m_129921_()));
+        if(op.equals("plugin.query"))return ProjectPlugins.call("query",server,args);
         if(Candidates.SERVER.contains(op))return Candidates.check(server,op,args);
         if(Scripts.matches(op)){
             if(Scripts.client(op,args))throw fail("client_required");

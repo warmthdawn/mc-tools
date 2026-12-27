@@ -116,16 +116,22 @@ class Processes(unittest.TestCase):
         (self.game/".mcenv.json").write_text('{"minecraftVersion":"1.20.1","dependencies":{"forge":"47.4.20"}}')
         with zipfile.ZipFile(mods/"renamed.jar","w") as z:
             z.writestr("META-INF/mods.toml", '[[mods]]\nmodId="mcbench"\nversion="0.1.0"')
-            z.writestr("dev/mcbench/ProjectPlugins.class", b"")
+            z.writestr("dev/mcbenchbridge/NodeWorker.class", b"")
         with zipfile.ZipFile(build/"mcbench-plugins.jar","w") as z:
             z.writestr("mcbench-libs.txt", "lib.jar\n")
         with patch("env.setup_client.BUILD",build):
             with self.assertRaisesRegex(Problem,"plugins_require_bench"):
                 setup_client.configure(self.game,Namespace(bench=False,plugins=True,jvm=[]))
+            ordinary=Namespace(bench=True,plugins=True,jvm=[])
+            setup_client.configure(self.game,ordinary)
+            self.assertTrue(any(v.startswith("-Dmcbench.node=") for v in ordinary.jvm))
+            self.assertFalse(any(v.startswith(("-javaagent:", "-Dmcbench.startup=")) for v in ordinary.jvm))
+            with self.assertRaisesRegex(Problem,"startup_requires_plugins"):
+                setup_client.configure(self.game,Namespace(bench=True,plugins=None,startup_plugins=True,jvm=[]))
             with self.assertRaisesRegex(Problem,"plugin_runtime_missing"):
-                setup_client.configure(self.game,Namespace(bench=True,plugins=True,jvm=[]))
+                setup_client.configure(self.game,Namespace(bench=True,plugins=True,startup_plugins=True,jvm=[]))
             (build/"deps/lib.jar").touch()
-            with patch.object(sys,"argv",["mcenv","client","plan","--bench","--plugins","--save"]):
+            with patch.object(sys,"argv",["mcenv","client","plan","--bench","--plugins","--startup-plugins","--save"]):
                 opts,profile=profiles.prepare(mcenv.parse(),self.game,"forge")
             setup_client.configure(self.game,opts)
             self.assertIn("-Dmcbench.plugins="+str(self.game/".mcbench/plugins"),opts.jvm)

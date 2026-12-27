@@ -6,6 +6,7 @@ import { allowed, required, argumentsFor, request, emit } from './args.mjs'
 const entities='id text uuid center radius limit offset dimension'
 const pinned='ref pos'
 const play={
+  plugin:['plugin.play','id params','id'],
   device:['input.state','id'],input:['input.sequence','sequence frame confirm','sequence'],
   bind:['input.sequence','id ticks frame confirm','id'],move:['input.sequence','direction ticks sprint sneak jump confirm','direction ticks'],
   walk:['input.walk','to maxTicks tolerance confirm','to'],

@@ -1,140 +1,157 @@
 package dev.mcbenchjs;
 
-import java.io.*;
 import java.lang.instrument.ClassFileTransformer;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
+import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.*;
 import java.util.concurrent.ConcurrentSkipListMap;
-import javax.script.*;
-import org.openjdk.nashorn.api.scripting.*;
+import com.google.gson.*;
+import dev.mcbenchbridge.NodeWorker;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 import org.objectweb.asm.util.CheckClassAdapter;
+import org.objectweb.asm.util.Printer;
 
-// Only JDK types cross the boundary into Forge. Nothing from the selected
-// project is added to the application's class path or its mods directory.
+/** Startup-only. Node receives a description of selected methods. ASM nodes,
+ * JVM types, class loaders and the original bytes stay in this process. */
 public final class Project implements ClassFileTransformer {
-    private static final int LIMIT=256*1024;
-    private final Path root;
-    private final NashornScriptEngineFactory factory=new NashornScriptEngineFactory();
-    private final Map<String,String> initial=new TreeMap<>();
-    private final Map<String,Patch> patches=new HashMap<>();
-    private final Map<String,Object> reports=new ConcurrentSkipListMap<>();
-    private volatile boolean restart;
-    private record Patch(String file,ScriptEngine engine,JSObject fn){}
-
+    private final Map<String,JsonObject> patches=new HashMap<>();
+    private final Map<String,JsonObject> reports=new ConcurrentSkipListMap<>();
+    private JsonArray skipped=new JsonArray();
+    private String fingerprint="";
+    private NodeWorker worker;
+    private static final Gson JSON=new Gson();
     public Project(Path root){
-        this.root=root;
-        try{initial.putAll(files(true));}
-        catch(IOException e){error("startup",e);return;}
-        initial.forEach((file,source)->{
-            try{
-                var js=engine(getClass().getClassLoader());
-                var hooks=new Hooks();
-                js.put(ScriptEngine.FILENAME,file);
-                js.put("plugin",hooks);
-                js.eval(source);
-                if(hooks.targets.isEmpty())throw new IllegalArgumentException("Missing plugin.transform");
-                for(var name:hooks.targets.keySet())
-                    if(patches.containsKey(name))throw new IllegalArgumentException("Duplicate target "+name);
-                hooks.targets.forEach((name,fn)->{
-                    patches.put(name,new Patch(file,js,fn));
-                    report(name,file,"pending",null);
-                });
-            }catch(Exception|LinkageError|StackOverflowError ex){error(file,ex);}
-        });
-    }
-
-    public boolean hasTransforms(){return !patches.isEmpty();}
-    public ScriptEngine engine(ClassLoader app){
-        return factory.getScriptEngine(new String[]{"--language=es6","--no-syntax-extensions"},app);
-    }
-
-    private Map<String,String> files(boolean startup) throws IOException {
-        var out=new TreeMap<String,String>();
-        if(root.getParent()==null||Files.isSymbolicLink(root.getParent())||Files.isSymbolicLink(root))
-            throw new IOException("Linked plugins directory");
-        if(Files.notExists(root))return out;
-        try(var list=Files.newDirectoryStream(root,"*.js")){
-            for(Path path:list){
-                String name=path.getFileName().toString();
-                if(name.startsWith(".")||name.endsWith(".startup.js")!=startup)continue;
-                if(out.size()>=32)throw new IOException("Too many plugin files (32 per phase)");
-                if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))throw new IOException("Expected a regular file: "+name);
-                try(var input=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)){
-                    var bytes=input.readNBytes(LIMIT+1);
-                    if(bytes.length>LIMIT)throw new IOException("Exceeds 256 KiB");
-                    out.put(name,StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString());
-                }catch(IOException e){throw new IOException(name+" "+e.getMessage(),e);}
+        try{
+            String inventory=new String(Base64.getDecoder().decode(System.getProperty("mcbench.startup")),StandardCharsets.UTF_8);
+            worker=new NodeWorker(JsonParser.parseString(inventory).getAsJsonObject(),true);
+            var data=worker.description;
+            skipped=data.getAsJsonArray("skipped");
+            fingerprint=text(data,"fingerprint");
+            for(var entry:data.getAsJsonArray("declarations")){
+                var spec=entry.getAsJsonObject();
+                String name=text(spec,"id").replace('.','/');
+                patches.put(name,spec);
+                report(name,spec,"pending",null);
             }
-        }
-        return out;
-    }
-
-    public Map<String,String> scripts() throws IOException {
-        try{restart=!initial.equals(files(true));}
-        catch(IOException e){restart=true;throw e;}
-        return files(false);
-    }
-    public Map<String,Object> status(){
-        return Map.of("directory",root.toString(),"startup",List.copyOf(reports.values()),"restartRequired",restart);
-    }
-    public static final class Hooks {
-        private final Map<String,JSObject> targets=new TreeMap<>();
-        public void transform(String name,JSObject handler){
-            if(name==null||!name.matches("[a-zA-Z_$][a-zA-Z0-9_$]*(\\.[a-zA-Z_$][a-zA-Z0-9_$]*)+")
-                ||name.length()>512||!handler.isFunction()||targets.size()>=16
-                ||targets.putIfAbsent(name.replace('.','/'),handler)!=null)
-                throw new IllegalArgumentException("Invalid or duplicate transform target "+name);
+            if(patches.isEmpty())worker.close();
+        }catch(Exception|LinkageError e){
+            if(worker!=null)worker.close();
+            patches.clear();
+            report("startup",null,"error",e);
         }
     }
-    private static String message(Throwable e){
-        String text=e.toString();
-        return text.substring(0,Math.min(text.length(),768));
+    public boolean hasTransforms(){return !patches.isEmpty();}
+    public String status(){
+        var row=new JsonObject();
+        row.addProperty("fingerprint",fingerprint);
+        row.add("startup",JSON.toJsonTree(reports.values()));
+        row.add("skipped",skipped);
+        return row.toString();
     }
-    private void error(String file,Throwable e){
-        reports.put("!"+file,Map.of("file",file,"status","error","error",message(e)));
-        System.err.println("[mcbench] "+file+" "+message(e));
-    }
-    private void report(String name,String file,String status,Throwable e){
-        var row=new TreeMap<String,String>();
-        row.put("file",file);
-        row.put("target",name.replace('/','.'));
-        row.put("status",status);
+    private void report(String name,JsonObject spec,String status,Throwable e){
+        var row=new JsonObject();
+        row.addProperty("target",name.replace('/','.'));
+        row.addProperty("file",spec==null?"startup":text(spec,"file"));
+        row.addProperty("status",status);
         if(e!=null){
-            row.put("error",message(e));
-            System.err.println("[mcbench] "+file+" "+name+" "+message(e));
+            String msg=e.toString();
+            row.addProperty("error",msg.substring(0,Math.min(msg.length(),1024)));
+            System.err.println("[mcbench] "+row);
         }
         reports.put(name,row);
     }
-
-    // JVM definition comes after the loader's own transformations (including Mixin).
-    // Only publish a complete result on explicit success. Never retransform live classes.
+    private static String text(JsonObject o,String key){return o.get(key).getAsString();}
+    private static int number(JsonObject o,String key){return o.get(key).getAsBigDecimal().intValueExact();}
+    private static List<AbstractInsnNode> code(MethodNode method){
+        return Arrays.stream(method.instructions.toArray()).filter(i->i.getOpcode()>=0).toList();
+    }
+    private static JsonObject describe(ClassNode node,Set<String> selected){
+        var info=new JsonObject();
+        info.addProperty("name",node.name);
+        var methods=new JsonArray();
+        for(var method:node.methods){
+            var desc=new JsonObject();
+            desc.addProperty("name",method.name);desc.addProperty("desc",method.desc);
+            methods.add(desc);
+            if(!selected.contains(method.name+method.desc))continue;
+            var instructions=new JsonArray();
+            desc.add("instructions",instructions);
+            for(var insn:code(method)){
+                var item=new JsonObject();
+                item.addProperty("op",Printer.OPCODES[insn.getOpcode()]);
+                if(insn instanceof FieldInsnNode field){
+                    item.addProperty("owner",field.owner);item.addProperty("name",field.name);item.addProperty("desc",field.desc);
+                }else if(insn instanceof MethodInsnNode call){
+                    item.addProperty("owner",call.owner);item.addProperty("name",call.name);item.addProperty("desc",call.desc);
+                }else if(insn instanceof VarInsnNode var)item.addProperty("index",var.var);
+                else if(insn instanceof LdcInsnNode ldc){
+                    item.addProperty("type",ldc.cst.getClass().getSimpleName());
+                    item.addProperty("value",String.valueOf(ldc.cst));
+                }
+                instructions.add(item);
+            }
+        }
+        info.add("methods",methods);
+        return info;
+    }
+    private static AbstractInsnNode instruction(JsonObject add){
+        int op=Arrays.asList(Printer.OPCODES).indexOf(text(add,"op"));
+        return switch(op){
+            case Opcodes.ALOAD,Opcodes.ILOAD,Opcodes.LLOAD,Opcodes.FLOAD,Opcodes.DLOAD ->
+                new VarInsnNode(op,number(add,"index"));
+            case Opcodes.INVOKEVIRTUAL,Opcodes.INVOKESTATIC,Opcodes.INVOKEINTERFACE ->
+                new MethodInsnNode(op,text(add,"owner"),text(add,"name"),text(add,"desc"),op==Opcodes.INVOKEINTERFACE);
+            case Opcodes.GETFIELD,Opcodes.GETSTATIC ->
+                new FieldInsnNode(op,text(add,"owner"),text(add,"name"),text(add,"desc"));
+            case Opcodes.DUP,Opcodes.POP,Opcodes.POP2,Opcodes.SWAP -> new InsnNode(op);
+            default -> throw new IllegalArgumentException("Unsupported insertion opcode "+text(add,"op"));
+        };
+    }
+    private static void edit(ClassNode node,Set<String> selected,JsonObject change){
+        String key=text(change,"method");
+        if(!selected.contains(key))throw new IllegalArgumentException("Undeclared method "+key);
+        var methods=node.methods.stream().filter(m->key.equals(m.name+m.desc)).toList();
+        if(methods.size()!=1)throw new IllegalArgumentException("Expected one method "+key);
+        var method=methods.get(0);
+        var target=code(method).get(number(change,"at"));
+        if(change.has("constant")&&target instanceof LdcInsnNode ldc&&!change.has("after")){
+            String value=text(change,"constant");
+            if(ldc.cst instanceof String)ldc.cst=value;
+            else if(ldc.cst instanceof Integer)ldc.cst=Integer.valueOf(value);
+            else if(ldc.cst instanceof Long)ldc.cst=Long.valueOf(value);
+            else if(ldc.cst instanceof Double)ldc.cst=Double.valueOf(value);
+            else if(ldc.cst instanceof Float)ldc.cst=Float.valueOf(value);
+            else throw new IllegalArgumentException("Unsupported constant");
+        }else{
+            var after=change.getAsJsonArray("after");
+            if(after.size()<1||after.size()>64)throw new IllegalArgumentException("Invalid insertion");
+            var list=new InsnList();
+            for(var el:after)list.add(instruction(el.getAsJsonObject()));
+            method.instructions.insert(target,list);
+        }
+    }
     @Override public byte[] transform(ClassLoader loader,String name,Class<?> old,ProtectionDomain domain,byte[] bytes){
-        var patch=patches.get(name);
-        if(patch==null||old!=null||loader==null)return null;
+        var spec=patches.get(name);
+        if(spec==null||old!=null||loader==null)return null;
         try{
             var reader=new ClassReader(bytes);
             var node=new ClassNode();
             reader.accept(node,0);
-            Object result;
-            synchronized(patch.engine()){result=patch.fn().call(null,node);}
-            if(Boolean.FALSE.equals(result)){report(name,patch.file(),"skipped",null);return null;}
-            if(!Boolean.TRUE.equals(result)||!name.equals(node.name))
-                throw new IllegalArgumentException("Expected true or false and an unchanged class name");
+            var selected=new HashSet<String>();
+            for(var key:spec.getAsJsonArray("methods"))selected.add(key.getAsString());
+            var change=worker.call(text(spec,"key"),describe(node,selected),null,true);
+            if(change.isJsonNull()){report(name,spec,"skipped",null);return null;}
+            edit(node,selected,change.getAsJsonObject());
             var writer=new ClassWriter(reader,ClassWriter.COMPUTE_MAXS);
             node.accept(writer);
             byte[] updated=writer.toByteArray();
-            // Basic data-flow checks catch broken stacks without resolving game classes
-            // recursively in the middle of class definition.
             new ClassReader(updated).accept(new CheckClassAdapter(null,true),0);
-            report(name,patch.file(),"applied",null);
+            report(name,spec,"applied",null);
             return updated;
         }catch(Exception|LinkageError|StackOverflowError e){
-            report(name,patch.file(),"error",e);
+            report(name,spec,"error",e);
             return null;
         }
     }

@@ -1,84 +1,97 @@
 # 项目插件
 
-## 运行时迁移方向
+可信开发副本可以从项目的 `.mcbench/plugins` 加载标准 Node.js 24.12+ 模块。直接写 `.mjs` 或含可擦除类型的 `.mts`。支持普通 ESM 导入、标准库和项目已安装的包。入口本身无需构建，也不用复制 JAR。随工具发布的 Java 扩展负责依赖加载器生命周期或模组原生 API 的部分，见 [Host](host.md)。
 
-新版本采用标准 Node.js 模块。Host 负责在正确的游戏线程筛选对象、读取数据、校验引用，Node 负责注册插件和处理数据。启动修改需要单独开启。插件加载前检查 Minecraft、加载器、模组 ID 与版本、适用端及插件 API。仅安装某个模组不足以证明兼容。
+## 写一个读取器
 
-以下为迁移前版本的用法。
+在客户端或专服的 [mcenv 启动选项](mcenv.md) 中加入 `--bench --plugins`，默认使用实例根目录下的 `.mcbench/plugins`，该目录可以稍后创建。项目与运行副本分离时传 `--plugins "$PROJECT/.mcbench/plugins"`，指定的目录必须已存在。本次启动有效。普通 `--bench`、`plan --check` 不会执行项目模块。
 
-整合包有独有的自绘控件、机器状态或动态配方时，在项目的 `.mcbench/plugins/` 下写一个 JS 文件。Host 直接读文件。插件随项目提交，不需要 Gradle、打包、复制 JAR 或登记到工具链。通用扩展仍按 [Host](host.md) 的方式提供。
-
-## 从一个文件开始
-
-先在可信的开发副本中准备带插件运行环境的 Host。启动客户端或专服时传 `--bench --plugins`。默认目录是 **实例根目录** 下的 `.mcbench/plugins`，允许启动后再创建。源码和运行副本分离时传 `--plugins "$PROJECT/.mcbench/plugins"`，指定的目录需已存在。启动示例及登录方式见 [mcenv](mcenv.md)。
-
-**信任范围**　JS 运行在游戏 JVM 内，有游戏进程的权限，可以调用 Java。只启用审过的本地目录。不要给下载的整合包默认打开此选项，不要把开发插件放进发布包。普通启动、单独的 `--bench` 和 `plan --check` 都不会执行项目插件。每次重启重新选择目录。
-
-先用 `mcquery session` 核实 `directory`、`pid`、`plugins.directory` 和 `control.plugins`。例如，想知道某台机器的实际方块实体实现类，写入 `.mcbench/plugins/identify.js`。
+先查 `mcquery session`，核对 directory、pid、minecraft、loader、mode 和 plugins.directory。创建 `identify.mjs`。声明与代码在同一个文件中。
 
 ```js
-plugin.block("local:class", function (be) {
-    return {implementation: String(be.getClass().getName())};
-});
+// mcbench {"api":1,"id":"identify","side":"both","targets":[{"minecraft":"1.20.1","loader":"forge","mods":{}},{"minecraft":"1.21.1","loader":"neoforge","mods":{}}]}
+import {basename} from 'node:path'
+
+export default function register(plugin) {
+  plugin.block('local:class', {select:{name:'$class'}}, ({name}) => ({
+    implementation:name,
+    simple:basename(name.replaceAll('.', '/'))
+  }))
+}
 ```
 
 ```sh
 mcctl reload plugins
+mcplay providers
 mcplay inspect --pos '[10,64,20]' --select '{"machine":{"from":"local:class"}}'
 ```
 
-读 `views.machine.data.implementation`，再用 `mcjava` 和 `mcdecomp` 定位真实接口。改完文件再次重载。删除文件再重载即可卸载该文件的读取器。
+查看 `views.machine.data`。通过 mcjava、mcdecomp 核对目标对象实际可读的成员。修改入口或它导入的依赖后重载，删除入口再重载即可卸载。共用代码放在目录的子目录里，避免作为独立入口注册。
 
-## 运行时接口
+**信任边界**　插件以当前用户身份运行。子进程隔离 JS 运行时和模块缓存，不提供权限沙箱。Host 可以调用本地模块声明的公开方法，名称看起来像读取器也可能有副作用。审阅入口及全部依赖，只为可信开发副本启用。不要把插件、工具或凭据放入整合包发行物。不要在回调访问网络、递归请求 Host、修改游戏或执行耗时工作。
 
-每个普通 `*.js` 文件有独立的 Nashorn 15.4 环境，支持 ES6 的一部分。没有 Node.js 的 import、require 或 npm 包。运行时可用 `Java.type("完整类名")` 访问游戏、模组和 JVM 类。Minecraft 成员要使用当前运行环境的名称，Forge 1.20.1 正式版通常是 SRG 名。启动和重载时只注册回调，等回调收到游戏对象再读取。不要跨调用持有游戏对象、阻塞线程、发起网络请求或执行游戏操作。
+## 兼容声明
 
-读取器 ID 使用 `命名空间:名称`，例如 `local:work`。保留 `minecraft`、`forge`、`mcbench`、`be`。同类读取器不能重名，也不能覆盖已安装的读取器。跨端共用文件时，用 `if (plugin.client) { ... }` 包住客户端的类查找和注册。单人游戏的服务端读取器也在客户端进程内注册。
+第一行必须为 `// mcbench ` 后接单行 JSON。入口导入前检查下列字段。
 
-| 注册方式 | 在哪里调用 | 返回约定 |
+| 字段 | 含义 |
+| --- | --- |
+| api、id | 插件 API 版本 1 和本阶段唯一的模块名 |
+| side | 物理进程 client、server 或 both。集成服在 client 进程中，服务端查询可用 both |
+| targets | 支持的完整组合，至少一项。每项由 minecraft、loader、可选 loaderVersion 和 mods 构成 |
+| mods | 依赖的模组 ID 与准确版本。多个已支持的版本写为字符串数组。无模组依赖时明确写空对象 |
+
+例如某个依赖只在两个版本上适配时可写 `"mods":{"example":["2.0.1","2.0.3"]}`。不同平台的约束各自匹配，游戏、加载器和模组版本必须同时命中同一项。缺失、未知和版本不符时跳过该入口，原因在 `plugins.skipped`。普通插件用实际 ModList，启动修改早于加载器初始化，只能用 mcenv 扫描到的已启用归档声明。声明只能表示作者声称支持的范围，具体行为仍需测试。不要把依赖声明当作安装指令。
+
+## 读取和处理数据
+
+每个入口默认导出注册函数，参数含 client、minecraft、loader、mods 和下列方法。使用 `plugin.方法(id, options, callback?)` 注册。ID 使用 `命名空间:名称`，同类不能重名。回调签名为 `(snapshot, params) => object | null`，也可以返回 Promise。省去回调时直接使用选取的结果，仅读取字段的请求无需往返 Node。返回 null 表示不适用。
+
+| 方法 | 快照根对象 | 返回值与入口 |
 | --- | --- | --- |
-| `plugin.block(id, function (be, face) {…}, sided)` | `mcplay providers`、`mcplay inspect` | 服务端读取实际 BlockEntity，返回普通对象或 null。末参数可省，传 true 允许指定 face。无面时 face 为 null |
-| `plugin.screen(id, function (screen, view) {…})` | `mcplay screen` | 客户端读当前 Screen，不适用时直接 return。用 view 描述摘要和可见控件 |
-| `plugin.hud(id, function () {…})` | `mcplay hud` | 在客户端采样，返回普通对象或 null |
-| `plugin.recipe(id, className, outcomes, inputs)` | `mcquery server recipe` | 服务端先按类或接口筛选实例。输入和产物分别读取，至少提供一个回调 |
+| block | 当前服务端方块实体 | `mcplay inspect` 的命名数据。`sided:true` 允许指定面 |
+| screen | 当前客户端 Screen | `mcplay screen` 的 data、widgets、partial |
+| hud | 客户端 Minecraft | `mcplay hud` 的附加数据 |
+| recipe | 注册类型匹配的服务端配方 | `mcquery server recipe` 的输入、产物和补充属性 |
+| query | 当前 MinecraftServer | `mcquery plugin local:info --args '{"page":1}'`。仅运行环境查询 |
+| play | 本地世界的客户端 Minecraft | `mcplay plugin --id local:info --params '{"page":1}'`。仅玩家现场观察 |
 
-### 自绘控件
+query 与 play 必须给出 description，调用参数只交给 Node 回调。用 `mcquery session` 读 `plugins.operations` 中的名称、职责和描述，并核对会话的 operations。SDK 使用 `host.query.plugin(id,params)` 和 `host.play.plugin({id,params})`。客户端专属读取器在专服上自动跳过。插件不持有游戏对象，不提供新的游戏动作或任意代码执行命令。
 
-- `view.describe(data)` 将对象放入 `extensions[id].data`。
-- `view.add(kind, label, x, y, width, height, enabled, data)` 追加控件，用可见布局中的缩放 GUI 坐标，末项可省。kind 用小写字母开头，可含数字和下划线。进度条等只读元素传 false。
-- `view.truncate()` 表示没有覆盖完整界面。屏幕外的元素会被跳过。用 `mcplay screen --kind progress --limit 4` 读取目标，再用现有 `mcplay click` 与新引用操作。读取器不提供新的点击处理器。
-- 摘要、控件附加数据、方块和 HUD 结果用短小的 JSON 对象。字段名用英文字母开头，后续为字母、数字或下划线。单个对象最多 8,192 个字符、512 个节点、5 层深度。界面最多 256 行。
+### options
 
-### 动态配方
+- `type` 可指定完整 Java 类名或接口，先按实例筛选。recipe 必填，可再给 `recipeId` 精确限定。已有同类 Java 读取器时，用 `whenMissing` 指定其 ID，Host 跳过重复注册并列出原因。没有隐式覆盖顺序。多个读取器同时声明输入依然是冲突。
+- `select` 必填。字段名指向公开字段或无参方法链，例如 `{width:'getWidth()', label:'getTitle().getString()'}`。名称使用当前运行环境的实际映射。支持 `$class`、`$string`、`$stack`、`$face`、`$id`（配方 ID）与 `$ingredient`（本条配方内部的临时槽位编号）。超出 JS 安全整数的 Java long 返回十进制字符串。
+- 选取子对象可写 `{from:'getState()', select:{value:'getValue()'}}`。读取集合或数组用 `{from:'getEntries()', each:{name:'getName()'}}`。嵌套 type 按对象或集合元素过滤。遇到 null 保留 null，`optional:true` 仅允许成员不存在，取值异常仍会报错。
+- `format` 可用 string、class、stack、ingredient。例如 `{from:'getInput()',format:'ingredient'}`。静态入口用 `static` 指定完整类名。接受单个公开静态常量的方法用 `{call:'getInputs',constant:'example.api.Kind#ITEM'}`。多义重载会报错。所有路径仅来自本地注册声明。
+- 只在有必要时注册回调。Host 在对象所属线程读取选定字段，回调只收到 JSON 值。每次快照最多 4,096 次字段或路径操作，每个集合最多 512 项。普通回调限时 250 毫秒。超时会停止本代 Node 进程，修正后重载。诊断写 stderr，标准输出专供协议使用。
 
-只补当前实例缺失的材料、产物或属性。比如读取原版烧炼经验，写入一个普通 JS 文件后重载。
+### 界面与配方
+
+界面返回 `{data, widgets, partial}`。每个控件有 kind、label、x、y、width、height、enabled 和可选 data。使用可见的缩放 GUI 坐标，只读元素设置 enabled 为 false。Host 统一生成引用并校验坐标，最多返回 256 行。点击继续使用 `mcplay click`。界面附加数据、方块、HUD 和命名操作的对象上限为 8,192 个字符、512 个节点、5 层。
+
+配方示例仅适用目标版本的运行时成员名。它只补充经验值。
 
 ```js
-plugin.recipe("local:xp", "net.minecraft.world.item.crafting.AbstractCookingRecipe",
-    function (recipe, stack) {
-        return {experience: recipe.m_43750_()};
-    });
+// mcbench {"api":1,"id":"cooking","side":"both","targets":[{"minecraft":"1.20.1","loader":"forge","mods":{}}]}
+export default function register(p) {
+  p.recipe('local:xp', {
+    type:'net.minecraft.world.item.crafting.AbstractCookingRecipe',
+    select:{experience:'m_43750_()'}
+  })
+}
 ```
 
-使用 `mcquery server recipe --id "$ID" --details` 看 `rows[0].extensions["local:xp"]`。回调拿到的是当前配方对象。
-
-- `outcomes(recipe, stack)` 返回 null 跳过。返回对象时，`outputs` 放物品，`fluids` 放流体，`fluidInputs` 放流体原料，其他属性进入 extensions。物品可用 `stack(itemStack)` 转为含 id、count 和可用 NBT 信息的对象。流体至少给出 id、amount，输入还需从 0 开始的 slot。不要调用实际执行、匹配或随机抽取逻辑。
-- `inputs(recipe)` 可省。需要补物品输入时返回 `[{ingredient: actualIngredient, attributes: {count: 3}}]`。ingredient 必须是运行时 Ingredient，attributes 可省。只有输入读取器时给 outcomes 传 null。已有其他读取器负责同一配方的输入时返回 null，两个读取器同时声明输入会报冲突。
-- 缺字段表示未提供，明确的空数组表示已知没有该类输入或产物。只掌握部分结果时标 `partial: true`，流体输入不完整时标 `fluidInputsPartial: true`。无法可靠枚举物品输入时返回 null。Host 负责展开候选、处理标签、筛选和分页。
-- 用一条已知命中和一条应排除的查询复核，查看 `partial`、`unresolved`、`inputSource` 和 `outputSources`。实际配方耗时还可能受机器影响。
+- `outputs`、`fluids`、`fluidInputs` 是数组。物品用 `$stack` 取得的对象，流体至少给出 id 和 amount，流体输入还需从零开始的 slot。其他属性放入 extensions 下对应 ID。
+- `inputs` 的元素为 `{ingredient, attributes?}`，ingredient 来自本次快照的 `$ingredient`。Host 保留实际 Ingredient，用原生候选、标签和匹配逻辑检索。同一配方在本次处理中的输入和产物共享快照。
+- 缺字段表示未提供，空数组表示已确认无此类输入或产物。只能部分读取时设置 partial 或 fluidInputsPartial。用已知命中和应排除项核对 partial、unresolved、inputSource 和 outputSources。
 
 ## 重载与诊断
 
-`mcctl reload plugins` 只重读已选目录。SDK 用 `await host.ctl.reload({scope: "plugins"})`。脚本路径和源码不能从套接字传入。顶层按文件名排序读取普通 UTF-8 文件，忽略点开头的文件，不递归、不跟随脚本链接。每个阶段最多 32 个文件，每个文件最多 256 KiB。
+`mcctl reload plugins` 或 `await host.ctl.reload({scope:'plugins'})` 只读启动时选中的目录。Host 创建新的 Node 进程，成功后一次替换整组注册并更新 hostReload。重新获取引用、游标。代码或注册错误时返回 completed 为 false，上一组注册与引用保留。查看 plugins.error、plugins.readerErrors、plugins.active、plugins.skipped 和 plugins.enabled。外部副作用无法撤销。每阶段最多 32 个入口文件，每个 256 KiB，忽略子目录、隐藏入口，不跟随入口文件链接。
 
-- 成功时 `completed` 为 true，Host 一次性换入所有读取器并更新 `hostReload`。重新获取界面和方块引用，按第一页重新查配方。注册成功尚不能证明行为正确。
-- 读取、语法或注册失败时 CLI 退出 1。查看 `plugins.error` 的文件、行号和消息。保留上一组读取器及原有引用。首次加载失败时仍能连接、修改再重载。这里只保证注册表切换，脚本主动产生的外部副作用无法撤销。
-- `mcquery session` 的 `plugins.active` 按文件列出已启用读取器。某次读取抛错时，检查原结果的 `reader_error` 或 `partial` 和 `plugins.readerErrors`。重载事件可用 `mcwatch --side host --kind reload --where '{"scope":"plugins"}'` 查看。
+## 启动期变换
 
-## 启动期修改
+仅在确实需要变更游戏内部行为时才额外提供 `--startup-plugins`。普通插件开关不执行 `*.startup.mjs` 或 `*.startup.mts`。启动入口使用同样的元数据和独立 Node 进程，导出函数注册 `plugin.transform(className,{methods:['name()V']},callback)`。只保留目标方法的指令摘要。描述符、上下文、唯一性不符必须返回 null。
 
-仅在读取器和现有操作都解决不了问题时，才写 `*.startup.js`。这类文件在 JVM 启动时加载，使用 `plugin.transform("完整类名", function (node) { … })` 注册目标。每个文件最多 16 个目标，同一个类只能注册一次。此时可用 `Java.type` 访问 JDK 与 ASM 9.7.1，不能依赖已加载的游戏对象。
-
-回调收到类加载器处理过、即将由 JVM 定义的 ASM ClassNode。在 Forge 下可以看到 Mixin 合并后的实现。按方法描述符、指令上下文和唯一匹配核对版本。对不上就返回 false 丢弃修改，确认匹配并完成修改后返回 true。Host 重算最大栈和局部变量数并做基础数据流检查，插件仍需保持栈帧正确。回调或该检查失败时保留原始字节。错误的符号引用、栈帧或行为仍可能导致游戏启动失败，只在可丢弃副本使用。
-
-`plugins.startup` 记录文件和目标类的 `pending`、`applied`、`skipped` 或 `error`。应用不代表实际行为已经验证。修改、增加或删除启动文件后，用 `mcctl reload plugins` 检测差异。看到 `plugins.restartRequired` 时重启该进程。运行时重载不会重复执行启动脚本，也不会改写已经定义的类。
+回调收到 `{name,methods}`。methods 有 name、desc 以及已选方法的 instructions，索引忽略标签和栈帧。返回 `{method,at,constant}` 替换同类型 LDC 常量，或 `{method,at,after:[…]}` 在指定指令后插入有限的加载、取字段、栈和调用指令。变换在 JVM 定义类前执行。Host 检查基础数据流，检查失败时保留原始字节。错误的引用或语义仍可能使游戏无法运行，只在可丢弃副本中使用。查看 plugins.startup 和 startupSkipped。修改启动入口后用重载检查 restartRequired，修改导入的依赖也需要重启。

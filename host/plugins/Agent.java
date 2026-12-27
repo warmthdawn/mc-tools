@@ -7,7 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 
 // The system loader only sees this JDK-only entry point. Forge and other mods
-// may have different versions of Nashorn and ASM on their module paths.
+// may have different versions of Gson and ASM on their module paths.
 public final class Agent {
     private static ClassFileTransformer project;
     public static Object project(){return project;}

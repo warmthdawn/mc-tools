@@ -48,6 +48,16 @@ public final class ScreenReaders {
             if(budget>=0)rows.add(row);else truncate();
         }
     }
+    static void apply(Object target,JsonObject data){
+        View view=(View)target;
+        if(data.has("data"))view.describe(data.getAsJsonObject("data"));
+        if(GameQueries.flag(data,"partial"))view.truncate();
+        if(data.has("widgets"))for(var el:data.getAsJsonArray("widgets")){
+            var item=el.getAsJsonObject();
+            view.add(str(item,"kind"),str(item,"label"),num(item.get("x")),num(item.get("y")),
+                num(item.get("width")),num(item.get("height")),GameQueries.flag(item,"enabled"),item.getAsJsonObject("data"));
+        }
+    }
     static boolean inside(Screen s,int x,int y,int w,int h){
         return w>0 && h>0 && x>=0 && y>=0 && (long)x+w<=s.f_96543_ && (long)y+h<=s.f_96544_;
     }

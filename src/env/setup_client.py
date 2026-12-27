@@ -1,6 +1,7 @@
 """Isolated game directories. Only trusted, explicitly selected content is copied."""
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
+import base64
 import json
 import os
 from pathlib import Path
@@ -210,19 +211,27 @@ def host(root, opts):
     return {"directory":str(root), "added":[str(d) for d in added], "notices":notices}
 
 
-def project_plugins(root, opts, installed):
+def project_plugins(root, opts, installed, target, files):
     plugins = opts.plugins
     require(plugins is True or isinstance(plugins, str) and plugins.strip(), "invalid_plugins_directory")
     path = root/".mcbench"/"plugins" if plugins is True else Path(plugins).absolute()
     require(path.parent != path and not path.is_symlink() and not path.parent.is_symlink() and
             (path.is_dir() or plugins is True and not path.exists()),
             "invalid_plugins_directory", path=str(path))
-    require(not any(v.startswith("-Dmcbench.plugins=") for v in opts.jvm), "duplicate_plugins_directory")
+    require(not any(v.startswith(("-Dmcbench.plugins=", "-Dmcbench.node=", "-Dmcbench.runtime=",
+                                  "-Dmcbench.startup=")) for v in opts.jvm), "duplicate_plugins_directory")
+    node = shutil.which(os.environ.get("MCTOOLS_NODE") or "node")
+    entry = PROJECT/"src/plugins/runtime.mjs"
+    require(node and entry.is_file(), "plugin_runtime_missing", hint="Node.js >=24.12 and src/plugins/runtime.mjs")
     agent = BUILD/"mcbench-plugins.jar"
     try:
         with zipfile.ZipFile(installed) as host_jar:
-            require("dev/mcbench/ProjectPlugins.class" in host_jar.namelist(),
+            require("dev/mcbenchbridge/NodeWorker.class" in host_jar.namelist(),
                     "host_plugins_unavailable", path=str(installed))
+        opts.jvm.extend(["-Dmcbench.plugins="+str(path), "-Dmcbench.node="+str(Path(node).absolute()),
+                         "-Dmcbench.runtime="+str(entry)])
+        if not getattr(opts, "startup_plugins", False):
+            return
         with zipfile.ZipFile(agent) as jar:
             deps = jar.read("mcbench-libs.txt").decode("utf-8").splitlines()
     except (OSError, zipfile.BadZipFile, KeyError, UnicodeError) as exc:
@@ -231,12 +240,23 @@ def project_plugins(root, opts, installed):
         lib = BUILD/"deps"/dep
         require(lib.is_file(), "plugin_runtime_missing", path=str(lib), hint="node scripts/deps.mjs")
     opts.plugin_agent = "-javaagent:"+str(agent)
-    opts.jvm.extend(["-Dmcbench.plugins="+str(path), opts.plugin_agent])
+    # premain runs before ModList exists. Only use unambiguous active file declarations.
+    found = {}
+    for desc in files.values():
+        if desc["active"]:
+            for key, version in desc["ids"].items():
+                found[key] = version if key not in found else None
+    inventory = {"side":target["side"], "loader":target["loader"], "loaderVersion":target["loaderVersion"],
+                 "minecraft":target["mc"], "mods":found}
+    encoded = base64.b64encode(canonical(inventory)).decode("ascii")
+    require(len(encoded) < 120000, "startup_inventory_too_large")
+    opts.jvm.extend(["-Dmcbench.startup="+encoded, opts.plugin_agent])
 
 
 def configure(root, opts):
     plugins = getattr(opts, "plugins", None)
     require(plugins is None or opts.bench, "plugins_require_bench")
+    require(plugins is not None or not getattr(opts,"startup_plugins",False), "startup_requires_plugins")
     if getattr(opts,"virtual", False):
         require(opts.bench, "virtual_requires_bench")
         agent = BUILD/"mcbench-input.jar"
@@ -249,11 +269,12 @@ def configure(root, opts):
         return None
     require(os.name=="posix", "unix_socket_required")
     require(not (root/"mods").is_symlink(), "invalid_instance")
-    _, found, _ = host_files(root, instance.inspect(root, partial=True))
+    target = instance.inspect(root, partial=True)
+    files, found, _ = host_files(root, target)
     unique_host(found)
     require(found["mcbench"], "host_not_installed", hint="mcenv host --install")
     if plugins is not None:
-        project_plugins(root, opts, found["mcbench"][0])
+        project_plugins(root, opts, found["mcbench"][0], target, files)
     require(not any(v.startswith("-Dmcbench.dir=") for v in opts.jvm), "duplicate_host_directory")
     # The Host atomically creates this private directory. Keep UNIX socket paths short on macOS.
     path = "/tmp/mcb-" + secrets.token_hex(16)

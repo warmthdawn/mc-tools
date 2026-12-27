@@ -7,7 +7,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.item.crafting.RecipeManager;
 import static dev.mcbench.Wire.*;
 
-// Real installed game classes and the private engine. No Forge mod or scripting mod on this class path.
+// Real installed game classes and a real Node child. No Forge mod or scripting mod on this class path.
 final class PluginSmoke {
     static final class Target {String value(){return "before";}}
     static final class Skipped {String value(){return "unchanged";}}
@@ -22,32 +22,41 @@ final class PluginSmoke {
     }
     static void check(RegistryAccess access,RecipeManager recipes) throws Exception {
         var path=Path.of(System.getProperty("mcbench.plugins"));
-        var a=path.resolve("a.js");
-        String code="""
-            var Recipe = Java.type("net.minecraft.world.item.crafting.SmeltingRecipe");
-            plugin.screen("local:ui", function(screen, view){ view.describe({title:"sample"}); });
-            plugin.hud("local:hud", function(){ return {version:1}; });
-            plugin.block("local:block", function(target, face){ return {side:String(face)}; }, true);
-            plugin.recipe("local:source", Recipe.class.getName(), function(r, stack){
-                if(String(r.m_6423_()) !== "demo:iron_from_stone") return null;
-                var input = r.m_7527_().get(0);
-                return {outputs:[stack(input.m_43908_()[0])], fluids:[], fixture:1};
-            }, function(r){
-                if(String(r.m_6423_()) !== "demo:iron_from_stone") return null;
-                return [{ingredient:r.m_7527_().get(0),attributes:{chance:2}}];
-            });
+        var a=path.resolve("a.mjs");
+        String header="""
+            // mcbench {"id":"demo","api":1,"side":"both","targets":[{"minecraft":"1.20.1","loader":"forge","mods":{}}]}
             """;
+        String other=header.replace("demo","other");
+        String code=header+"""
+            import {basename} from "node:path"
+            export default plugin=>{
+              plugin.screen("local:ui",{select:{}},()=>({data:{title:"sample"}}))
+              plugin.hud("local:hud",{select:{}},()=>({version:1}))
+              plugin.block("local:block",{select:{side:"$face"},sided:true})
+              plugin.query("local:custom",{select:{text:"$string"},description:"test query"},
+                (row,args)=>({text:basename(row.text)+args.suffix}))
+              plugin.play("local:custom",{select:{name:"$class"},description:"test play"})
+              plugin.recipe("local:source",{
+                type:"net.minecraft.world.item.crafting.SmeltingRecipe", recipeId:"demo:iron_from_stone",
+                select:{id:"$id",slots:{from:"m_7527_()",each:{
+                  slot:"$ingredient",items:{from:"m_43908_()",each:{item:"$stack"}}
+                }}}
+              },({id,slots})=>({inputs:[{ingredient:slots[0].slot,attributes:{chance:2}}],
+                outputs:[slots[0].items[0].item],fluids:[],fixture:1,id}))
+            }
+            """;
+        var env=obj("loader","forge","minecraft","1.20.1","side","client","mods",obj());
         Files.writeString(a,code);
         Wire.Session base=(op,args)->obj("operations",List.of());
         String dir=System.clearProperty("mcbench.plugins");
-        var disabled=ProjectPlugins.attach(base,true);
+        var disabled=ProjectPlugins.attach(base,env,()->null);
         if(status(disabled)!=null)throw new AssertionError("Unexpected opt-in");
         try{
             disabled.call("control.plugins",obj());
             throw new AssertionError("Unexpected reload");
         }catch(Wire.Fault expected){if(!"plugins_disabled".equals(expected.getMessage()))throw expected;}
         System.setProperty("mcbench.plugins",dir);
-        var session=ProjectPlugins.attach(base,true);
+        var session=ProjectPlugins.attach(base,env,()->null);
         if(!new Target().value().equals("after")||!new Skipped().value().equals("unchanged")||
             !new Broken().value().equals("valid"))throw new AssertionError(status(session));
         var loaded=status(session);
@@ -56,10 +65,12 @@ final class PluginSmoke {
             var report=el.getAsJsonObject();
             states.put(str(report,"target"),str(report,"status"));
         }
-        if(loaded.has("error")||loaded.getAsJsonObject("active").getAsJsonArray("a.js").size()!=4||
+        if(loaded.has("error")||loaded.getAsJsonObject("active").getAsJsonArray("a.mjs").size()!=6||
             !ScreenReaders.names().contains("local:ui")||!GameQueries.recipeSources().contains("local:source")||
             !states.equals(Map.of(Target.class.getName(),"applied",Skipped.class.getName(),"skipped",Broken.class.getName(),"error")))
             throw new AssertionError(loaded);
+        var custom=ProjectPlugins.call("query","a/b",obj("id","local:custom","params",obj("suffix","!")));
+        if(!"b!".equals(str(custom.getAsJsonObject("data"),"text")))throw new AssertionError(custom);
         var entry=BlockReaders.snapshot().get("local:block");
         if(!entry.sided()||!BlockReaders.read(entry,null,null).has("data")||!HudReaders.sample().has("local:hud"))
             throw new AssertionError(status(session));
@@ -72,16 +83,16 @@ final class PluginSmoke {
             .getAsJsonObject("local:source").get("fixture").getAsInt()!=1)throw new AssertionError(found);
         long old=Controls.changes.get();
         var mark=Events.live.call("events.mark",obj());
-        var b=path.resolve("b.js");
+        var b=path.resolve("b.mjs");
         Files.writeString(a,code.replace("version:1","version:2"));
-        Files.writeString(b,"\nlet invalid = ;");
+        Files.writeString(b,other+"let invalid = ;");
         var failed=reload(session,false);
-        if(failed.getAsJsonObject("error").get("line").getAsInt()!=2||Controls.changes.get()!=old||
+        if(!"b.mjs".equals(str(failed.getAsJsonObject("error"),"file"))||Controls.changes.get()!=old||
             HudReaders.sample().getAsJsonObject("local:hud").getAsJsonObject("data").get("version").getAsInt()!=1)
             throw new AssertionError(failed);
-        Files.writeString(b,"plugin.hud('local:hud', function(){return {}})");
+        Files.writeString(b,other+"export default p=>p.hud('local:hud',{select:{}},()=>({}))");
         reload(session,false);
-        Files.writeString(b,"plugin.hud('local:fault', function(){throw Error('callback failed')})");
+        Files.writeString(b,other+"export default p=>p.hud('local:fault',{select:{}},()=>{throw Error('callback failed')})");
         var updated=reload(session,true);
         if(Controls.changes.get()!=old+1||HudReaders.sample().getAsJsonObject("local:hud").getAsJsonObject("data")
             .get("version").getAsInt()!=2||!status(session).has("readerErrors"))throw new AssertionError(updated);
@@ -89,7 +100,9 @@ final class PluginSmoke {
             "where",obj("scope","plugins"))).getAsJsonArray("rows");
         if(changes.size()!=3||!"reload.complete".equals(str(changes.get(2).getAsJsonObject(),"kind")))
             throw new AssertionError(changes);
-        Files.delete(path.resolve("test.startup.js"));
+        Files.writeString(b,other.replace("1.20.1","1.21.1")+"throw Error('wrong platform executed')");
+        if(reload(session,true).getAsJsonArray("skipped").size()!=1)throw new AssertionError(status(session));
+        Files.delete(path.resolve("test.startup.mjs"));
         Files.delete(a);
         Files.delete(b);
         var empty=reload(session,true);
@@ -102,7 +115,8 @@ final class PluginSmoke {
         }catch(Wire.Fault expected){}
         // A shared directory may contain client readers even on a dedicated host.
         Files.writeString(a,code);
-        var server=ProjectPlugins.attach(base,false);
+        env.addProperty("side","server");
+        var server=ProjectPlugins.attach(base,env,()->null);
         var dedicated=status(server);
         if(dedicated.has("error")||!ScreenReaders.names().isEmpty()||!HudReaders.sample().entrySet().isEmpty()||
             !GameQueries.recipeSources().contains("local:source")||!BlockReaders.snapshot().containsKey("local:block"))

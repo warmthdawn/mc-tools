@@ -131,10 +131,10 @@ function buildInput(home,tmp){
   console.log('mcbench-input.jar  + mcbench-device.jar')
 }
 function buildPlugins(home,tmp){
-  // Keep the engine and its ASM version private to the tool, outside mods/ and Forge's module path.
-  const deps=['nashorn','asm','commons','tree','analysis','util'].map(key=>dependency(key,home,true))
+  // Only startup transforms need the isolated agent and ASM.
+  const deps=['gson','asm','commons','tree','analysis','util'].map(key=>dependency(key,home,true))
   const dir=join(tmp,'plugins')
-  compileJava(sources(join(host,'plugins')),deps,dir)
+  compileJava([...sources(join(host,'plugins')),...sources(join(host,'bridge'))],deps,dir)
   writeFileSync(join(dir,'mcbench-libs.txt'),deps.map(p=>basename(p)).join('\n')+'\n')
   const manifest=join(tmp,'plugins.mf')
   writeFileSync(manifest,'Manifest-Version: 1.0\nPremain-Class: dev.mcbenchjs.Agent\n\n')
@@ -148,7 +148,7 @@ export function buildHost(opts={}){
   const tmp=mkdtempDisposableSync(join(tmpdir(),'mcbench-build-'))
   try {
     const dir=join(tmp.path,'classes')
-    compileJava(sources(join(host,'src')),compile,dir)
+    compileJava([...sources(join(host,'src')),...sources(join(host,'bridge'))],compile,dir)
     cpSync(resources,dir,{recursive:true})
     const manifest=join(host,'MANIFEST.MF')
     jar(dir,join(build,'mcbench.jar'),existsSync(manifest)?manifest:null)

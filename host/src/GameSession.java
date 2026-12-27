@@ -60,6 +60,7 @@ final class GameSession implements Wire.Session {
         for(var key:Candidates.SERVER)if(!all.contains(key))all.add(key);
         all.add("control.resources");
         all.addAll(Scene.OPS);
+        ProjectPlugins.operations(all,true);
         return all;
     }
     private record Connection(IntegratedServer server,LocalPlayer player,ClientLevel world,UUID uuid) {}
@@ -307,6 +308,8 @@ final class GameSession implements Wire.Session {
             // All commands, including UI input, require an unchanged private local world.
             client(()->true);
             service(p->true);
+            if(op.equals("plugin.query"))return service(p->ProjectPlugins.call("query",server,a));
+            if(op.equals("plugin.play"))return client(()->ProjectPlugins.call("play",mc,a));
             if(VirtualInput.OPS.contains(op))return VirtualInput.request(this,op,a);
             if(Candidates.SERVER.contains(op))return service(p->Candidates.check(server,op,a));
             if(Scripts.matches(op)){

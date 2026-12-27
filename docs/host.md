@@ -1,6 +1,6 @@
 # MC Bench Host
 
-仅为某个整合包补界面、机器或配方时，优先写[单文件项目插件](plugins.md)。Host 提供 JS 和启动期类变换环境，项目插件由整合包项目管理。下面的构建用于准备工具本身和通用扩展。
+仅为某个整合包补界面、机器或配方时，优先写[单文件项目插件](plugins.md)。Host 提供数据快照，标准 Node.js 执行插件，启动变换单独启用，项目插件由整合包项目管理。下面的构建用于准备工具本身和通用扩展。
 
 ```sh
 export MC_HOME="/path/to/.minecraft"
@@ -29,9 +29,9 @@ node scripts/host.mjs --virtual --pack "$MC_PACK" --extension ftbquests --extens
 mcenv host -C "$LAB" --install --extension ftbquests --extension ldlib
 ```
 
-使用 `--bench --virtual` 启动该客户端后，进入本地世界并用 `mcquery session` 查看 `screenReaders` 和 `recipeReaders`。Java 扩展在客户端初始化时调用 `ScreenReaders.register(1,id,reader)`。项目脚本使用 `plugin.screen(id,reader)`。二者共享控件引用、坐标校验、筛选和分页。
+使用 `--bench --virtual` 启动该客户端后，进入本地世界并用 `mcquery session` 查看 `screenReaders` 和 `recipeReaders`。Java 扩展在客户端初始化时调用 `ScreenReaders.register(1,id,reader)`。项目脚本使用 `plugin.screen(id,options,reader)`。二者共享控件引用、坐标校验、筛选和分页。
 
-常规 Host 构建会生成 `build/mcbench.jar` 和 `build/mcbench-plugins.jar`。后者与 `build/deps` 下固定版本的 Nashorn 和 ASM 组件留在工具目录，由 mcenv 在启用项目插件时加载。不要把它们复制到 mods。缺库时可用 `node scripts/deps.mjs --fetch` 补齐。
+常规 Host 构建会生成 `build/mcbench.jar` 和 `build/mcbench-plugins.jar`。后者与 `build/deps` 下固定版本的 Gson 和 ASM 组件留在工具目录，仅在显式启用 `--startup-plugins` 时加载。普通项目插件由同一份 Node.js 可执行文件运行。不要把它们复制到 mods。缺库时可用 `node scripts/deps.mjs --fetch` 补齐。
 
 构建 Host 需要本地 Forge 1.20.1 共享库、JDK 17 或 21 和上述脚本库。按需选择扩展，以目标实例 mods 里的 JEI 15、EMI 1.1 或 Create 编译。生成物在 build 下。只安装目标客户端实际需要的扩展。安装前按 JAR 内声明的模组 ID 和依赖范围检查，跳过 .disabled 文件。缺少依赖和明确的版本冲突会在写入前中止。无法比较的版本会保留 notices，实际兼容性由目标加载器验证。查询、安装、--bench 启动预检均按启用的模组 ID 定位 Host 和扩展。相同内容改名后仍可使用。同 ID 有多份或内容不同时，安装会报告冲突并保留原文件。主机也可以放在已安装 Forge 1.20.1 的独立专服测试目录。JEI 和 EMI 扩展限客户端。不要把开发工具加入发布包。
 
