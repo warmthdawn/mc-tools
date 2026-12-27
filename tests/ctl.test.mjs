@@ -24,6 +24,8 @@ test('withPaused releases only its own lease when a script fails',async()=>{
   assert.throws(()=>controlRequest('step',{lease:'a',ticks:201}))
   assert.throws(()=>controlRequest('command',{text:'a\nb'}))
   assert.deepEqual(controlRequest('reload',{scope:'resources'}),['control.resources',{}])
+  assert.deepEqual(controlRequest('reload',{scope:'plugins'}),['control.plugins',{}])
+  assert.throws(()=>controlRequest('reload',{scope:'./arbitrary.js'}))
 })
 
 test('speed rejects ambiguous scopes, guards ownership and restores on exceptions',async()=>{

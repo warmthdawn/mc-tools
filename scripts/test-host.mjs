@@ -1,5 +1,5 @@
 import { join,delimiter } from 'node:path'
-import { mkdtempDisposableSync,existsSync } from 'node:fs'
+import { mkdtempDisposableSync,existsSync,mkdirSync,writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -19,8 +19,35 @@ const dir=join(tmp.path,'session')
 const cp=[tmp.path,join(build,'mcbench.jar'),...deps.vanilla]
 let processUnderTest
 try{
-  compileJava([join(root,'host/test/RuntimeSmoke.java')],cp,tmp.path)
-  const args=['-Xmx768m','-Djava.awt.headless=true','-cp',cp.join(delimiter),'dev.mcbench.RuntimeSmoke']
+  compileJava(['RuntimeSmoke','PluginSmoke'].map(name=>join(root,'host/test/'+name+'.java')),cp,tmp.path)
+  const plugins=join(tmp.path,'local project','.mcbench','plugins')
+  mkdirSync(plugins,{recursive:true})
+  writeFileSync(join(plugins,'test.startup.js'),`
+    plugin.transform("dev.mcbench.PluginSmoke$Target", function(node) {
+      var Ldc = Java.type("org.objectweb.asm.tree.LdcInsnNode")
+      for (var i=0;i<node.methods.size();i++) {
+        var method=node.methods.get(i)
+        if (method.name !== "value") continue
+        var insns=method.instructions.toArray()
+        for (var j=0;j<insns.length;j++) if (insns[j] instanceof Ldc && insns[j].cst === "before") {
+          insns[j].cst="after"
+          return true
+        }
+      }
+      return false
+    })
+    plugin.transform("dev.mcbench.PluginSmoke$Skipped", function(node) {
+      node.methods.clear()
+      return false
+    })
+    plugin.transform("dev.mcbench.PluginSmoke$Broken", function(node) {
+      var Insn = Java.type("org.objectweb.asm.tree.InsnNode")
+      node.methods.get(0).instructions.insert(new Insn(Java.type("org.objectweb.asm.Opcodes").POP))
+      return true
+    })
+  `)
+  const args=['-Xmx768m','-Djava.awt.headless=true','-Dmcbench.dir='+dir,'-Dmcbench.plugins='+plugins,
+    '-javaagent:'+join(build,'mcbench-plugins.jar'),'-cp',cp.join(delimiter),'dev.mcbench.RuntimeSmoke']
   if(o['data-only']){
     console.log(execute(jdk(),[...args,'--data-only'],{cwd:tmp.path}))
   }else{

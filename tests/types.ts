@@ -23,6 +23,14 @@ async function declarations(host:Host){
   await host.watch.read({after:mark,kind:'block.use',where:{pos:[1,2,3]}})
   await host.ctl.withPaused(async ({step})=>step(2))
   await host.play.stack({hand:'main',nbt:true})
+  await mcenv.client.plan({bench:true,plugins:true})
+  await mcenv.server.plan({bench:true,plugins:'project/.mcbench/plugins'})
+  const updated=await host.ctl.reload({scope:'plugins'})
+  updated.plugins.error?.line?.toFixed()
+  const live=await host.query.session()
+  live.plugins?.startup?.[0]?.status
+  // @ts-expect-error Only a scope is accepted over the wire.
+  await host.ctl.reload({scope:'plugins',source:'throw 1'})
   await host.query.client.item({id:'minecraft:stone'})
   await host.query.kubejs.members({of:'ServerEvents.recipes',id:'remove'})
   // @ts-expect-error A lookup has no hand selector.

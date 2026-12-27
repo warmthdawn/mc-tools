@@ -105,6 +105,50 @@ class Processes(unittest.TestCase):
                 self.cli(*args,"--install")
             self.assertFalse((mods/"mcbench.jar").exists())
 
+    @unittest.skipUnless(os.name=="posix", "Host sessions use local sockets")
+    def test_project_plugins_are_per_launch_and_not_run_by_dry_checks(self):
+        from argparse import Namespace
+        from env import profiles
+        build = self.game.parent/"build"
+        (build/"deps").mkdir(parents=True)
+        mods = self.game/"mods"
+        mods.mkdir()
+        (self.game/".mcenv.json").write_text('{"minecraftVersion":"1.20.1","dependencies":{"forge":"47.4.20"}}')
+        with zipfile.ZipFile(mods/"renamed.jar","w") as z:
+            z.writestr("META-INF/mods.toml", '[[mods]]\nmodId="mcbench"\nversion="0.1.0"')
+            z.writestr("dev/mcbench/ProjectPlugins.class", b"")
+        with zipfile.ZipFile(build/"mcbench-plugins.jar","w") as z:
+            z.writestr("mcbench-libs.txt", "lib.jar\n")
+        with patch("env.setup_client.BUILD",build):
+            with self.assertRaisesRegex(Problem,"plugins_require_bench"):
+                setup_client.configure(self.game,Namespace(bench=False,plugins=True,jvm=[]))
+            with self.assertRaisesRegex(Problem,"plugin_runtime_missing"):
+                setup_client.configure(self.game,Namespace(bench=True,plugins=True,jvm=[]))
+            (build/"deps/lib.jar").touch()
+            with patch.object(sys,"argv",["mcenv","client","plan","--bench","--plugins","--save"]):
+                opts,profile=profiles.prepare(mcenv.parse(),self.game,"forge")
+            setup_client.configure(self.game,opts)
+            self.assertIn("-Dmcbench.plugins="+str(self.game/".mcbench/plugins"),opts.jvm)
+            checked,excluded=jvm.without_agents(opts,opts.jvm)
+            self.assertNotIn(opts.plugin_agent,checked)
+            self.assertEqual(excluded,["mcbench-plugins"])
+            self.assertIn(opts.plugin_agent,opts.jvm)
+            profiles.finish(profile)
+            self.assertEqual(json.loads(profile[0].read_text())["jvm"],[])
+            external=self.game.parent/"trusted project"
+            external.mkdir()
+            with patch.object(sys,"argv",["mcenv","server","plan","--bench","--plugins",str(external)]):
+                opt=mcenv.parse()
+            setup_client.configure(self.game,opt)
+            self.assertIn("-Dmcbench.plugins="+str(external),opt.jvm)
+            linked=self.game/"link"
+            linked.symlink_to(external)
+            with self.assertRaisesRegex(Problem,"invalid_plugins_directory"):
+                setup_client.configure(self.game,Namespace(bench=True,plugins=str(linked),jvm=[]))
+            off=Namespace(bench=True,plugins=None,jvm=[])
+            setup_client.configure(self.game,off)
+            self.assertFalse(any("plugins" in flag for flag in off.jvm))
+
     def test_supervisor(self):
         program = """import sys
 print('Done (1.2s)! For help, type "help"',flush=True)

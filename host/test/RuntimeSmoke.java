@@ -422,6 +422,8 @@ public final class RuntimeSmoke {
                 result.getAsJsonArray("rows").size());
         }
         reload(access,recipes,pack);
+        PluginSmoke.check(access,recipes);
+        output.println("OK: project plugins, startup patch, live readers and atomic reload");
         inMemoryRecipes(access);
         checkInputs(access,recipes);
         checkMenuAndScreen();

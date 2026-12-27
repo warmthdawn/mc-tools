@@ -2,6 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { queryClient,queryRequest } from '../src/bench/query.mjs'
 
+test('session preserves runtime reader diagnostics and startup patch status',async()=>{
+  const plugins={active:{'one.js':['block local:machine']},restartRequired:true,
+    readerErrors:{'local:machine':{file:'one.js',line:3,message:'read failed'}}}
+  const query=queryClient(async()=>({operations:['control.plugins'],plugins}))
+  assert.deepEqual((await query.session()).plugins,plugins)
+})
+
 test('server, JEI and EMI are explicit sources, no automatic retry on empty response',async ()=>{
   const seen=[]
   const query=queryClient(async(op,args)=>{seen.push([op,args]);return {rows:[]}})
