@@ -49,18 +49,20 @@ export async function checkCandidates(options,call){
         const job=await call('dev.'+name,args)
         const {diagnostics:issues=[],...meta}=job
         checks.push(meta)
+        // Preserve primary diagnostics before a follow-up lookup can fail or
+        // use the file's remaining diagnostic budget for advisory warnings.
+        for(const d of issues)report(d.code,d.message,{...d,stage:job.stage})
+        if(job.truncated)result.truncated=true
+        if(meta.referencesUnavailable||meta.referencesTruncated){
+          skipped.push({check:name+'.references',reason:meta.referencesTruncated?'reference_limit':'references_unavailable'})
+          if(meta.referencesTruncated)result.truncated=true
+        }
         // Only a bundled checker declared by this repository can run locally.
         // Runtime descriptors are data, never module paths.
         if(Object.hasOwn(extensions,name)&&extensions[name].script?.checker){
           const {resolveReferences}=await import('../../host/extensions/'+name+'/check.mjs')
           await resolveReferences({meta,call,query,batch,path,checks,skipped,report,unavailable})
         }
-        if(meta.referencesUnavailable||meta.referencesTruncated){
-          skipped.push({check:name+'.references',reason:meta.referencesTruncated?'reference_limit':'references_unavailable'})
-          if(meta.referencesTruncated)result.truncated=true
-        }
-        for(const d of issues)report(d.code,d.message,{...d,stage:job.stage})
-        if(job.truncated)result.truncated=true
       }catch(e){
         if(e.code==='driver_error'){
           skipped.push({check:e.detail?.op??name,reason:e.code,kind:e.detail?.kind,message:e.message})
@@ -98,12 +100,14 @@ export async function checkCandidates(options,call){
             if(!found){
               try{found=await call('client.resource',{id:ref.id})}
               catch(e){
-                if(!unavailable.has(e.code))throw e
-                found={unavailable:e.code}
+                if(e.code==='driver_error')found={unavailable:e.code,kind:e.detail?.kind,message:e.message}
+                else if(unavailable.has(e.code))found={unavailable:e.code}
+                else throw e
               }
               cached.set(ref.id,found)
             }
-            if(found.unavailable)skipped.push({check:'client.resource',id:ref.id,reason:found.unavailable})
+            if(found.unavailable)skipped.push({check:'client.resource',id:ref.id,reason:found.unavailable,
+              kind:found.kind,message:found.message})
             else if(!found.found)report('missing_resource','找不到资源 '+ref.id,{pointer:ref.pointer,
               lookup:{source:'client',topic:'resource',id:ref.id}})
             else resolved.push({...ref,source:'client.resourceManager',pack:found.selected})

@@ -215,3 +215,23 @@ test('a checker failure stays with its file and preserves the other results',asy
     throw Object.assign(Error('disconnected'),{code:'disconnected'})
   }),{code:'disconnected'})
 })
+test('failed lookups cannot mask a compiler error or cancel the next resource',async()=>{
+  const lookup={source:'kubejs',topic:'members',args:{id:'remove',of:'ServerEvents.recipes'}}
+  const files={'one.js':'bad','assets/demo/models/a.json':'{"parent":"demo:item/a"}',
+    'assets/demo/models/b.json':'{"parent":"demo:item/b"}'}
+  const result=await checkCandidates({files},async(op,a)=>{
+    if(op==='dev.kubejs')return {stage:'compile',references:[{lookup,arity:1}],truncated:true,
+      diagnostics:[{code:'rhino_compile',severity:'error',line:5,column:1}]}
+    if(op==='dev.model')return {stage:'decode'}
+    if(op==='client.resource'&&a.id==='demo:models/item/b.json')return {found:true,selected:'base'}
+    if(!['kubejs.members','client.resource'].includes(op))assert.fail(op)
+    throw Object.assign(Error('driver_error'),{code:'driver_error',detail:{op,kind:'UnsupportedOperationException'}})
+  })
+  assert.equal(result.status,'failed')
+  assert.deepEqual(result.files.map(f=>f.status),['failed','partial','passed'])
+  assert.equal(result.files[0].diagnostics[0].code,'rhino_compile')
+  assert.equal(result.files[0].truncated,true)
+  assert.equal(result.files[0].skipped[0].check,'kubejs.members')
+  assert.equal(result.files[1].skipped[0].id,'demo:models/item/a.json')
+  assert.equal(result.files[1].skipped[0].kind,'UnsupportedOperationException')
+})
