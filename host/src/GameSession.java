@@ -326,7 +326,6 @@ final class GameSession implements Wire.Session {
             }
             if(Scene.OPS.contains(op))return service(p->Scene.read(views.level,a,op));
             if(GameQueries.SERVER.contains(op))return service(p->GameQueries.server(server,views.level,op,a));
-            if (!OPERATIONS.contains(op)) throw fail("unsupported");
             return switch (op) {
                 case "session.describe" -> client(()->Workbench.capabilities(obj("source","game","protocol",VERSION,"mode","integrated",
                     "minecraft",Platform.MINECRAFT,"world",true,"virtual",VirtualInput.enabled(),"operations",operations(),"hud",HudReaders.describe(),
