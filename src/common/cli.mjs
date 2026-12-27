@@ -1,4 +1,11 @@
 import { parseArgs } from 'node:util'
+import pkg from '../../package.json' with {type:'json'}
+
+export function printVersion(tool,args=process.argv.slice(2)){
+  if(!args.includes('--version') || args.some(a=>a!=='--version'&&a!=='--json'))return false
+  console.log(args.includes('--json')?JSON.stringify({tool,version:pkg.version}):tool+' '+pkg.version)
+  return true
+}
 
 export function parse(args, strings=[], flags=[], repeated=[]) {
   const options = { help:{type:'boolean',short:'h'}, json:{type:'boolean'} }
@@ -23,6 +30,7 @@ export function integer(value, label, low=0, high=Number.MAX_SAFE_INTEGER) {
 }
 
 export async function cli(tool, action, args=process.argv.slice(2)) {
+  if(printVersion(tool))return
   process.stdout.on('error', err=>{if(err.code==='EPIPE') process.exit(0); throw err})
   try {
     process.exitCode = await action(args) ?? 0

@@ -19,6 +19,11 @@ public final class Workbench {
     private static final AtomicBoolean started=new AtomicBoolean();
     static JsonObject capabilities(JsonObject row){
         row.addProperty("loader",Platform.LOADER);
+        var mods=net.minecraftforge.fml.ModList.get();
+        mods.getModContainerById(Platform.LOADER).ifPresent(mod->
+            row.addProperty("loaderVersion",mod.getModInfo().getVersion().toString()));
+        mods.getModContainerById("mcbench").ifPresent(mod->
+            row.addProperty("hostVersion",mod.getModInfo().getVersion().toString()));
         row.add("scripts",Scripts.describe());
         row.add("recipeReaders",JSON.toJsonTree(GameQueries.recipeSources()));
         row.addProperty("directory",net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get().toAbsolutePath().normalize().toString());

@@ -212,7 +212,10 @@ export async function run(args,{write=s=>process.stdout.write(s),diagnose=s=>pro
   return state.errors||state.unresolved?2:state.matches?0:1
 }
 
+import { printVersion } from '../common/cli.mjs'
+
 export async function main() {
+  if(printVersion('mcrg'))return
   process.stdout.on('error',err=>{if(err.code==='EPIPE')process.exit(0);throw err})
   try{process.exitCode=await run(process.argv.slice(2))}
   catch(err){

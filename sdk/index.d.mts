@@ -162,7 +162,7 @@ export type ProjectPlugins={directory?:string,runtime:'node',api:1,enabled:Data[
   operations:{id:string,kind:'play'|'query',description:string}[],startupEnabled:boolean,startupSkipped?:Data[],active:Record<string,string[]>,error?:PluginError,
   readerErrors?:Record<string,PluginError>,restartRequired?:boolean,
   startup?:{file:string,target?:string,status:'pending'|'applied'|'skipped'|'error',error?:string}[]}
-type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,loader?:string,recipeViewers?:string[],plugins?:ProjectPlugins,
+type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,loader?:string,loaderVersion?:string,hostVersion?:string,recipeViewers?:string[],plugins?:ProjectPlugins,
   recipeReaders?:string[],screenReaders?:string[],scripts?:Record<string,ScriptSpec>,directory?:string,pid?:number,hostReload?:number}
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>
