@@ -4,9 +4,9 @@
 
 ## 写一个读取器
 
-在客户端或专服的 [mcenv 启动选项](mcenv.md) 中加入 `--bench --plugins`，默认使用实例根目录下的 `.mcbench/plugins`，该目录可以稍后创建。项目与运行副本分离时传 `--plugins "$PROJECT/.mcbench/plugins"`，指定的目录必须已存在。本次启动有效。普通 `--bench`、`plan --check` 不会执行项目模块。
+在客户端或专服的 [mcenv 启动选项](mcenv.md#启动客户端) 中加入 `--bench --plugins`，默认使用实例根目录下的 `.mcbench/plugins`，该目录可以稍后创建。项目与运行副本分离时传 `--plugins "$PROJECT/.mcbench/plugins"`，指定的目录必须已存在。本次启动有效。普通 `--bench`、`plan --check` 不会执行项目模块。
 
-先查 `mcquery session`，核对 directory、pid、minecraft、loader、mode 和 plugins.directory。创建 `identify.mjs`。声明与代码在同一个文件中。
+运行 `mcquery session`，在返回的 `plugins.directory` 中创建 `identify.mjs`。以下读取器返回方块实体的完整类名和短类名，无需额外模组。
 
 ```js
 // mcbench {"api":1,"id":"identify","side":"both","targets":[{"minecraft":"1.20.1","loader":"forge","mods":{}},{"minecraft":"1.21.1","loader":"neoforge","mods":{}}]}
@@ -20,13 +20,15 @@ export default function register(plugin) {
 }
 ```
 
+将下例坐标换成已加载的方块实体坐标，例如场景中一个箱子的位置。
+
 ```sh
 mcctl reload plugins
 mcplay providers
 mcplay inspect --pos '[10,64,20]' --select '{"machine":{"from":"local:class"}}'
 ```
 
-查看 `views.machine.data`。通过 mcjava、mcdecomp 核对目标对象实际可读的成员。修改入口或它导入的依赖后重载，删除入口再重载即可卸载。共用代码放在目录的子目录里，避免作为独立入口注册。
+从 `views.machine.data` 获取类名。需要更多字段时用 [mcjava](mcjava.md) 查公开成员。修改入口或依赖后执行 `mcctl reload plugins`，删除入口再重载即可卸载。
 
 **信任边界**　插件以当前用户身份运行。子进程隔离 JS 运行时和模块缓存，不提供权限沙箱。Host 可以调用本地模块声明的公开方法，名称看起来像读取器也可能有副作用。审阅入口及全部依赖，只为可信开发副本启用。不要把插件、工具或凭据放入整合包发行物。不要在回调访问网络、递归请求 Host、修改游戏或执行耗时工作。
 
@@ -41,7 +43,7 @@ mcplay inspect --pos '[10,64,20]' --select '{"machine":{"from":"local:class"}}'
 | targets | 支持的完整组合，至少一项。每项由 minecraft、loader、可选 loaderVersion 和 mods 构成 |
 | mods | 依赖的模组 ID 与准确版本。多个已支持的版本写为字符串数组。无模组依赖时明确写空对象 |
 
-例如某个依赖只在两个版本上适配时可写 `"mods":{"example":["2.0.1","2.0.3"]}`。不同平台的约束各自匹配，游戏、加载器和模组版本必须同时命中同一项。缺失、未知和版本不符时跳过该入口，原因在 `plugins.skipped`。普通插件用实际 ModList，启动修改早于加载器初始化，只能用 mcenv 扫描到的已启用归档声明。声明只能表示作者声称支持的范围，具体行为仍需测试。不要把依赖声明当作安装指令。
+例如某个依赖只在两个版本上适配时可写 `"mods":{"example":["2.0.1","2.0.3"]}`。不同平台的约束各自匹配，游戏、加载器和模组版本必须同时命中同一项。缺失、未知和版本不符时跳过该入口，原因在 `plugins.skipped`。普通插件用实际 ModList，启动修改早于加载器初始化，只能用 mcenv 扫描到的已启用归档声明。
 
 ## 读取和处理数据
 
@@ -72,7 +74,7 @@ query 与 play 必须给出 description，调用参数只交给 Node 回调。�
 
 界面返回 `{data, widgets, partial}`。每个控件有 kind、label、x、y、width、height、enabled 和可选 data。使用可见的缩放 GUI 坐标，只读元素设置 enabled 为 false。Host 统一生成引用并校验坐标，最多返回 256 行。点击继续使用 `mcplay click`。界面附加数据、方块、HUD 和命名操作的对象上限为 8,192 个字符、512 个节点、5 层。
 
-配方示例仅适用目标版本的运行时成员名。它只补充经验值。
+以下读取器给烹饪配方补充经验值。Forge 1.20.1 的运行时成员名可用 `mcjava map 'AbstractCookingRecipe#getExperience()F'` 查询。
 
 ```js
 // mcbench {"api":1,"id":"cooking","side":"both","targets":[{"minecraft":"1.20.1","loader":"forge","mods":{}}]}

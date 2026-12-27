@@ -1,17 +1,25 @@
 # mcdecomp
 
-从 `mcjava --game` 结果复制 `path`。NeoForge 1.21.1 的命名类通常直接反编译即可。若输入为原版混淆类，可指定 `--mapped --namespace obf` 并让 `--pack` 指向 1.21.1 的 NeoForge 实例，使用本地官方映射。建议使用 JDK 21。
+先[准备 JDK 和依赖](mcjava.md)。从 `mcjava callers --json` 的同一行复制 `path` 和 `caller`，分别传给第一个参数和 `--method`。归档路径可以含多层 `!/`，建议用引号包住。
 
 ```sh
-mcdecomp 'mods/example.jar!/demo/Example.class'
-mcdecomp 'mods/example.jar!/demo/Example.class' --method 'demo.Example#tick(I)V' --mapped
-mcdecomp mods/example.jar --class demo.Example --method 'tick(I)V' --bytecode
-mcdecomp mods/example.jar --class demo.Example --sources /path/to/example-sources.jar
-mcdecomp mods/example.jar --package demo.api --limit 8 --json
+mcdecomp "$CLASS_PATH" --method "$CALLER"
 ```
 
-[准备 Java 依赖](mcjava.md)。选择完整类路径，或者明确指定一个包。不隐式反编译整包。外部类和内部类一起在临时目录处理，输入文件始终只读。Vineflower 版本固定为 1.10.1，也可显式指定可信的 `VINEFLOWER_JAR`。默认保留目标符号。需要 Forge 1.20.1 的可读名称时加 `--mapped`。
+也可以从 JAR 指定类。下面在工具目录直接读取发行包中的 Host。
 
-mcjava 的 path 和 caller 可原样用作第一个参数和 --method。按名称会返回可见的同名重载，按完整描述符可进一步限定。临时字节码副本里的方法标记用来定位反编译文本。编译器生成的桥接、隐式构造等方法可能被反编译器省略，遇到这种情况请用 --bytecode。指定源码归档时只按外部类路径查找，支持按名称筛方法，来源版本由调用方确认。
+```sh
+JAR="$PWD/build/mcbench.jar"
+mcdecomp "$JAR" --class dev.mcbench.Workbench --method 'enabled()Z'
+mcdecomp "$JAR" --class dev.mcbench.Workbench --method 'enabled()Z' --bytecode
+```
 
-`--json` 附带 kind、methods 和 files。package 限定直接子类文件，超过上限会报错。只对信任的文件运行 JDK 和反编译器。
+| 需求 | 用法 |
+| --- | --- |
+| 看指定重载 | `--method 'tick(I)V'`。只给方法名会列出可见的同名重载 |
+| 查看桥接方法、隐式构造或被省略的方法 | `--bytecode` 调用 javap |
+| 读已有源码包 | `--sources "$SOURCES_JAR"` 按外部类路径查找，请先核对源码版本 |
+| 批量读一个包的直接成员 | `--package demo.api --limit 8`，默认最多 20 个外部类，硬上限 64 |
+| 在脚本里处理 | `--json` 返回 `kind`、`methods` 和 `files` |
+
+默认用 Vineflower 1.10.1 反编译外部类及其内部类。可用 `VINEFLOWER_JAR` 指向其他可信版本。Forge 1.20.1 需要可读名称时加 `--mapped`。NeoForge 1.21.1 的命名类可直接读取，原版混淆类用 `--mapped --namespace obf`，并用 `--pack` 指定对应实例。

@@ -16,7 +16,7 @@ test('held items and world locations are Play operations',async()=>{
   assert.equal(playRequest('inspect',{refs:['b1','b2'],select:{}})[0],'world.inspect')
 })
 test('guarded clicks and use preserve the exact references and reject ambiguous input',()=>{
-  const filter={kind:'quest',text:'steam',limit:2,offset:1}
+  const filter={kind:'button',text:'options',limit:2,offset:1}
   assert.deepEqual(playRequest('screen',filter),['screen.read',filter])
   assert.throws(()=>playRequest('screen',{id:'mod:item'}))
   const a={ref:'b1',point:{face:'up',local:[.5,1,.5],tolerance:1/64}}

@@ -24,8 +24,8 @@ const help=`mcrg  查脚本、配置、资源和归档。当前配方用 mcquery
   --nested 进入嵌套 JAR/ZIP   --no-ignore   --hidden
   --field '/results/*/chance'  JSON 字段，可重复，* 一层，** 多层，按值匹配
   -t class 查 .class 的 UTF-8 常量   --files -t class 列类名
-  mcrg -C2 -g '*.js' 'ae2:quartz_fiber'
-  mcrg --id ae2:item/quartz_fiber -t model --field 'textures/*'
+  mcrg -C2 -g '*.js' 'minecraft:iron_ingot'
+  mcrg --id minecraft:item/iron_ingot -t model --field 'textures/*'
   mcrg -t loot --field '**/condition' random_chance
   离线核对配方文件可用 --input、--output、--recipe-type，仅匹配直接声明。
 退出码 0 命中，1 未命中，2 参数错误、读取不完整或有用途待查的引用。详见 docs/mcrg.md`
