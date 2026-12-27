@@ -41,8 +41,7 @@ final class GameSession implements Wire.Session {
     static final List<String> OPERATIONS=List.of(
         "session.describe","observe","player.turn","player.attack","player.respawn","player.read","player.select","player.lookAt","player.inventory","player.use",
         "player.lookAtPoint","player.usePoint","hud.read","hud.capture","block.surface",
-        "screen.read","screen.capture","screen.click","screen.clickAt","screen.drag","screen.scroll","screen.type",
-        "screen.key","screen.close","menu.read","menu.click","block.read","block.inspect","block.simulate",
+        "menu.read","menu.click","block.read","block.inspect","block.simulate",
         "world.providers","world.blocks","world.inspect","recipes.find","runtime.find","player.stack");
 
     boolean expired() {
@@ -50,6 +49,7 @@ final class GameSession implements Wire.Session {
     }
     private static List<String> operations(){
         var all=new ArrayList<>(OPERATIONS);
+        all.addAll(ClientUI.SCREENS);
         all.addAll(ClientQueries.OPS);
         if(VirtualInput.enabled())all.addAll(VirtualInput.OPS);
         else all.add("input.state");

@@ -58,6 +58,7 @@ public final class Workbench {
         private volatile GameSession current;
         private static Client host;
         private Object screen;
+        private ClientUI startUI;
         Client(Minecraft mc){this.mc=mc;}
         static Object instance(){return host.mc;}
 
@@ -66,6 +67,7 @@ public final class Workbench {
             if(host==null){host=new Client(Minecraft.m_91087_());start(host,true);}
             VirtualInput.tick(host.mc);
             if(host.mc.f_91073_==null)host.current=null;
+            if(host.startUI!=null && !host.startUI.beforeWorld())host.startUI=null;
             var server=host.mc.m_91092_();
             var current=host.mc.f_91080_;
             if(current!=host.screen && server!=null && !server.m_6992_()){
@@ -96,12 +98,28 @@ public final class Workbench {
                 current=null;
                 try{current=session=new GameSession(mc);}
                 catch(Fault f){
-                    if(!op.equals("session.describe") || !f.getMessage().equals("no_local_world"))throw f;
-                    var operations=new java.util.ArrayList<>(ClientQueries.OPS);
-                    operations.add("session.describe");
-                    operations.addAll(Events.OPS);
-                    operations.addAll(Scripts.operations(true));
-                    return capabilities(obj("mode","client","protocol",VERSION,"minecraft",Platform.MINECRAFT,"operations",operations));
+                    if(!f.getMessage().equals("no_local_world")
+                        || !op.equals("session.describe")&&!ClientUI.SCREENS.contains(op))throw f;
+                    var task=CompletableFuture.supplyAsync(()->{
+                        if(startUI==null)startUI=new ClientUI(mc);
+                        if(!op.equals("session.describe"))return startUI.startScreen(op,args);
+                        var operations=new java.util.ArrayList<>(ClientQueries.OPS);
+                        operations.add("session.describe");
+                        if(startUI.beforeWorld())operations.addAll(ClientUI.SCREENS);
+                        operations.addAll(Events.OPS);
+                        operations.addAll(Scripts.operations(true));
+                        return capabilities(obj("mode","client","virtual",VirtualInput.enabled(),
+                            "protocol",VERSION,"minecraft",Platform.MINECRAFT,"operations",operations));
+                    },mc);
+                    try{return task.get(15,TimeUnit.SECONDS);}
+                    catch(ExecutionException e){
+                        if(e.getCause() instanceof Fault issue)throw issue;
+                        throw fail("client_error");
+                    }catch(InterruptedException|TimeoutException e){
+                        task.cancel(false);
+                        if(!op.equals("session.describe")&&!op.equals("screen.read")&&!op.equals("screen.capture"))throw uncertain();
+                        throw fail("thread_timeout");
+                    }
                 }
             }
             return session.call(op,args);

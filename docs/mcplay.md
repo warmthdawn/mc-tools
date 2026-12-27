@@ -37,6 +37,8 @@ mcplay use --ref "$BLOCK" --hand main
 
 ## 界面
 
+用 `mcenv client start --bench --virtual` 启动本地单人副本，登录世界前先查 `mcquery session`。如果 `operations` 含 `screen.read`，可以用 `mcplay screen` 从标题页进入单人存档列表、创建世界或处理确认框。进入世界后重新读引用。已有存档可以直接传 `--world 目录名`。虚拟输入、多人游戏被禁用、没有网络连接和世界，是启动菜单操作的前提。此时不提供玩家操作。标题页替换模组的自定义页面可能没有这些能力。
+
 ```sh
 mcplay inventory
 mcplay screen

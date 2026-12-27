@@ -347,6 +347,8 @@ def build(opts, chain):
             "reserved_game_option",
         )
         game_args.append(arg)
+    if getattr(opts, "virtual", False) and not opts.join and "--disableMultiplayer" not in game_args:
+        game_args.append("--disableMultiplayer")
     missing = [str(p) for p in required if not p.is_file()]
     result = {
         "directory": str(game),

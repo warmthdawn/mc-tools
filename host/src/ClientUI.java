@@ -15,7 +15,40 @@ import static dev.mcbench.Wire.*;
 
 // All calls on the client thread. Screen coordinates are scaled GUI units.
 final class ClientUI {
+    static final List<String> SCREENS=List.of("screen.read","screen.capture","screen.click","screen.clickAt",
+        "screen.drag","screen.scroll","screen.type","screen.key","screen.close");
+    private final net.minecraft.client.Minecraft mc;
     private final GameSession session;
+    private boolean sent;
+
+    ClientUI(net.minecraft.client.Minecraft client){mc=client;session=null;}
+    private boolean occupied(){
+        return session!=null&&!session.player.f_36096_.m_142621_().m_41619_();
+    }
+    private void send(){
+        if(session!=null)session.sending();
+        else if(!beforeWorld())throw fail("world_changed");
+        sent=true;
+    }
+    boolean beforeWorld(){
+        if(!VirtualInput.enabled() || mc.m_91400_() || mc.m_91092_()!=null || mc.f_91074_!=null
+            || mc.f_91073_!=null || mc.m_91403_()!=null)return false;
+        var s=mc.f_91080_;
+        return s instanceof net.minecraft.client.gui.screens.TitleScreen
+            || s instanceof net.minecraft.client.gui.screens.ConfirmScreen
+            || s!=null && s.getClass().getPackageName().equals("net.minecraft.client.gui.screens.worldselection");
+    }
+    JsonElement startScreen(String op,JsonObject args){
+        if(!SCREENS.contains(op)||!beforeWorld())throw fail("no_local_world");
+        sent=false;
+        try{
+            return switch(op){
+                case "screen.read" -> read(args);
+                case "screen.capture" -> capture(args);
+                default -> act(op,args);
+            };
+        }catch(RuntimeException e){if(sent)throw uncertain();throw e;}
+    }
     private Screen previous;
     private long token=ThreadLocalRandom.current().nextInt(1000000,1000000000);
     private long revision;
@@ -26,9 +59,9 @@ final class ClientUI {
         "escape",256,"enter",257,"tab",258,"backspace",259,
         "right",262,"left",263,"down",264,"up",265);
     record Window(String ref,int id) {}
-    ClientUI(GameSession s) {session=s;}
+    ClientUI(GameSession s) {session=s;mc=s.mc;}
     private Screen track() {
-        Screen s=session.mc.f_91080_;
+        Screen s=mc.f_91080_;
         if (previous!=s) {
             previous=s; token++; revision++; controls=List.of(); layout="";
         }
@@ -47,7 +80,7 @@ final class ClientUI {
     Window window() {
         if (!(track() instanceof AbstractContainerScreen<?> ui)) throw fail("no_menu");
         var menu=ui.m_6262_();
-        if (menu!=session.player.f_36096_) throw fail("menu_changed");
+        if (session==null || menu!=session.player.f_36096_) throw fail("menu_changed");
         return new Window("m"+token+"."+menu.f_38840_,menu.f_38840_);
     }
     void coordinates(Window expected,JsonArray rows) {
@@ -70,7 +103,7 @@ final class ClientUI {
     JsonElement read(JsonObject args){return ScreenReaders.page(snapshot(),args);}
     private JsonElement snapshot() {
         var s=track();
-        if (s==null) return JsonNull.INSTANCE;
+        if (s==null || session==null && !beforeWorld()) return JsonNull.INSTANCE;
         AbstractContainerMenu menu=s instanceof AbstractContainerScreen<?> c ? c.m_6262_() : null;
         var next=new ArrayList<AbstractWidget>();
         var rows=new JsonArray();
@@ -115,7 +148,7 @@ final class ClientUI {
         return id;
     }
     JsonObject picture(String frame,int guiWidth,int guiHeight,String since) {
-        try (var image=Screenshot.m_92279_(session.mc.m_91385_())) {
+        try (var image=Screenshot.m_92279_(mc.m_91385_())) {
             if ((long)image.m_84982_()*image.m_85084_()>16000000L) throw fail("image_too_large");
             var png=image.m_85121_();
             if (png.length>16000000) throw fail("image_too_large");
@@ -181,8 +214,8 @@ final class ClientUI {
     }
     private void click(Screen s,int x,int y,int b) {
         bounds(s,x,y);
-        if (!session.player.f_36096_.m_142621_().m_41619_()) throw fail("cursor_occupied");
-        session.sending();
+        if (occupied()) throw fail("cursor_occupied");
+        send();
         try {press(s,x,y,b);} finally {release(s,x,y,b);}
     }
     private void drag(Screen s,JsonArray path,int b) {
@@ -194,8 +227,8 @@ final class ClientUI {
             xs[i]=num(point.get(0)); ys[i]=num(point.get(1));
             bounds(s,xs[i],ys[i]);
         }
-        if (!session.player.f_36096_.m_142621_().m_41619_()) throw fail("cursor_occupied");
-        session.sending();
+        if (occupied()) throw fail("cursor_occupied");
+        send();
         int last=0;
         try {
             press(s,xs[0],ys[0],b);
@@ -221,13 +254,13 @@ final class ClientUI {
     JsonElement act(String op,JsonObject a) {
         var v=requireScreen();
         Screen s=previous;
-        if (s.m_7043_() || session.mc.m_91265_()!=null) throw fail("overlay_or_pause");
+        if ((session!=null && s.m_7043_() && !VirtualInput.enabled()) || mc.m_91265_()!=null) throw fail("overlay_or_pause");
         if (op.equals("screen.close") || op.equals("screen.key")) {
             if (!str(a,"ref").equals(str(v,"ref"))) throw fail("stale_ref");
             String key=op.equals("screen.close")?"escape":str(a,"key");
             if (!KEYS.containsKey(key)) throw fail("bad_key");
-            if (key.equals("escape") && !session.player.f_36096_.m_142621_().m_41619_()) throw fail("cursor_occupied");
-            session.sending();
+            if (key.equals("escape") && occupied()) throw fail("cursor_occupied");
+            send();
             if (op.equals("screen.close")) s.m_7379_();
             else key(s,KEYS.get(key));
         } else if (op.equals("screen.drag")) {
@@ -240,7 +273,7 @@ final class ClientUI {
             if (op.equals("screen.scroll")) {
                 int n=num(a.get("amount"));
                 if (n< -20 || n>20 || n==0) throw fail("bad_amount");
-                session.sending();
+                send();
                 PlatformClient.scroll(s,x,y,n,this::track);
             } else click(s,x,y,button(a));
         } else {
@@ -250,7 +283,7 @@ final class ClientUI {
                 if (!(w instanceof EditBox) || !w.m_93696_()) throw fail("not_focused");
                 if (text.isEmpty() || text.length()>128 || text.chars().anyMatch(c->Character.isISOControl(c)||Character.isSurrogate((char)c)))
                     throw fail("bad_text");
-                session.sending();
+                send();
                 for (char ch:text.toCharArray()) {
                     if (track()!=s || !w.m_93696_()) throw uncertain();
                     if (ForgeHooksClient.onScreenCharTypedPre(s,ch,0)) continue;

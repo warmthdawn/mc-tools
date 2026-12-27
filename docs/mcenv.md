@@ -95,5 +95,5 @@ node scripts/host.mjs --virtual
 mcenv client plan -C "$LAB" --bench --virtual --check
 ```
 
-启动时同样传 --bench --virtual。启动组件从本仓库的 build 目录读取 mcbench-input.jar、mcbench-device.jar 与 deps/asm-9.7.1.jar，保留三者的相对位置。--check 只核对文件并试运行未加载启动组件的 JVM 参数，排除项会在 check.excluded 中列出。用 `node scripts/test-input.mjs` 单独检验本机 LWJGL 输入边界。见 [mcplay](mcplay.md)。
+启动时同样传 `--bench --virtual`。此模式下未指定加入服务器时会传入 `--disableMultiplayer`，以便在进入本地世界前使用 `mcplay screen`。启动组件从本仓库的 build 目录读取 mcbench-input.jar、mcbench-device.jar 与 deps/asm-9.7.1.jar，保留三者的相对位置。--check 只核对文件并试运行未加载启动组件的 JVM 参数，排除项会在 check.excluded 中列出。用 `node scripts/test-input.mjs` 单独检验本机 LWJGL 输入边界。见 [mcplay](mcplay.md)。
 
