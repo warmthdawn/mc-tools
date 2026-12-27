@@ -28,7 +28,7 @@ const hints={
   world_changed:'世界或玩家已变化，请重新观察'
 }
 
-export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs=15000}={}){
+async function connect(directory,timeoutMs){
   integer(timeoutMs,'timeoutMs',1,300000)
   if(!directory)throw fault('session_required','请用 --session DIR 或 MCBENCH_DIR 指定 Host，可用 mcenv session -C DIR 定位')
   const dir=resolve(directory),path=join(dir,'game.sock')
@@ -44,7 +44,7 @@ export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs
   }
   const socket=createConnection({path})
   socket.setEncoding('utf8')
-  let connected=false,closed=false,id=0,pending,buffer='',tail=Promise.resolve()
+  let connected=false,closed=false,id=0,pending,buffer=''
   socket.once('connect',()=>{connected=true})
   function close(code='closed'){
     if(closed)return
@@ -91,16 +91,49 @@ export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs
       socket.write(frame)
     })
   }
+  try{
+    const hello=await request('session.open',{version:1},timeoutMs)
+    if(hello.version!==1)throw fault('incompatible_protocol')
+    return {request,close,directory:dir,instance:hello.instance,closed:()=>closed}
+  }catch(e){close();throw e}
+}
+
+export async function openTransport(directory=process.env.MCBENCH_DIR,{timeoutMs=15000}={}){
+  let current=await connect(directory,timeoutMs)
+  const {directory:dir,instance}=current
+  let closed=false,tail=Promise.resolve(),generation=0
+  async function reconnect(deadline){
+    if(closed||!instance)throw fault('session_closed','连接已关闭',{sent:false})
+    const fresh=await connect(dir,deadline)
+    if(closed||fresh.instance!==instance){
+      fresh.close()
+      throw fault(closed?'session_closed':'host_changed','Host 已关闭或更换，需重新确认实例',{sent:false})
+    }
+    current=fresh
+  }
+  async function send(op,args,deadline,epoch){
+    if(closed||epoch!==generation)throw fault('session_closed','之前的请求状态未知，后续排队操作已取消',{sent:false})
+    if(current.closed())await reconnect(deadline)
+    try{return await current.request(op,args,deadline)}
+    catch(e){
+      if(e.detail?.delivery==='unknown'){
+        generation++
+        // An event read is non-destructive and the stream identity fences a new world.
+        if(!closed && instance && op==='events.read' && args.stream && Number.isInteger(args.after)
+           && ['disconnected','ECONNRESET','EPIPE'].includes(e.code)){
+          await reconnect(deadline)
+          return current.request(op,args,deadline)
+        }
+      }
+      throw e
+    }
+  }
   function call(op,args={},options={}){
     const deadline=integer(options.timeoutMs??timeoutMs,'timeoutMs',1,300000)
-    const payload=structuredClone(args)
-    const result=tail.then(()=>request(op,payload,deadline))
+    const payload=structuredClone(args),epoch=generation
+    const result=tail.then(()=>send(op,payload,deadline,epoch))
     tail=result.catch(()=>{})
     return result
   }
-  try{
-    const hello=await call('session.open',{version:1})
-    if(hello.version!==1)throw fault('incompatible_protocol')
-    return {call,close,directory:dir}
-  }catch(e){close();throw e}
+  return {call,close(){closed=true;current.close()},directory:dir}
 }

@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 final class Wire {
     static final Gson JSON=new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
     static final int VERSION=1;
+    private static final String INSTANCE=java.util.UUID.randomUUID().toString();
     static final int MAX_INPUT=4*1024*1024;
     static final class Fault extends RuntimeException {
         final boolean sent;
@@ -46,12 +47,17 @@ final class Wire {
             bytes.write(c);
         }
     }
-    static void serve(SocketChannel socket,Supplier<Session> factory) throws IOException {
+    static void serve(SocketChannel socket,Supplier<Session> factory,ScheduledExecutorService timer) throws IOException {
         var input=new BufferedInputStream(Channels.newInputStream(socket));
         var output=Channels.newOutputStream(socket);
         Session session=null;
         int expected=1;
-        for (String line;(line=read(input))!=null;) {
+        for (;;) {
+            // Expire idle clients only. Never cut off an active action or subscription.
+            var expiry=timer.schedule(()->{try{socket.close();}catch(IOException ignored){}},30,TimeUnit.MINUTES);
+            String line;
+            try{line=read(input);}finally{expiry.cancel(false);}
+            if(line==null)return;
             int id=expected++;
             JsonObject response;
             try {
@@ -64,7 +70,7 @@ final class Wire {
                 if (id==1) {
                     if (!op.equals("session.open") || num(args.get("version"))!=VERSION) throw fail("incompatible_protocol");
                     session=factory.get();
-                    result=obj("version",VERSION);
+                    result=obj("version",VERSION,"instance",INSTANCE);
                 } else {
                     if (session==null) throw fail("no_session");
                     result=Events.OPS.contains(op)?Events.live.call(op,args):session.call(op,args);
@@ -101,9 +107,8 @@ final class Wire {
                     var client=server.accept();
                     try {
                         clients.execute(()->{
-                            var expiry=timer.schedule(()->{try{client.close();}catch(IOException ignored){}},30,TimeUnit.MINUTES);
-                            try(client){serve(client,factory);}
-                            catch(IOException ignored){} finally {expiry.cancel(false);}
+                            try(client){serve(client,factory,timer);}
+                            catch(IOException ignored){}
                         });
                     } catch(RejectedExecutionException busy){client.close();}
                 }

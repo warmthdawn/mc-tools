@@ -67,3 +67,34 @@ test('transport distinguishes a dropped handshake from a dropped operation',asyn
   const active=await openTransport(tmp.path)
   await assert.rejects(active.call('player.use'),e=>e.detail.delivery==='unknown'&&e.detail.op==='player.use')
 })
+test('only pinned event reads resume, queued actions stop on uncertainty and new Hosts are rejected',async t=>{
+  using tmp=mkdtempDisposableSync(join(process.platform==='darwin'?'/tmp':tmpdir(),'bench-resume-'))
+  const seen=[]
+  let instance='first',dropped=false
+  const server=createServer(s=>{
+    s.setEncoding('utf8')
+    s.on('data',line=>{
+      const {id,op,args}=JSON.parse(line)
+      if(op==='session.open'){s.write(JSON.stringify({id,result:{version:1,instance}})+'\n');return}
+      seen.push([op,args])
+      if(op==='player.use'||op==='events.read'&&!dropped){dropped=true;s.end();return}
+      s.write(JSON.stringify({id,result:{ok:true}})+'\n')
+    })
+  })
+  server.listen(join(tmp.path,'game.sock'))
+  await once(server,'listening')
+  const transport=await openTransport(tmp.path)
+  try{
+    const args={after:8,stream:'a'}
+    assert.equal((await transport.call('events.read',args)).ok,true)
+    assert.deepEqual(seen,[['events.read',args],['events.read',args]])
+    const both=await Promise.allSettled([transport.call('player.use'),transport.call('player.attack')])
+    assert.equal(both[0].reason.detail.delivery,'unknown')
+    assert.equal(both[1].reason.detail.sent,false)
+    assert.equal((await transport.call('observe')).ok,true)
+    await assert.rejects(transport.call('player.use'))
+    instance='other'
+    await assert.rejects(transport.call('player.attack'),{code:'host_changed'})
+    assert.deepEqual(seen.slice(2).map(([op])=>op),['player.use','observe','player.use'])
+  }finally{transport.close();server.close()}
+})
