@@ -5,6 +5,7 @@ mcctl command "time query daytime"
 mcctl command "data get entity @s Health" --as player
 mcctl reload data
 mcctl reload resources
+mcctl reload plugins
 mcctl status
 mcctl pause --seconds 60
 mcctl step --ticks 10 --lease "$LEASE"
@@ -27,7 +28,7 @@ mcctl resume --lease "$LEASE"
 - **整个世界**  缩短服务端两刻之间的等待，保留正常的服务器更新流程。4 倍的目标是 80 TPS，实际取决于负载。用 `speed.worldTps` 看实测速度。游戏本身暂停时仍会暂停。
 - **指定区域**  同时给出 `--center '[x,y,z]'` 和 `--radius N`，选择沿三轴各延伸 N 格、包含边界的立方体。0 只选中心一格，最大 32。调整倍率时再次带上范围，省略范围会切换到全局。集成服默认玩家所在维度，独立服默认主世界，可指定 `--dimension`。范围未完整加载会报错。
 - 区域内仅对游戏当刻实际选择的方块实体增加更新轮次，保留遍历顺序，跳过被移除、替换或停止更新的目标。世界时间、玩家、随机刻、计划刻和区外机器维持原速。相邻的物品、能量和流体传输仍会影响区外。单轮目标超过 512 个、额外更新超过时间预算或发生异常时，自动停下并在 `lastSpeed.reason` 中说明原因。
-- `speed.region.extraCalls` 统计实际调用次数。某些模组按现实时间或另一个调度器工作，请用 [mcplay inspect](mcplay.md#方块与机器) 或 `mcplay screen --kind progress` 核对实际进度。GTLCore 的机器有 40 毫秒间隔限制，测试该版本时可另装 `--extension gtlcore`。该扩展只在加速期间调节选中机器的更新间隔。
+- `speed.region.extraCalls` 统计实际调用次数。某些模组按现实时间或另一个调度器工作，请用 [mcplay inspect](mcplay.md#方块与机器) 或 `mcplay screen --kind progress` 核对实际进度。整合包独有的限速逻辑可用[启动脚本](plugins.md#启动期修改)适配。Host 提供 `RegionClock.accelerated(level,pos)` 和 `RegionClock.interval(normal,level,pos)`。后者仅在对应位置当前正被加速时返回 0。
 - 区域内的更新回调临时看到递增的游戏刻，离开回调就恢复真实游戏时间。把绝对时间写入存档的机器可能因此延迟，依赖全局事件的机器也可能保持原速。请在开发副本中使用。优先选择全局加速来验证完整的机器网络。
 
 ```sh
@@ -50,6 +51,8 @@ await host.ctl.withSpeed({rate: 4, center: [3,64,5], radius: 0, seconds: 30}, as
 ```
 
 ## 重载和暂停
+
+`plugins` 重读本次启动选定的项目目录。成功后重新取引用。注册失败时保留原读取器，返回 `completed: false` 和 `plugins.error`，CLI 退出 1。启动文件发生变化时 `plugins.restartRequired` 为 true，需要重启。详见[项目插件](plugins.md)。
 
 data 重载服务端已选数据包，resources 重载客户端资源。等待游戏返回的异步任务完成。hostReload 是经本 Host 完成的重载次数，verified 初始为 false。由调用方用 mcquery 和 mcplay 确认目标内容。旧引用会失效。只在明确知道脚本框架提供何种命令时调用该命令。注册阶段的变更按需经 mcenv 重启实例。
 

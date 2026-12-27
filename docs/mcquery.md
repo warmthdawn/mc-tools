@@ -39,6 +39,8 @@ mcquery emi recipe --input fluid:minecraft:water
 
 mcquery session 列出 operations 和已注册的 scripts、recipeReaders、recipeViewers。脚本的 topics、defaultStage、stages 来自扩展自身。主菜单和已进入世界时的可用操作可能不同，实际可用范围以 operations 为准。真实 Host 还报告 directory、pid 和 hostReload。把目录和进程号与 mcenv session 返回值对照，避免误连另一份实例。hostReload 只计经 Host 完成并确认的重载。
 
+启用[项目插件](plugins.md)时，session 还返回 `plugins`。用 `active` 查看每个脚本提供的读取器，用 `startup` 核对启动改动。项目配方读取器自动参与现有 `server recipe` 的查询。
+
 对于清单外的新扩展，可直接使用 mcquery 引擎名 主题名，或用 SDK 的 host.query.script(engine, topic, options)、host.query.viewer(name, options)。客户端会先确认 Host 注册了该能力。只有脚本和查看器的查询会经过这条路径。
 
 ### 服务端配方

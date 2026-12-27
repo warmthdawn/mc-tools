@@ -44,7 +44,7 @@ node scripts/host.mjs --forge 47.4.20
 node scripts/test-host.mjs --serve 300
 ```
 
-deps 优先从本机游戏库与 Gradle 缓存读取固定版本的 ASM、SrgUtils、Gson 和 Vineflower。缺失时可加 --fetch 从 Maven 下载并核对 SHA-256。host 和 test-host 需要本地已有完整 Forge 1.20.1 共享库。--serve 在临时目录启动短时只读测试，用原版注册表和配方管理器加载 demo 数据。它不启动世界。复制输出里的 MCBENCH_DIR 到另一个终端，使用相同的 PATH。
+deps 优先从本机游戏库与 Gradle 缓存读取固定版本的 ASM、Nashorn、SrgUtils、Gson 和 Vineflower。缺失时可加 --fetch 从 Maven 下载并核对 SHA-256。host 和 test-host 需要本地已有完整 Forge 1.20.1 共享库。--serve 在临时目录启动短时只读测试，用原版注册表和配方管理器加载 demo 数据。它不启动世界。复制输出里的 MCBENCH_DIR 到另一个终端，使用相同的 PATH。
 
 ```sh
 export MCBENCH_DIR="/tmp/.../session"
@@ -65,6 +65,8 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 要直接试用脚本接口，可用 [限时 Forge 测试会话](docs/host.md#限时脚本会话) 加载所选的真实脚本引擎与少量 Create 配方，无需登录。会话只代表明确载入的测试数据。
 
 真实环境按 [Host 构建和安装](docs/host.md) 单独准备测试副本。选择需要的扩展，使用 mcenv 的 --bench 启动，具体登录和服务端条款见 [mcenv](docs/mcenv.md)。本地会话使用 Unix 套接字。玩家输入面向未对外开放的单人世界，专服提供服务器侧的环境查询与现场诊断。
+
+特定整合包的适配可以直接写成[项目插件](docs/plugins.md)。在可信副本用 `--bench --plugins` 启动，编辑 `.mcbench/plugins/*.js`，执行 `mcctl reload plugins`。界面、HUD、配方和方块读取器可热重载。修改游戏类的 `*.startup.js` 在启动时生效。项目插件无需构建或安装。
 
 ## 一条魔改路径
 

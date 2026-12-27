@@ -14,6 +14,7 @@
 | `await host.play.screen({kind:'tank',limit:4})` | 当前界面可见的储罐控件和读取覆盖情况 |
 | `await host.play.slot({ref,mode:'shift'})` | 新菜单引用及本次操作的槽位变化回执 |
 | `await host.ctl.withSpeed({rate:4,center:[3,64,5],radius:0},run)` | 在回调期间加速指定机器，退出时释放租约 |
+| `await host.ctl.reload({scope:'plugins'})` | 重读[项目插件](plugins.md)。核对 completed、plugins.error 和 plugins.restartRequired |
 | `await mcrg.search({pack,ref:['minecraft:iron_ingot','minecraft:gold_ingot'],type:'loot',nested:true})` | 文件中显式写出的引用与位置 |
 | `await mcrg.cat(row.path,{pack})` | 原始文本 |
 | `mcjava.callers(symbol,{paths:['mods'],mapped:true})` | 定位到的调用者和检索范围 |
@@ -59,7 +60,9 @@ try {
 }
 ```
 
-脚本在游戏进程外运行。连接按顺序发送请求，watch 首次使用时另开一条连接。事件批次的 dropped 需要单独处理。close 关闭连接，不退出游戏。收到 sent 或 delivery unknown 时先重新观察，避免重复点击。网络或参数错误会抛出带 code 和 detail 的异常。mcget.add 待复核时保留计划供后续处理。mcdev 候选诊断作为正常结果返回。
+SDK 脚本在游戏进程外运行。客户端和专服的启动参数可以传 `{bench:true,plugins:true}` 或将 plugins 设为可信目录路径。项目插件在游戏进程内执行。通过 `(await host.query.session()).plugins` 检查状态。
+
+连接按顺序发送请求，watch 首次使用时另开一条连接。事件批次的 dropped 需要单独处理。close 关闭连接，不退出游戏。收到 sent 或 delivery unknown 时先重新观察，避免重复点击。网络或参数错误会抛出带 code 和 detail 的异常。mcget.add 待复核时保留计划供后续处理。mcdev 候选诊断作为正常结果返回。
 
 ## 可直接运行的示例
 

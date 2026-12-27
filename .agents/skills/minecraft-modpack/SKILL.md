@@ -29,6 +29,15 @@ description: 用 mc-tools 为 Minecraft 整合包定位本地模组与依赖、�
 - 结构化数据解答不了当前问题时才截一张图。批量操作只回传关键变化，不逐步读图，不批量展示历史截图。跨 CLI 调用传上一帧 `--since-frame` 或上一张图的 `--since`。遇到 `skipped` 或 `unchanged` 不再读图。只有需要观察未被读取器覆盖的自绘状态时才强制取新图。
 - 测试副本等待机器加工时可用 [持续加速](../../../docs/mcctl.md#持续加速)，只加速一台机器用半径 0。脚本优先 `host.ctl.withSpeed`。用进度增量和服务端产物验证效果，设置超时，结束时恢复。
 
+## 给当前项目补读取器
+
+已有命令能给出可靠答案就直接用。遇到重复读图仍难辨认的 GUI、配方的未判定输入或机器内部状态，先查正在运行的实现类，再决定要补什么。只为当前包服务的适配写入整合包项目的 `.mcbench/plugins/`，不修改通用 Host 和扩展清单。
+
+1. 查看 `mcquery session` 的 `plugins.directory` 和 `plugins.active`。没有插件环境时，只在可信开发副本下用 `--bench --plugins` 或 `--bench --plugins "$PROJECT/.mcbench/plugins"` 启动。脚本有游戏进程权限，先审阅目录里的代码。
+2. 按[项目插件接口](../../../docs/plugins.md)写单个 JS。界面用 `plugin.screen`，机器用 `plugin.block`，配方用 `plugin.recipe` 并按实际类筛选。只读回调当前拿到的对象。未知结果返回 null，避免把未覆盖误报为空。无需构建、安装或把脚本放入游戏脚本引擎目录。
+3. `mcctl reload plugins` 失败时旧读取器仍在工作，先查 `plugins.error`。成功后重新取引用，用一次命中、一次排除或可观察的状态变化复核。遇到 `reader_error` 查 `plugins.readerErrors`。只回传必要字段。
+4. 只有需要改变内部执行逻辑时才用 `*.startup.js`。确认方法描述符和唯一匹配，遇到版本差异跳过。重新启动后检查 `plugins.startup`，再以进度和产物核实行为。开发插件随项目维护，发布时排除。
+
 ## 修改和确认
 
 1. 从 [mcquery](../../../docs/mcquery.md) 查目标阶段支持的事件、签名与注册表。把候选交给 `mcdev check - --path "$RELATIVE_PATH"`，磁盘文件可用 --pack 指定根。按 diagnostics 中的 lookup 缩小查询。partial、unsupported 和 skipped 说明哪些检查尚未覆盖。
