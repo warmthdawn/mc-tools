@@ -2,7 +2,7 @@
 
 ## 使用候选包
 
-下载同一版本的 ZIP 和 `.zip.sha256`，放在同一目录。下面使用 macOS 和 Linux 的 POSIX shell。命令中的版本号与本次候选包一致。
+从 [GitHub Releases](https://github.com/warmthdawn/mc-tools/releases) 的 Assets 下载同一版本的 `mc-tools-版本号.zip` 和 `.zip.sha256`，放在同一目录。GitHub 自动生成的 Source code 压缩包只含源码，使用预构建 Host 请选带 `mc-tools-` 前缀的发行包。下面使用 macOS 和 Linux 的 POSIX shell。命令中的版本号与本次候选包一致。
 
 ```sh
 shasum -a 256 -c mc-tools-0.2.0-rc.1.zip.sha256
@@ -64,4 +64,12 @@ node scripts/test-input.mjs
 node scripts/release.mjs --out build/dist
 ```
 
-版本取自 package.json。每次构建写入本机摘要记录，发布脚本检查两份 Host、八个扩展、虚拟输入和启动期组件的版本与源码摘要。更改 Host 源码后需要重新生成相关发行构建。只打包已跟踪文件与列出的工具 JAR，排除第三方库、游戏、映射、项目插件、Gradle 缓存和用户实例。产物包括 ZIP、SHA-256 文件和 JSON 清单。制作候选包不会执行上传、签名或创建远程版本。
+版本取自 package.json。每次构建写入本机摘要记录，发布脚本检查两份 Host、八个扩展、虚拟输入和启动期组件的版本与源码摘要。更改 Host 源码后需要重新生成相关发行构建。只打包已跟踪文件与列出的工具 JAR，排除第三方库、游戏、映射、项目插件、Gradle 缓存和用户实例。产物包括 ZIP、SHA-256 文件和 JSON 清单。本地打包命令只生成文件。
+
+## GitHub Actions
+
+[CI 工作流](https://github.com/warmthdawn/mc-tools/actions/workflows/ci.yml) 在 main 分支推送、面向 main 的拉取请求和手动触发时执行。测试任务覆盖 CLI、SDK、插件类型、Node.js 与 Python 测试。构建任务使用独立的临时实例，在 JDK 17 上构建 Forge Host、8 个扩展及配套组件，再在 JDK 21 上构建 NeoForge Host 并运行数据测试。构建成功后，运行页面的 Artifacts 中可以下载 `mc-tools`。CI 只上传工具压缩包、校验文件和构建清单。
+
+源码仓库中的 `.github/prepare.py` 准备 Forge 1.20.1 的库和资源索引。`.github/mods.sha256` 固定扩展编译依赖的地址和文件摘要。更新这些依赖时同时核对平台、版本及兼容性。CI 无需个人整合包、游戏账号或 CurseForge 密钥。
+
+正式发布前在同一提交中更新 `package.json` 和 `CHANGELOG.md`，并确认 main 的检查通过。推送与版本号相符的 `v` 标签才会触发发布，例如 `v0.2.0-rc.1`。标签任务重新构建和验证压缩包，测试和构建均成功后由独立的发布任务检查标签、提交和摘要，上传三个文件到 GitHub Release。带预发布后缀的版本标记为 Pre-release。仅发布任务有仓库内容写入权限。

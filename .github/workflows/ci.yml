@@ -1,0 +1,153 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: CLI and SDK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          overwrite-settings: false
+      - name: Prepare test dependencies
+        run: |
+          if ! command -v rg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
+          node scripts/deps.mjs --fetch
+      - name: Run Node.js and Python tests
+        run: node scripts/test.mjs
+      - name: Type-check plugins, SDK and examples
+        run: |
+          npm install --prefix "$RUNNER_TEMP/types" --ignore-scripts --no-audit --no-fund typescript@5.9.3 @types/node@24.10.1
+          "$RUNNER_TEMP/types/node_modules/.bin/tsc" --noEmit --strict --target esnext --module nodenext \
+            --typeRoots "$RUNNER_TEMP/types/node_modules/@types" --types node examples/*.ts tests/types.ts
+
+  build:
+    name: Forge, NeoForge and distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          overwrite-settings: false
+      - name: Check tag and prepare verified build inputs
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version"
+            exit 1
+          fi
+          node scripts/deps.mjs --fetch
+          python3 -EBs .github/prepare.py
+      - name: Build Forge 1.20.1, all extensions and agents
+        run: |
+          node scripts/host.mjs --forge 47.4.20 --virtual --pack "$MC_PACK" \
+            --extension create --extension emi --extension crt --extension kubejs \
+            --extension jei --extension gtceu --extension ftbquests --extension ldlib
+      - name: Test Host, virtual input, engines and Forge data loading
+        run: |
+          node scripts/test-host.mjs
+          node scripts/test-input.mjs
+          node scripts/test-engines.mjs
+          python3 -EBs scripts/test-forge.py --scripts --create --viewers --virtual
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          overwrite-settings: false
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: '9.2.1'
+          cache-disabled: true
+      - name: Build and test NeoForge 1.21.1
+        run: node scripts/neoforge.mjs --test
+      - name: Package and verify a clean installation
+        run: |
+          node scripts/release.mjs --out build/dist
+          version=$(node -p 'require("./package.json").version')
+          base="mc-tools-$version"
+          cd build/dist
+          sha256sum --check "$base.zip.sha256"
+          unzip -q "$base.zip" -d "$RUNNER_TEMP/install check"
+          dest="$RUNNER_TEMP/install check/$base"
+          cmp "$base.json" "$dest/release.json"
+          node "$dest/scripts/release.mjs" --verify
+          for cmd in "$dest"/bin/*; do "$cmd" --version --json; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mc-tools
+          path: build/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mc-tools
+      - name: Verify tagged artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          base="mc-tools-$version"
+          jq -e --arg version "$version" --arg sha "$GITHUB_SHA" \
+            '.version == $version and .revision == $sha' "$base.json" >/dev/null
+          sha256sum --check "$base.zip.sha256"
+          unzip -p "$base.zip" "$base/release.json" | cmp - "$base.json"
+          unzip -p "$base.zip" "$base/CHANGELOG.md" | \
+            awk -v title="## $version" '/^## / { show = ($0 == title); next } show' | \
+            sed "s|(docs/|($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/docs/|g" > notes.md
+          test -s notes.md
+          options=()
+          if [[ "$version" == *-* ]]; then options+=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "mc-tools $version" \
+            --notes-file notes.md "${options[@]}" "$base.zip" "$base.zip.sha256" "$base.json"

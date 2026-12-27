@@ -51,6 +51,7 @@ function tracked(){
   const files={}
   for(const row of git('ls-files','--stage','-z').split('\0').filter(Boolean)){
     const [header,name]=row.split('\t'),mode=header.split(' ')[0]
+    if(name.startsWith('.github/'))continue
     const allowed=/^(?:\.agents\/skills\/minecraft-modpack\/|bin\/|docs\/|examples\/|host\/|scripts\/|sdk\/|src\/|tests\/)/.test(name)||
       ['.gitignore','package.json','README.md','CHANGELOG.md','NOTICE.md'].includes(name)
     if(!allowed||!['100644','100755'].includes(mode)||/(^|\/)(?:\.mcbench|\.env|\.cache|node_modules|\.gradle)(?:\/|$)|\.(?:jar|log|class|zip|dat|key|pem|pyc)$/i.test(name))

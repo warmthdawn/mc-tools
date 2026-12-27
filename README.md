@@ -1,6 +1,6 @@
 # mc-tools
 
-**0.2.0-rc.1**　[解压安装和升级](docs/release.md) · [支持范围](docs/host.md) · [插件接口](docs/plugins.md) · [变更记录](CHANGELOG.md) · [组件来源](NOTICE.md)
+[![CI](https://github.com/warmthdawn/mc-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/warmthdawn/mc-tools/actions/workflows/ci.yml)　[下载 0.2.0-rc.1 预发布版](https://github.com/warmthdawn/mc-tools/releases/tag/v0.2.0-rc.1) · [解压安装和升级](docs/release.md) · [支持范围](docs/host.md) · [插件接口](docs/plugins.md) · [变更记录](CHANGELOG.md) · [组件来源](NOTICE.md)
 
 面向整合包开发 Agent 的本地工具。各命令独立使用，脚本使用同一套接口。游戏内能力由同一份 MC Bench Host 提供，目标环境为 Forge 1.20.1 和 NeoForge 1.21.1。各构建的实际支持范围见 [Host](docs/host.md)。
 

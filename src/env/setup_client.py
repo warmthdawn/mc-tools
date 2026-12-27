@@ -41,7 +41,7 @@ def publish(stage, root):
         raise
 
 
-def vanilla(stage, mc):
+def vanilla(stage, mc, *, asset_objects=True):
     spec = setup_server.version(mc)
     require(spec.get("arguments"), "modern_version_json_required")
     version = stage/"versions"/mc
@@ -69,7 +69,8 @@ def vanilla(stage, mc):
     dest = stage/"assets/indexes"/(client.segment(index["id"])+".json")
     dest.parent.mkdir(parents=True)
     dest.write_bytes(raw)
-    for asset in loads(raw)["objects"].values():
+    # Data-only builds use the version index but never start the renderer.
+    for asset in loads(raw)["objects"].values() if asset_objects else ():
         digest = asset["hash"]
         require(re.fullmatch("[a-f0-9]{40}", digest), "invalid_asset_hash")
         location = digest[:2] + "/" + digest
