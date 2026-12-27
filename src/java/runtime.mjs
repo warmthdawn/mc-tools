@@ -106,29 +106,50 @@ export function gameTarget(pack){
   return {...expected,verified:!!(mc&&loader)}
 }
 
-export function gameJar(home,target) {
-  if(target?.loader==='neoforge'){
-    const v=target.loaderVersion
-    if(!/^21\.1\.\d+(?:-[\w.-]+)?$/.test(v))fail('game_jar_missing','需要明确的 NeoForge 21.1.x 版本，请指定匹配的 JAR')
-    const name='neoforge-'+v
-    const candidates=[
-      join(home,'libraries/net/neoforged/neoforge',v,name+'-client.jar'),
-      join(home,'libraries/net/neoforged/neoforge',v,name+'-server.jar'),
-      join(build,'neo-dev/moddev/artifacts',name+'.jar')
-    ]
-    for(const path of candidates){
-      if(!existsSync(path))continue
-      let item=false,manifest=''
-      for(const entry of archive(path,()=>{})){
-        if(entry.name==='net/minecraft/world/item/ItemStack.class')item=true
-        if(entry.name==='META-INF/MANIFEST.MF' && entry.size<=1024*1024)manifest=entry.read().toString().replaceAll('\r','')
-      }
-      const info=manifest.split('\n\n').find(b=>b.includes('Specification-Title: NeoForge\n'))
-      if(item && (!info||info.split('\n').includes('Implementation-Version: '+v)))return path
-    }
-    fail('game_jar_missing','找不到版本一致且含游戏类的 NeoForge JAR，可显式传入 JAR 路径',{target,candidates})
-  }
+export function gameJar(home) {
   return join(home,'libraries/net/minecraft/client',version,'client-'+version+'-srg.jar')
+}
+
+function neoManifest(path,v) {
+  for(const entry of archive(path,()=>{})){
+    if(entry.name!=='META-INF/MANIFEST.MF'||entry.size>1024*1024)continue
+    const sections=entry.read().toString().replaceAll('\r','').replaceAll('\n ','').split('\n\n')
+    const versionOf=title=>sections.find(s=>s.split('\n').includes('Specification-Title: '+title))
+      ?.match(/^Implementation-Version: (.+)$/m)?.[1]
+    const form=versionOf('Minecraft')
+    if(versionOf('NeoForge')===v && /^1\.21\.1-[\w.-]+$/.test(form))return form
+  }
+}
+
+export function gameLibraries(home,target) {
+  if(target?.loader!=='neoforge')return {jars:[gameJar(home)]}
+  const v=target.loaderVersion
+  if(!/^21\.1\.\d+(?:-[\w.-]+)?$/.test(v))fail('game_jar_missing','需要明确的 NeoForge 21.1.x 版本，请指定匹配的 JAR')
+  const name='neoforge-'+v, lib=join(home,'libraries/net/neoforged/neoforge',v)
+  const universal=join(lib,name+'-universal.jar'), dev=join(build,'neo-dev/moddev/artifacts',name+'.jar')
+  const form=existsSync(universal)&&neoManifest(universal,v)
+  const candidates=[universal]
+  if(form){
+    for(const side of ['client','server']){
+      // The installer writes only changed classes to the patch JAR. Resolve the
+      // underlying named archive from the same build's NeoForm metadata.
+      const patch=join(lib,name+'-'+side+'.jar')
+      const base=join(home,'libraries/net/minecraft',side,form,side+'-'+form+'-srg.jar')
+      candidates.push(patch,base)
+      if(!existsSync(patch)||!existsSync(base))continue
+      const names=[]
+      for(const {name} of archive(patch,()=>{}))if(name.endsWith('.class'))names.push(name)
+      if(names.length)return {jars:[patch,base,universal],shadowed:{[base]:names}}
+    }
+  }
+  if(existsSync(dev)&&neoManifest(dev,v))return {jars:[dev]}
+  fail('game_jar_missing','找不到完整的 NeoForge 游戏库，请核对加载器版本或指定 JAR',{target,candidates:[...candidates,dev]})
+}
+
+function clientMappings(home) {
+  const dir=join(home,'libraries/net/minecraft/client')
+  const versions=existsSync(dir)?readdirSync(dir).filter(v=>/^1\.21\.1(?:-[\w.-]+)?$/.test(v)).sort():[]
+  return versions.map(v=>join(dir,v,'client-'+v+'-mappings.txt'))
 }
 export function mappings(opts,home,target) {
   let manual=opts.mappings || process.env.MC_MAPPINGS
@@ -138,7 +159,7 @@ export function mappings(opts,home,target) {
   }
   const neo=target?.loader==='neoforge'
   const named=neo?[
-    join(home,'libraries/net/minecraft/client/1.21.1/client-1.21.1-mappings.txt'),
+    ...clientMappings(home),
     join(process.env.GRADLE_USER_HOME||join(homedir(),'.gradle'),'caches/neoformruntime/artifacts/minecraft_1.21.1_client_mappings.txt')
   ].find(f=>existsSync(f)&&hash([f])==='140c47931cccc8fc9e4c22d7603e2d714d1a953a146f51ea7397d95c955536ec'):
     join(dirname(gameJar(home)),'client-'+version+'-mappings.txt')

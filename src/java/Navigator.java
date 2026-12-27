@@ -10,7 +10,7 @@ import org.objectweb.asm.tree.*;
 /** Structural bytecode queries. None of the input archives are ever added to the classpath. */
 public final class Navigator {
     record Request(String op,String query,String[] jars,String mapping,String namespace,
-                   int offset,int limit,boolean nested,boolean inherited) {}
+                   int offset,int limit,boolean nested,boolean inherited,Map<String,Set<String>> shadowed) {}
     final Request r;
     final Names.Query query;
     final List<Names.Row> aliases;
@@ -133,6 +133,7 @@ public final class Navigator {
         try(var z=new ZipFile(file.toFile())) {
             var entries=z.entries();
             Set<String> seen=new HashSet<>();
+            var shadowed=r.shadowed==null ? Set.<String>of() : r.shadowed.getOrDefault(jar,Set.of());
             while(entries.hasMoreElements() && !limited) {
                 var e=entries.nextElement();
                 String name=e.getName();
@@ -145,6 +146,7 @@ public final class Navigator {
                 if(!name.endsWith(".class")||name.startsWith("META-INF/")||name.equals("module-info.class"))continue;
                 String cls=name.substring(0,name.length()-6),path=jar+"!/"+name;
                 if(!seen.add(name)){problem(path,new IOException("duplicate member"));continue;}
+                if(shadowed.contains(name))continue;
                 if(!hierarchy && declaration && !owner(cls))continue;
                 if(!hierarchy && r.op.equals("overrides") && ancestor(cls)==null)continue;
                 try{

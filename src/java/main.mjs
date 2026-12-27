@@ -1,6 +1,6 @@
 import { resolve, join } from 'node:path'
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { compiler, gameJar, gameTarget, mappings, minecraftHome } from './runtime.mjs'
+import { compiler, gameLibraries, gameTarget, mappings, minecraftHome } from './runtime.mjs'
 import { fail, integer, parse } from '../common/cli.mjs'
 
 const help = `mcjava OP SYMBOL [JAR|DIR ...] [--game] [--mapped] [--json]
@@ -55,20 +55,21 @@ export function navigate(op,query,paths=[],opts={}){
   const namespace=opts.namespace||(neo?'named':'srg')
   if(!['named','srg','obf'].includes(namespace)||neo&&autoMap&&namespace==='srg')fail('usage','无效的 --namespace')
   const jars=op==='map'?[]:jarsIn(paths.length||opts.game?paths:['mods'],pack)
-  if(opts.game) {
-    const game=gameJar(home,target)
-    if(!existsSync(game))fail('game_jar_missing','找不到 '+game)
-    if(!jars.includes(game))jars.push(game)
+  const game=opts.game?gameLibraries(home,target):null
+  for(const path of game?.jars??[]){
+    if(!existsSync(path))fail('game_jar_missing','找不到 '+path)
+    if(!jars.includes(path))jars.push(path)
   }
+  const shadowed=game?.shadowed
   const mapping=op==='map'||opts.mapped||opts.mappings||process.env.MC_MAPPINGS?mappings(opts,home,target):null
   const limit=integer(opts.limit??50,'--limit',1,10000), offset=integer(opts.offset??0,'--offset')
   const run=compiler(home,['Names','Navigator'],['asm','commons','tree','gson'])
-  const result=JSON.parse(run('Navigator',[],{input:JSON.stringify({op,query,jars,namespace,
+  const result=JSON.parse(run('Navigator',[],{input:JSON.stringify({op,query,jars,namespace,shadowed,
     mapping,limit,offset,nested:Boolean(opts.nested),inherited:Boolean(opts.inherited)})}))
   if(neo && autoMap && op==='map')for(const row of result.rows)delete row.srg
   if(opts.mixins && result.rows.length){
     const mix=JSON.parse(run('Navigator',[],{input:JSON.stringify({
-      op:'mixins',query,jars,namespace,mapping,nested:Boolean(opts.nested),limit:10000,offset:0
+      op:'mixins',query,jars,namespace,shadowed,mapping,nested:Boolean(opts.nested),limit:10000,offset:0
     })}))
     const byTarget=new Map()
     for(const row of mix.rows){

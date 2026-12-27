@@ -51,15 +51,35 @@ test('NeoForge selects only matching named game classes and never silently borro
   copyFileSync(jar,file)
   writeProfile('21.1.194')
   assert.throws(()=>navigate('class','Demo',[],opts),{code:'game_jar_missing'})
-  mkdirSync(join(dir,'net/minecraft/world/item'),{recursive:true})
-  const fileName='net/minecraft/world/item/ItemStack.java'
-  writeFileSync(join(dir,fileName),'package net.minecraft.world.item; public class ItemStack {}')
-  execute(jdk('javac'),['--release','17','-proc:none',fileName],{cwd:dir})
-  execute(jdk('jar'),['uf',file,'net/minecraft/world/item/ItemStack.class'],{cwd:dir})
+  const form='1.21.1-20240808.144430'
+  const game=join(dir,'libraries/net/minecraft/client',form)
+  const base=join(game,'client-'+form+'-srg.jar')
+  mkdirSync(game,{recursive:true})
+  copyFileSync(jar,base)
+  const universal=join(lib,'neoforge-21.1.194-universal.jar')
+  function metadata(v){
+    writeFileSync(join(dir,'metadata'),[
+      'Manifest-Version: 1.0','','Name: neoform/','Specification-Title: Minecraft',
+      'Implementation-Version: '+form,'','Name: forge/','Specification-Title: NeoForge',
+      'Implementation-Version: '+v,'',''
+    ].join('\n'))
+    execute(jdk('jar'),['cfm',universal,'metadata','demo/Demo.java'],{cwd:dir})
+  }
+  metadata('21.1.195')
+  assert.throws(()=>navigate('class','Demo',[],opts),{code:'game_jar_missing'})
+  metadata('21.1.194')
+  writeFileSync(join(dir,'demo/Demo.java'),'package demo; public class Demo { public int patched; }')
+  execute(jdk('javac'),['--release','17','-proc:none','demo/Demo.java'],{cwd:dir})
+  execute(jdk('jar'),['cf',file,'demo/Demo.class'],{cwd:dir})
   const result=navigate('class','Demo',[],opts)
   assert.equal(result.namespace,'named')
   assert.equal(result.scope.target.loaderVersion,'21.1.194')
-  assert.equal(result.rows[0].owner,'demo/Demo')
+  assert.deepEqual(result.rows.map(row=>row.path),[file+'!/demo/Demo.class'])
+  assert.equal(navigate('members','Demo#patched',[],opts).rows.length,1)
+  assert.equal(navigate('members','Demo#amount',[],opts).rows.length,0)
+  assert.equal(navigate('class','demo.Count',[],opts).rows[0].path,base+'!/demo/Count.class')
+  assert.equal(navigate('parents','Demo',[],opts).complete,true)
+  assert.equal(navigate('callers','Demo#count(I)I',[],opts).rows.length,0)
   writeProfile('21.1.195')
   assert.throws(()=>navigate('class','Demo',[],opts),{code:'game_jar_missing'})
 })
