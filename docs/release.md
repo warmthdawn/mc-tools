@@ -43,7 +43,7 @@ mcenv client plan --bench --plugins --check
 
 `plan --check` 预检启动参数。真实启动时仍需传入相同的开关，并由可信登录程序通过标准输入提供登录信息。进入游戏后运行 `mcenv session`，将返回的目录设为 MCBENCH_DIR。用 `mcquery session` 核对 minecraft、loaderVersion、hostVersion、mode 和 operations。Host 未启动或未进入世界时，按 [mcenv](mcenv.md) 定位本次运行的诊断。真实配方从 `mcquery server recipe` 查起。
 
-安装器按平台选择一份 Host。Forge 的可选扩展安装前用 `mcenv host --extension 名称` 查目标模组与版本。针对特定项目的读取器和启动适配由该项目维护，见[项目插件](plugins.md)。插件具有本地用户权限，请审阅整个模块和依赖。工具和开发用扩展均不进入玩家的整合包。
+安装器按平台选择一份 Host。先运行 `mcenv host` 核对 `supported`、`loaderRange` 和实例的 `target.loaderVersion`。Forge 的可选扩展安装前用 `mcenv host --extension 名称` 查目标模组与版本。针对特定项目的读取器和启动适配由该项目维护，见[项目插件](plugins.md)。插件具有本地用户权限，请审阅整个模块和依赖。工具和开发用扩展均不进入玩家的整合包。
 
 ## 升级和恢复
 

@@ -108,6 +108,9 @@ with zipfile.ZipFile(out,'w') as z:
                     if deps.get('minecraft')!='['+decl['minecraft']+']' or any(deps.get(k)!=v for k,v in decl.get('requires',{}).items()):
                         raise RuntimeError('inconsistent dependencies '+path)
                     if mod['modId']=='mcbench':
+                        loader_range=meta['loaderVersion'] if decl['loader']=='forge' else deps['neoforge']
+                        if loader_range!=decl['loaderRange']:
+                            raise RuntimeError('inconsistent loader version '+path)
                         for required in ('dev/mcbench/Workbench.class','dev/mcbenchbridge/NodeWorker.class','mcbench.mixins.json'):
                             jar.getinfo(required)
                     elif deps.get('mcbench')!='['+manifest['version']+']':

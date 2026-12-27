@@ -9,6 +9,8 @@
 | 1.20.1 · Forge 47.x | build/mcbench.jar | 47.4.16 的单人世界与 47.4.20 的数据加载。可选扩展见下表 |
 | 1.21.1 · NeoForge 21.1.x | build/mcbench-neoforge-1.21.1.jar | JDK 21、21.1.251 的数据加载、开发客户端与官方安装器生成的单人客户端。已验证菜单、背包、事件、全局加速、数据包配方增删替换、物品组件、Node 查询和玩家读取 |
 
+`mcenv host` 的 `loaderRange` 来自 Host 的加载器声明。`supported` 为 true 表示游戏和加载器版本匹配，false 表示不匹配，null 表示有对应平台构建但加载器版本无法判定。已知不匹配时拒绝安装和升级。无法判定时保留 `unverified_range` 提示，启动后核对实际版本。适配范围内的每个加载器小版本未必都已实测。
+
 NeoForge 的服务端配方位于 `data/<namespace>/recipe/`。物品的 snbt 记录数据组件变更，插件使用当前版本的真实成员名。可选 Java 扩展只在声明过的平台上提供。安装器拒绝在 NeoForge 上加载 Forge 扩展。`mcquery session` 区分当前 loader、loaderVersion、minecraft、hostVersion、已注册读取器和可调用的 operations。
 
 ## 安装、升级与恢复
@@ -45,7 +47,7 @@ mcenv host -C "$LAB" --install --extension jei
 
 ## Forge 1.20.1 通用扩展
 
-先用 `mcenv host --extension jei --extension create` 查看所选构建的 `extensionTargets`。其中 `targetMatches` 只核对游戏、加载器与端，`mods` 分列版本要求、已发现的版本和判断结果。版本必须在构建时确定而尚未构建的字段为 null。存在未知项时，以实际启动结果为准。加上 `--install` 才会写入实例。
+先用 `mcenv host --extension jei --extension create` 查看所选构建的 `extensionTargets`。其中 `targetMatches` 核对游戏、加载器版本与端，无法确认加载器版本时为 null，`mods` 分列版本要求、已发现的版本和判断结果。版本必须在构建时确定而尚未构建的字段为 null。存在未知项时，以实际启动结果为准。加上 `--install` 才会写入实例。
 
 可选扩展的模组依赖、适用端和脚本入口保存在 [扩展清单](../host/extensions/catalog.json)。扩展构建用 mcenv mods 按实际声明 ID 选择唯一启用的归档，允许用户重命名 JAR。缺失时会列出要核对的 ID。
 

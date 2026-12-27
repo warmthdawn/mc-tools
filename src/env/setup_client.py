@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import tomllib
 import zipfile
 
 from common import Problem, canonical, file_hash, instance, lock, require
@@ -148,7 +149,18 @@ def unique_host(found):
 HOST_BUILDS = {("forge", "1.20.1"): "mcbench.jar", ("neoforge", "1.21.1"): "mcbench-neoforge-1.21.1.jar"}
 
 
-def extension_target(name, target, index, incomplete):
+def host_loader_range(loader):
+    # NeoForge's loaderVersion refers to FML. The NeoForge version itself is
+    # constrained by a separate dependency. These sources ship in the ZIP.
+    if loader == "forge":
+        path = PROJECT / "host/resources/META-INF/mods.toml"
+        return tomllib.loads(path.read_text(encoding="utf-8"))["loaderVersion"]
+    path = PROJECT / "host/neoforge/resources/META-INF/neoforge.mods.toml"
+    rules = tomllib.loads(path.read_text(encoding="utf-8"))["dependencies"]["mcbench"]
+    return next(rule["versionRange"] for rule in rules if rule["modId"] == loader)
+
+
+def extension_target(name, target, index, incomplete, supported):
     """Describe only the requested extension. The built JAR pins version-specific adapters."""
     spec = EXTENSIONS[name]
     path = BUILD/("mcbench-"+name+".jar")
@@ -172,7 +184,7 @@ def extension_target(name, target, index, incomplete):
         mods[key] = {"requires":None if constraint=="installed" else constraint,
                      "found":[e["version"] for e in entries],
                      "status":"unknown" if constraint=="installed" or len(entries)>1 else status}
-    return {**platform, "targetMatches":suitable, "version":version, "mods":mods}
+    return {**platform, "targetMatches":suitable and supported, "version":version, "mods":mods}
 
 
 def host(root, opts):
@@ -181,7 +193,9 @@ def host(root, opts):
             "unknown_extension")
     target = instance.inspect(root, partial=True)
     artifact = HOST_BUILDS.get((target["loader"],target["mc"]))
-    available = [k for k,v in EXTENSIONS.items() if artifact and
+    constraint = host_loader_range(target["loader"]) if artifact else None
+    supported = declarations.matches(target["loaderVersion"],constraint) if artifact else False
+    available = [k for k,v in EXTENSIONS.items() if supported is not False and
                  target["loader"] == v["loader"] and target["mc"] == v["minecraft"]]
     sources = {"mcbench": BUILD/artifact} if artifact else {}
     sources.update({"mcbench_"+k:BUILD/("mcbench-"+k+".jar") for k in opts.extension if k in available})
@@ -190,18 +204,20 @@ def host(root, opts):
         managed = hostfiles.Installation(root,target)
         files, found, issues = host_files(root, target)
         index = declarations.dependency_index(files, target) if opts.extension else {}
-        details = {k:extension_target(k,target,index,bool(issues)) for k in dict.fromkeys(opts.extension)}
+        details = {k:extension_target(k,target,index,bool(issues),supported) for k in dict.fromkeys(opts.extension)}
         return {"directory":str(root), "installed":sorted({p.name for paths in found.values() for p in paths}),
-                "target":target, "supported":bool(artifact), "extensions":sorted(available), **managed.status(),
+                "target":target, "supported":supported, "loaderRange":constraint, "extensions":sorted(available), **managed.status(),
                 **({"extensionTargets":details} if details else {}),
                 "built":[str(p) for p in sources.values() if p.is_file()], "issues":issues}
     with lock(root):
-        require(artifact, "unsupported_host_target", target=target)
+        require(artifact and (supported is not False or action in ("uninstall","rollback")),
+                "unsupported_host_target", target=target, loaderRange=constraint)
         require(not opts.extension or action in ("install","upgrade"), "unexpected_extension")
         managed = hostfiles.Installation(root,target)
         interrupted = "pending" in managed.state
         managed.check(recover=action=="rollback" and interrupted)
-        result = {"directory":str(root), "action":action, "target":target, "notices":[]}
+        result = {"directory":str(root), "action":action, "target":target,
+                  "supported":supported, "loaderRange":constraint, "notices":[]}
         if interrupted:
             return {**result, **managed.recover()}
         if action=="upgrade":
@@ -267,6 +283,9 @@ def host(root, opts):
                 raise Problem("version_constraint" if status == "mismatch" else "declared_incompatible", **info)
         require(not missing, "extension_dependencies_missing", missing=sorted(set(missing)),
                 hint="Install enabled matching mods in this copy before installing extensions.")
+        if sources and supported is None and not any(n["requires"]==target["loader"] for n in notices):
+            notices.append({"code":"unverified_range", "requires":target["loader"],
+                            "range":constraint, "found":[target["loaderVersion"]]})
         return {**result, **managed.commit(wanted), "notices":notices}
 
 

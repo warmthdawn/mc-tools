@@ -97,6 +97,37 @@ class Processes(unittest.TestCase):
             self.assertEqual((self.game/"mods/mcbench.jar").read_bytes(),
                              (build/"mcbench-neoforge-1.21.1.jar").read_bytes())
 
+    def test_host_reports_loader_ranges_before_installing_and_can_still_uninstall(self):
+        profile = self.game/".mcenv.json"
+        args = ["host","-C",self.game]
+        def select(mc, loader, version):
+            profile.write_text(json.dumps({"minecraftVersion":mc,"dependencies":{loader:version}}))
+        for mc,loader,version,expected in [
+            ("1.21.1","neoforge","21.0.167","[21.1,21.2)"),
+            ("1.21.1","neoforge","21.2.0","[21.1,21.2)"),
+            ("1.20.1","forge","48.0.0","[47,48)"),
+        ]:
+            select(mc,loader,version)
+            result = self.cli(*args,"--extension","jei")
+            self.assertFalse(result["supported"])
+            self.assertEqual(result["loaderRange"],expected)
+            self.assertFalse(result["extensionTargets"]["jei"]["targetMatches"])
+            self.assertEqual(result["extensions"],[])
+            for action in ("--install","--upgrade"):
+                with self.assertRaisesRegex(Problem,"unsupported_host_target"):
+                    self.cli(*args,action)
+            self.assertFalse((self.game/"mods").exists())
+        build = self.game.parent/"build"
+        build.mkdir()
+        with zipfile.ZipFile(build/"mcbench.jar","w") as z:
+            z.writestr("META-INF/mods.toml",'[[mods]]\nmodId="mcbench"\nversion="0.1.0"')
+        with patch("env.setup_client.BUILD",build):
+            select("1.20.1","forge",None)
+            self.assertIsNone(self.cli(*args)["supported"])
+            self.assertEqual(self.cli(*args,"--install")["notices"][0]["code"],"unverified_range")
+            select("1.20.1","forge","48.0.0")
+            self.assertEqual(len(self.cli(*args,"--uninstall")["removed"]),1)
+
     def test_host_upgrades_rollback_and_interruption_preserve_unowned_files(self):
         from common import canonical, instance
         from env.hostfiles import Installation

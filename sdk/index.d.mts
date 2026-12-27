@@ -60,7 +60,8 @@ export const mcenv: {
   list(options?:{all?:boolean}):Async<{runs:Run[]}>
   session(options?:Directory & {runId?:string}):Async<ProcessRef & {session:string, pid:number}>
   host(options?:Directory & {install?:boolean,upgrade?:boolean,rollback?:boolean,uninstall?:boolean,extension?:SetOf<string>}):Async<Data & {
-    target:InstanceTarget, extensionTargets?:Record<string,{minecraft:string,loader:string,side:string,targetMatches:boolean,version:string|null,
+    target:InstanceTarget, supported:boolean|null, loaderRange:string|null,
+    extensionTargets?:Record<string,{minecraft:string,loader:string,side:string,targetMatches:boolean|null,version:string|null,
       mods:Record<string,{requires:string|null,found:(string|null)[],status:string}>}>}>
   client:Lifecycle<Client,ClientAuth> & {
     init(options:Directory & {from?:string,root?:string,version?:string,mc?:string,copy?:SetOf<string>,offline?:boolean}):Async
