@@ -79,7 +79,7 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 
 仓库内执行 `node scripts/test.mjs` 会跑 Python 与 Node 测试，包括私有套接字测试。需要 Python 3.11+、Node 24.12+、JDK、rg、可用的本机 Unix 套接字和上文的 Java 依赖。测试默认不加载个人实例的模组或脚本。
 
-五套实例的覆盖范围、复现步骤和问题修正见 [跨整合包试用](docs/trials.md)。需要验证可选模块时，见 [Forge 集成测试](docs/host.md#集成测试)。[SDK 用法](docs/sdk.md) 说明如何组合不同的命令。可以直接运行 TypeScript 示例，严格类型检查另用 tsc。
+[跨整合包试用](docs/trials.md) 记录了四套 Forge 样本的隔离加载和另五套样本的只读检查，包含启动报错、配方重载、跨页一致性和脚本诊断。需要验证可选模块时，见 [Forge 集成测试](docs/host.md#集成测试)。[SDK 用法](docs/sdk.md) 说明如何组合不同的命令。可以直接运行 TypeScript 示例，严格类型检查另用 tsc。
 
 ## 开发约定
 
