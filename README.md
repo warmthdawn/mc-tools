@@ -13,7 +13,7 @@
 | [mcquery](docs/mcquery.md) | 已加载的注册表、配方、模组、资源与脚本 API |
 | [mcplay](docs/mcplay.md) | 玩家、当前世界、界面、操作和输入 |
 | [mcwatch](docs/mcwatch.md) | 订阅和回看 Host 捕获的事件 |
-| [mcctl](docs/mcctl.md) | 游戏时间、命令和重载 |
+| [mcctl](docs/mcctl.md) | 暂停、按正常节奏步进、恢复、命令和重载 |
 | [mcdev](docs/mcdev.md) | 使用目标环境检查候选文件 |
 
 ## 配方从运行时查起
@@ -79,7 +79,7 @@ printf 'example\ninvalid\n' | mcdev check - --path data/demo/functions/test.mcfu
 
 仓库内执行 `node scripts/test.mjs` 会跑 Python 与 Node 测试，包括私有套接字测试。需要 Python 3.11+、Node 24.12+、JDK、rg、可用的本机 Unix 套接字和上文的 Java 依赖。测试默认不加载个人实例的模组或脚本。
 
-[跨整合包试用](docs/trials.md) 记录了四套 Forge 样本的隔离加载和另五套样本的只读检查，包含启动报错、配方重载、跨页一致性和脚本诊断。需要验证可选模块时，见 [Forge 集成测试](docs/host.md#集成测试)。[SDK 用法](docs/sdk.md) 说明如何组合不同的命令。可以直接运行 TypeScript 示例，严格类型检查另用 tsc。
+[跨整合包试用](docs/trials.md) 记录了 GregTech Leisure 单人世界中从锅炉供汽到合金炉产出青铜锭的实测，还包括四套 Forge 样本的隔离加载和另五套样本的只读检查。需要验证可选模块时，见 [Forge 集成测试](docs/host.md#集成测试)。[SDK 用法](docs/sdk.md) 说明如何组合不同的命令。可以直接运行 TypeScript 示例，严格类型检查另用 tsc。
 
 ## 开发约定
 
