@@ -9,7 +9,7 @@
 | 1.20.1 · Forge 47.x | build/mcbench.jar | 47.4.16 的单人世界与 47.4.20 的数据加载。可选扩展见下表 |
 | 1.21.1 · NeoForge 21.1.x | build/mcbench-neoforge-1.21.1.jar | JDK 21、21.1.251 的数据加载和开发客户端单人世界。已验证菜单、背包、事件、全局加速、数据包配方增删替换、物品组件、Node 查询和玩家读取 |
 
-NeoForge 的服务端配方位于 `data/<namespace>/recipe/`。物品的 snbt 记录数据组件变更，插件使用当前版本的真实成员名。可选 Java 扩展只在声明过的平台上提供。安装器拒绝在 NeoForge 上加载 Forge 扩展。`mcquery session` 区分当前 loader、minecraft、已注册读取器和可调用的 operations。
+NeoForge 的服务端配方位于 `data/<namespace>/recipe/`。物品的 snbt 记录数据组件变更，插件使用当前版本的真实成员名。可选 Java 扩展只在声明过的平台上提供。安装器拒绝在 NeoForge 上加载 Forge 扩展。`mcquery session` 区分当前 loader、loaderVersion、minecraft、hostVersion、已注册读取器和可调用的 operations。
 
 ## 安装、升级与恢复
 
@@ -53,6 +53,11 @@ mcenv host -C "$LAB" --install --extension jei
 
 | `--extension` | 适用端 | 读取或控制的范围 |
 | --- | --- | --- |
+| `kubejs` · KubeJS 2001.6.5-build.26、Rhino 2001.2.3-build.10、Architectury 9.2.14 | 两端 | 按阶段检查候选脚本，查询事件、绑定和配方构造器 |
+| `crt` · CraftTweaker 14.0.60 | 两端 | 解析候选 ZenScript，查询加载器、类、全局对象和括号表达式 |
+| `jei` · JEI 15.20.0.130 | 客户端 | 查看器配方交叉检索，可包含隐藏条目 |
+| `emi` · EMI 1.1.24+1.20.1+forge | 客户端 | 查看器的输入、产物与分类 |
+| `create` · Create 6.0.8 | 两端 | 处理配方、副产物与可选 HUD 区域 |
 | `ftbquests` · ftbquests 2001.4.22、ftblibrary 2001.2.13 | 客户端 | FTB Quests 任务页、任务详情、依赖与进度 |
 | `ldlib` · ldlib 1.0.33.b | 客户端 | LDLib 容器的真实槽位、储罐、进度和交互控件 |
 | `gtceu` · gtceu 1.4.4、ldlib 1.0.33.b | 两端 | 服务端读取 GTCEu 的物品及流体配方，客户端可选读取探矿仪地图 |

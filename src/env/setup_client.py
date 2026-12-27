@@ -297,7 +297,7 @@ def project_plugins(root, opts, installed, target, files):
         raise Problem("plugin_runtime_missing", path=str(agent), hint="node scripts/host.mjs") from exc
     for dep in deps:
         lib = BUILD/"deps"/dep
-        require(lib.is_file(), "plugin_runtime_missing", path=str(lib), hint="node scripts/deps.mjs")
+        require(lib.is_file(), "plugin_runtime_missing", path=str(lib), hint="node scripts/deps.mjs --fetch")
     opts.plugin_agent = "-javaagent:"+str(agent)
     # premain runs before ModList exists. Only use unambiguous active file declarations.
     found = {}
@@ -320,7 +320,8 @@ def configure(root, opts):
         require(opts.bench, "virtual_requires_bench")
         agent = BUILD/"mcbench-input.jar"
         for asset in (agent, BUILD/"mcbench-device.jar", BUILD/"deps"/"asm-9.7.1.jar"):
-            require(asset.is_file(), "virtual_agent_build_required", path=str(asset), hint="node scripts/host.mjs --virtual")
+            require(asset.is_file(), "virtual_agent_build_required", path=str(asset),
+                    hint="node scripts/deps.mjs --fetch" if asset.parent.name=="deps" else "node scripts/host.mjs --virtual")
         opts.jvm.append("-Dmcbench.virtual=true")
         opts.virtual_agent="-javaagent:"+str(agent)
         opts.jvm.append(opts.virtual_agent)

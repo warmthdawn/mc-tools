@@ -1,5 +1,7 @@
 # mc-tools
 
+**0.2.0-rc.1**　[解压安装和升级](docs/release.md) · [支持范围](docs/host.md) · [插件接口](docs/plugins.md) · [变更记录](CHANGELOG.md) · [组件来源](NOTICE.md)
+
 面向整合包开发 Agent 的本地工具。各命令独立使用，脚本使用同一套接口。游戏内能力由同一份 MC Bench Host 提供，目标环境为 Forge 1.20.1 和 NeoForge 1.21.1。各构建的实际支持范围见 [Host](docs/host.md)。
 
 | 入口 | 职责 |
@@ -28,7 +30,7 @@
 export PATH="$PWD/bin:$PATH"
 export MC_HOME="/path/to/.minecraft"
 export MC_PACK="$MC_HOME/versions/pack-name"
-export MCTOOLS_CACHE="$PWD/.cache"
+export MCTOOLS_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mc-tools"
 mcenv inspect
 mcenv mods --why create
 mcrg -F -t script -C2 'minecraft:iron_ingot'
@@ -36,7 +38,9 @@ mcrg --files -t config
 mcrg --ref minecraft:iron_ingot -t loot --nested --stats
 ```
 
-MC_HOME 指共享的游戏库根目录，MC_PACK 指要读的实例。下载缓存和进程状态目录必须位于实例之外。若 Python 或 Java 不在 PATH 中，用 MCTOOLS_PYTHON 或 JAVA_HOME 显式指定。仓库根目录的 build 和缓存不纳入 Git。
+MC_HOME 指共享的游戏库根目录，MC_PACK 指要读的实例。下载缓存和进程状态目录必须位于实例之外。若 Python 或 Java 不在 PATH 中，用 MCTOOLS_PYTHON 或 JAVA_HOME 显式指定。各命令都可以用 `--version` 或 `--version --json` 查看版本。仓库根目录的 build 和缓存不纳入 Git。发行包提供预构建 Host，直接使用 `mcenv host --install` 即可。
+
+## 从源码运行测试 Host
 
 ```sh
 node scripts/deps.mjs --mc-home "$MC_HOME"

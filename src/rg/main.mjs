@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { printVersion } from '../common/cli.mjs'
 import { matcher } from './match.mjs'
 import { projectAll } from './project.mjs'
 import { sources,typeList,rg } from './sources.mjs'
@@ -211,8 +212,6 @@ export async function run(args,{write=s=>process.stdout.write(s),diagnose=s=>pro
   if(o.stats)diagnose(JSON.stringify(stats)+'\n')
   return state.errors||state.unresolved?2:state.matches?0:1
 }
-
-import { printVersion } from '../common/cli.mjs'
 
 export async function main() {
   if(printVersion('mcrg'))return
