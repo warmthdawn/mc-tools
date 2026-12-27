@@ -60,7 +60,7 @@ mcplay close --ref "$SCREEN"
 
 ### 控件和可选插件
 
-遇到没有读取器的自绘界面，可在项目里用 [plugin.screen](plugins.md#自绘控件) 读取实际布局，热重载后保持原界面继续查。要从服务端读机器进度，用 `plugin.block` 注册读取器，在 `mcplay inspect` 的 select 内指定其 ID。
+遇到没有读取器的自绘界面，可在项目里用 [plugin.screen](plugins.md#界面与配方) 读取实际布局，热重载后保持原界面继续查。要从服务端读机器进度，用 `plugin.block` 注册读取器，在 `mcplay inspect` 的 select 内指定其 ID。
 
 `widgets` 默认取前 32 项，用 `--kind`、`--text`、`--offset`、`--limit` 缩小范围或续页。文字检索也匹配控件的附加数据，例如任务 ID。分页保留原始 `ref`。坐标使用缩放后的 GUI 单位。`widgetSource: none` 表示没有读到控件，仍可能有自绘内容。用 `mcquery session` 查看 `screenReaders`，再看当前界面 `extensions` 的状态。插件报告 `partial` 或 `reader_error` 时保留其他来源的结果。
 

@@ -28,7 +28,7 @@ mcctl resume --lease "$LEASE"
 - **整个世界**  缩短服务端两刻之间的等待，保留正常的服务器更新流程。4 倍的目标是 80 TPS，实际取决于负载。用 `speed.worldTps` 看实测速度。游戏本身暂停时仍会暂停。
 - **指定区域**  同时给出 `--center '[x,y,z]'` 和 `--radius N`，选择沿三轴各延伸 N 格、包含边界的立方体。0 只选中心一格，最大 32。调整倍率时再次带上范围，省略范围会切换到全局。集成服默认玩家所在维度，独立服默认主世界，可指定 `--dimension`。范围未完整加载会报错。
 - 区域内仅对游戏当刻实际选择的方块实体增加更新轮次，保留遍历顺序，跳过被移除、替换或停止更新的目标。世界时间、玩家、随机刻、计划刻和区外机器维持原速。相邻的物品、能量和流体传输仍会影响区外。单轮目标超过 512 个、额外更新超过时间预算或发生异常时，自动停下并在 `lastSpeed.reason` 中说明原因。
-- `speed.region.extraCalls` 统计实际调用次数。某些模组按现实时间或另一个调度器工作，请用 [mcplay inspect](mcplay.md#方块与机器) 或 `mcplay screen --kind progress` 核对实际进度。整合包独有的限速逻辑可用[启动脚本](plugins.md#启动期修改)适配。Host 提供 `RegionClock.accelerated(level,pos)` 和 `RegionClock.interval(normal,level,pos)`。后者仅在对应位置当前正被加速时返回 0。
+- `speed.region.extraCalls` 统计实际调用次数。某些模组按现实时间或另一个调度器工作，请用 [mcplay inspect](mcplay.md#方块与机器) 或 `mcplay screen --kind progress` 核对实际进度。整合包独有的限速逻辑可用[启动脚本](plugins.md#启动期变换)适配。Host 提供 `RegionClock.accelerated(level,pos)` 和 `RegionClock.interval(normal,level,pos)`。后者仅在对应位置当前正被加速时返回 0。
 - 区域内的更新回调临时看到递增的游戏刻，离开回调就恢复真实游戏时间。把绝对时间写入存档的机器可能因此延迟，依赖全局事件的机器也可能保持原速。请在开发副本中使用。优先选择全局加速来验证完整的机器网络。
 
 ```sh
