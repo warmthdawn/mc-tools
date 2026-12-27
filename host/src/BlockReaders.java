@@ -26,8 +26,11 @@ public final class BlockReaders {
                 reader==null || readers.size()>=64) return false;
         return readers.putIfAbsent(name,new Entry(sided,reader))==null;
     }
+    static synchronized boolean builtin(String id){return readers.containsKey(id);}
     static synchronized Map<String,Entry> snapshot() {
-        return Collections.unmodifiableMap(new TreeMap<>(readers));
+        var result=new TreeMap<>(readers);
+        result.putAll(ProjectPlugins.active.blocks);
+        return Collections.unmodifiableMap(result);
     }
     // Bounded plain data. A plugin cannot overwrite status, source, face or tick.
     private static void check(JsonElement value,int depth,int[] budget) {

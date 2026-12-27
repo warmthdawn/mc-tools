@@ -22,7 +22,7 @@ export const mcget: {
 }
 
 type ProcessRef = Directory & {runId:string}
-type Launch = Directory & {java?:string, memory?:string, minMemory?:string, jvm?:SetOf<string>, gameArg?:SetOf<string>, ignoreSaved?:boolean, bench?:boolean}
+type Launch = Directory & {java?:string, memory?:string, minMemory?:string, jvm?:SetOf<string>, gameArg?:SetOf<string>, ignoreSaved?:boolean, bench?:boolean, plugins?:boolean|string}
 type Client = Launch & {root?:string, version?:string, resolution?:string, join?:string, joinLocal?:string, serverRunId?:string, world?:string, virtual?:boolean}
 type Server = Launch & {jar?:string, argsFile?:string, port?:number, world?:string, safeMode?:boolean}
 type RunDiagnostic = {scope:'run'|'local-files',mode:'errors'|'full',complete:boolean,issues:Data[],
@@ -155,7 +155,11 @@ type ScriptEntry=Data & Id & {membersOf?:string}
 type Signature=ScriptEntry & {kind:string,parameters?:{name:string|null,type:string,varargs:boolean}[],returns?:string,java?:string,owner?:string}
 type Schema=ScriptEntry & {call:string,mode?:'json'|'schema',overloads?:{arity:number,parameters:string[],kind?:'json'}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
 type ScriptSpec={topics:string[],stages?:string[],defaultStage:string,clientStages?:string[],suffix?:string,root?:string}
-type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[],
+type PluginError={file:string,message:string,line?:number}
+export type ProjectPlugins={directory?:string,active:Record<string,string[]>,error?:PluginError,
+  readerErrors?:Record<string,PluginError>,restartRequired?:boolean,
+  startup?:{file:string,target?:string,status:'pending'|'applied'|'skipped'|'error',error?:string}[]}
+type Session=Data & {mode:string,operations:string[],protocol:number,minecraft?:string,recipeViewers?:string[],plugins?:ProjectPlugins,
   recipeReaders?:string[],screenReaders?:string[],scripts?:Record<string,ScriptSpec>,directory?:string,pid?:number,hostReload?:number}
 interface Catalog {
   mods:Browse<Id & {name:string,version:string,file:string}>
@@ -222,6 +226,7 @@ export interface Control {
   status():Async<Clock>
   command(options:{text:string,as?:'console'|'player'}):Async<{sent:boolean,value:number,messages:string[],partial:boolean,request:string}>
   reload(options:{scope:'resources'|'data'}):Async<{request:string,completed:boolean,verified:boolean,hostReload:number}>
+  reload(options:{scope:'plugins'}):Async<{request:string,side:'host',scope:'plugins',completed:boolean,verified:false,hostReload:number,plugins:ProjectPlugins}>
   speed(options:SpeedOptions):Async<Hold>
   withSpeed<T>(options:SpeedOptions & {lease?:never},run:(control:Pick<Held,'lease'|'renew'>)=>T|Promise<T>):Async<T>
   pause(options?:{lease?:string,seconds?:number}):Async<Hold>

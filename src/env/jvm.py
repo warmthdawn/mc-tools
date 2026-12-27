@@ -234,6 +234,18 @@ def combine(defaults, custom, minimum=None, maximum=None):
     }
 
 
+def without_agents(opts, args):
+    # Even --dry-run executes premain. Only strip our own agent flags.
+    args = list(args)
+    excluded = []
+    for key in ("plugin_agent", "virtual_agent"):
+        agent = getattr(opts, key, None)
+        if agent:
+            args.remove(agent)
+            excluded.append(Path(agent).stem)
+    return args, excluded
+
+
 def dry_run(java, args, cwd, *, prefix_length=None):
     require(not java["major"] or java["major"] >= 9, "java_dry_run_requires_9")
     # Avoid loading instrumentation and alternate JVM components during a preflight.

@@ -27,10 +27,13 @@ public final class Workbench {
     }
     static boolean enabled(){ return !DIRECTORY.isBlank(); }
 
-    private static void start(Wire.Session host){
+    private static void start(Wire.Session host,boolean client){
         if(!enabled() || !started.compareAndSet(false,true))return;
         var thread=new Thread(()->{
-            try{Wire.listen(Path.of(DIRECTORY),()->host);}
+            try{
+                var session=ProjectPlugins.attach(host,client);
+                Wire.listen(Path.of(DIRECTORY),()->session);
+            }
             catch(Exception ex){System.err.println("[mcbench] Host disabled: "+ex);}
         },"mcbench-local");
         thread.setDaemon(true);
@@ -40,7 +43,7 @@ public final class Workbench {
     @Mod.EventBusSubscriber(modid="mcbench",value=Dist.DEDICATED_SERVER)
     public static final class Dedicated {
         @SubscribeEvent public static void ready(ServerStartedEvent event) {
-            if(enabled())start(new ServerSession(event.getServer()));
+            if(enabled())start(new ServerSession(event.getServer()),false);
         }
     }
 
@@ -54,7 +57,7 @@ public final class Workbench {
 
         @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
             if(!enabled() || event.phase!=TickEvent.Phase.END)return;
-            if(host==null){host=new Client(Minecraft.m_91087_());start(host);}
+            if(host==null){host=new Client(Minecraft.m_91087_());start(host,true);}
             VirtualInput.tick(host.mc);
             if(host.mc.f_91073_==null)host.current=null;
             var server=host.mc.m_91092_();

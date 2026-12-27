@@ -29,7 +29,7 @@ export function controlRequest(name,options={}){
     if(a.as!==undefined&&!['console','player'].includes(a.as))fail('usage','--as console 或 --as player')
   }
   if(name==='reload'){
-    if(!['resources','data'].includes(a.scope))fail('usage','请选择 reload data 或 reload resources')
+    if(!['resources','data','plugins'].includes(a.scope))fail('usage','请选择 reload data、resources 或 plugins')
     return ['control.'+a.scope,{}]
   }
   return ['control.'+name,a]
@@ -62,7 +62,7 @@ export async function main(args){
     console.log([
       'mcctl status [--session DIR]',
       'mcctl command "time query daytime" [--as console|player]',
-      'mcctl reload data|resources',
+      'mcctl reload data|resources|plugins',
       'mcctl speed --rate 4 [--seconds 60] [--center "[0,64,0]" --radius 2] [--dimension ID] [--lease TOKEN]',
       'mcctl pause [--seconds 60] [--lease TOKEN]',
       'mcctl step [--ticks 1] --lease TOKEN',
@@ -78,5 +78,7 @@ export async function main(args){
     if(!key||payload[key]!==undefined)fail('usage','多余或重复的参数 '+arg)
     payload[key]=arg
   }
-  emit(await request(parsed,...controlRequest(op,payload)))
+  const result=await request(parsed,...controlRequest(op,payload))
+  emit(result)
+  if(op==='reload'&&result.completed===false)return 1
 }

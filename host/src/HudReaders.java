@@ -24,8 +24,14 @@ public final class HudReaders {
     public static synchronized boolean guard(int version,String id,BiPredicate<BlockHitResult,InteractionHand> test) {
         return valid(version,id) && test!=null && guards.size()<64 && guards.putIfAbsent(id,test)==null;
     }
+    static synchronized boolean builtin(String id){return readers.containsKey(id);}
+    private static synchronized Map<String,Supplier<JsonObject>> snapshot(){
+        var all=new TreeMap<>(readers);
+        all.putAll(ProjectPlugins.active.hud);
+        return all;
+    }
     static synchronized JsonObject describe() {
-        return obj("readers",List.copyOf(readers.keySet()),"regions",List.copyOf(guards.keySet()));
+        return obj("readers",List.copyOf(snapshot().keySet()),"regions",List.copyOf(guards.keySet()));
     }
     static void require(String id,BlockHitResult hit,InteractionHand hand) {
         if (id==null) return;
@@ -38,11 +44,12 @@ public final class HudReaders {
         if (!accept) throw fail("wrong_region");
     }
     static JsonObject sample() {
-        Map<String,Supplier<JsonObject>> snapshot;
-        synchronized (HudReaders.class) {snapshot=new TreeMap<>(readers);}
         var result=new JsonObject();
-        snapshot.forEach((id,provider)->{
-            try {result.add(id,BlockReaders.bounded(provider.get()));}
+        snapshot().forEach((id,provider)->{
+            try {
+                var data=provider.get();
+                if(data!=null)result.add(id,BlockReaders.bounded(data));
+            }
             catch (RuntimeException | LinkageError e) {result.add(id,obj("status","reader_error"));}
         });
         return result;

@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import zipfile
 
 from common import Problem, canonical, file_hash, instance, lock, require
 from env import client, mods, setup_server
@@ -209,7 +210,33 @@ def host(root, opts):
     return {"directory":str(root), "added":[str(d) for d in added], "notices":notices}
 
 
+def project_plugins(root, opts, installed):
+    plugins = opts.plugins
+    require(plugins is True or isinstance(plugins, str) and plugins.strip(), "invalid_plugins_directory")
+    path = root/".mcbench"/"plugins" if plugins is True else Path(plugins).absolute()
+    require(path.parent != path and not path.is_symlink() and not path.parent.is_symlink() and
+            (path.is_dir() or plugins is True and not path.exists()),
+            "invalid_plugins_directory", path=str(path))
+    require(not any(v.startswith("-Dmcbench.plugins=") for v in opts.jvm), "duplicate_plugins_directory")
+    agent = BUILD/"mcbench-plugins.jar"
+    try:
+        with zipfile.ZipFile(installed) as host_jar:
+            require("dev/mcbench/ProjectPlugins.class" in host_jar.namelist(),
+                    "host_plugins_unavailable", path=str(installed))
+        with zipfile.ZipFile(agent) as jar:
+            deps = jar.read("mcbench-libs.txt").decode("utf-8").splitlines()
+    except (OSError, zipfile.BadZipFile, KeyError, UnicodeError) as exc:
+        raise Problem("plugin_runtime_missing", path=str(agent), hint="node scripts/host.mjs") from exc
+    for dep in deps:
+        lib = BUILD/"deps"/dep
+        require(lib.is_file(), "plugin_runtime_missing", path=str(lib), hint="node scripts/deps.mjs")
+    opts.plugin_agent = "-javaagent:"+str(agent)
+    opts.jvm.extend(["-Dmcbench.plugins="+str(path), opts.plugin_agent])
+
+
 def configure(root, opts):
+    plugins = getattr(opts, "plugins", None)
+    require(plugins is None or opts.bench, "plugins_require_bench")
     if getattr(opts,"virtual", False):
         require(opts.bench, "virtual_requires_bench")
         agent = BUILD/"mcbench-input.jar"
@@ -225,6 +252,8 @@ def configure(root, opts):
     _, found, _ = host_files(root, instance.inspect(root, partial=True))
     unique_host(found)
     require(found["mcbench"], "host_not_installed", hint="mcenv host --install")
+    if plugins is not None:
+        project_plugins(root, opts, found["mcbench"][0])
     require(not any(v.startswith("-Dmcbench.dir=") for v in opts.jvm), "duplicate_host_directory")
     # The Host atomically creates this private directory. Keep UNIX socket paths short on macOS.
     path = "/tmp/mcb-" + secrets.token_hex(16)

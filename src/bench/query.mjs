@@ -79,8 +79,8 @@ export function queryRequest(source,topic,values={}){
 }
 export function queryResult(source,topic,args,result){
   if(source==='session'){
-    const {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,screenReaders,scripts,hud,virtual,directory,hostReload,pid}=result
-    return {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,screenReaders,scripts,hud,virtual,directory,hostReload,pid}
+    const {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,screenReaders,scripts,plugins,hud,virtual,directory,hostReload,pid}=result
+    return {mode,protocol,minecraft,operations,recipeViewers,recipeReaders,screenReaders,scripts,plugins,hud,virtual,directory,hostReload,pid}
   }
   if(source==='client'&&topic==='bindings'){
     const q=args.text?.toLowerCase(),offset=args.offset??0,limit=args.limit??16

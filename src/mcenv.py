@@ -24,6 +24,8 @@ def java(p, game=True):
         p.add_argument("--game-arg", action="append", default=[])
         p.add_argument("--ignore-saved", action="store_true")
         p.add_argument("--bench", action="store_true", help="open a fresh private Bench session")
+        p.add_argument("--plugins", nargs="?", const=True, metavar="DIR",
+                       help="run trusted local JS with --bench (default DIR is INSTANCE/.mcbench/plugins)")
     else:
         p.set_defaults(game_arg=[], safe_mode=False)
 

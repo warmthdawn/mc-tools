@@ -15,7 +15,13 @@ public final class ScreenReaders {
     public static synchronized boolean register(int version,String id,BiConsumer<Screen,View> reader){
         return HudReaders.valid(version,id)&&reader!=null&&readers.size()<16&&readers.putIfAbsent(id,reader)==null;
     }
-    static synchronized List<String> names(){return List.copyOf(readers.keySet());}
+    static synchronized boolean builtin(String id){return readers.containsKey(id);}
+    private static synchronized Map<String,BiConsumer<Screen,View>> snapshot(){
+        var all=new TreeMap<>(readers);
+        ProjectPlugins.active.screens.forEach((id,fn)->all.put(id,fn::accept));
+        return all;
+    }
+    static List<String> names(){return List.copyOf(snapshot().keySet());}
 
     public static final class View {
         private final Screen screen;
@@ -46,10 +52,8 @@ public final class ScreenReaders {
         return w>0 && h>0 && x>=0 && y>=0 && (long)x+w<=s.f_96543_ && (long)y+h<=s.f_96544_;
     }
     static JsonObject append(Screen screen,JsonArray rows){
-        Map<String,BiConsumer<Screen,View>> snapshot;
-        synchronized(ScreenReaders.class){snapshot=new TreeMap<>(readers);}
         var active=new JsonObject();
-        snapshot.forEach((name,reader)->{
+        snapshot().forEach((name,reader)->{
             var view=new View(screen,name);
             try{reader.accept(screen,view);}
             catch(RuntimeException|LinkageError e){

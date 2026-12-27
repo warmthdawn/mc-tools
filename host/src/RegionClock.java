@@ -25,6 +25,10 @@ public final class RegionClock implements LevelClock.Region {
         if(!(level instanceof ServerLevel world)||!world.m_7654_().m_18695_())return false;
         return LevelClock.live.acceleratedWorld()||world instanceof Access access&&access.mcbench$tickingAt(pos);
     }
+    /** Startup adapters can adjust an existing interval without changing the method's control flow. */
+    public static long interval(long normal,Level level,BlockPos pos){
+        return accelerated(level,pos)?0L:normal;
+    }
     private record Target(BlockPos pos,BlockEntity owner,TickingBlockEntity ticker){}
     private final ServerLevel level;
     private final Access access;

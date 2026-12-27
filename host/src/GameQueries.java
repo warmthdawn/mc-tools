@@ -61,7 +61,7 @@ public final class GameQueries {
     public record RecipeSlot(Ingredient ingredient,JsonObject attributes){
         public RecipeSlot{Objects.requireNonNull(ingredient);}
     }
-    private record Reader(BiFunction<Recipe<?>,RecipeStacks,JsonObject> outcomes,
+    record Reader(BiFunction<Recipe<?>,RecipeStacks,JsonObject> outcomes,
                           Function<Recipe<?>,List<RecipeSlot>> slots){}
     private static final Map<String,Reader> recipeReaders=new ConcurrentSkipListMap<>();
 
@@ -79,7 +79,12 @@ public final class GameQueries {
         if(!key.matches("[a-z0-9_]{1,64}")||recipeReaders.putIfAbsent(key,new Reader(Objects.requireNonNull(read),slots))!=null)
             throw new IllegalArgumentException(key);
     }
-    static List<String> recipeSources(){return List.copyOf(recipeReaders.keySet());}
+    static void includeBuiltins(Map<String,Reader> readers){readers.putAll(recipeReaders);}
+    private static Map<String,Reader> readers(){
+        var loaded=ProjectPlugins.active.recipes;
+        return loaded.isEmpty()?recipeReaders:loaded;
+    }
+    static List<String> recipeSources(){return List.copyOf(readers().keySet());}
 
     // A dynamically registered recipe can have a usable result without a
     // registered serializer. Keep these two lookups independent of each other.
@@ -136,7 +141,7 @@ public final class GameQueries {
             row.addProperty("conditional",true);
             if(copy)sources.add("SmithingRecipe.base");
         }else row.add("result",primary);
-        for(var reader:recipeReaders.entrySet()){
+        for(var reader:readers().entrySet()){
             try{
                 var data=reader.getValue().outcomes().apply(recipe,stacks);
                 if(data==null)continue;
@@ -317,7 +322,7 @@ public final class GameQueries {
         RecipeStacks(JsonObject flags){this.flags=flags;}
         List<Ingredient> ingredients(Recipe<?> recipe){
             if(inputs!=null)return inputs;
-            for(var reader:recipeReaders.entrySet()){
+            for(var reader:readers().entrySet()){
                 var read=reader.getValue().slots();
                 if(read==null)continue;
                 var list=read.apply(recipe);

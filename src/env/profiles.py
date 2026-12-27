@@ -29,7 +29,8 @@ def prepare(opts, root, version):
         obj.resolution = obj.resolution or stored.get("resolution")
     settings = {
         "target": marker,
-        "jvm": combined,
+        # configure() appends per-run Host paths and agents after we take this snapshot.
+        "jvm": list(combined),
         "java": obj.java,
         "resolution": getattr(obj, "resolution", None),
     }

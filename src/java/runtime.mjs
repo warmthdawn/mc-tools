@@ -37,6 +37,9 @@ export const artifacts={
   asm:['org.ow2.asm','asm','9.7.1','8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281'],
   commons:['org.ow2.asm','asm-commons','9.7.1','9a579b54d292ad9be171d4313fd4739c635592c2b5ac3a459bbd1049cddec6a0'],
   tree:['org.ow2.asm','asm-tree','9.7.1','9929881f59eb6b840e86d54570c77b59ce721d104e6dfd7a40978991c2d3b41f'],
+  analysis:['org.ow2.asm','asm-analysis','9.7.1','85b29371884ba31bb76edf22323c2c24e172c3267a67152eba3d1ccc2e041ef2'],
+  util:['org.ow2.asm','asm-util','9.7.1','f885be71b5c90556f5f1ad1c4f9276b29b96057c497d46666fe4ddbec3cb43c6'],
+  nashorn:['org.openjdk.nashorn','nashorn-core','15.4','6f816e84dfd63a81d4eaa7829c08337bbaff3ec683ff3bf6bbd90d017a00dc6f'],
   gson:['com.google.code.gson','gson','2.10.1','4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593'],
   srg:['net.minecraftforge','srgutils','0.5.6','1aaf0178677961242c52e101c1ba8e1ee96dad054295e20eb15b98f4e6fe2e3d'],
   vineflower:['org.vineflower','vineflower','1.10.1','b9b208e50793b64657a6b6292067526613f549de7405f9243624b02f4276e409']

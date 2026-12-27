@@ -1,4 +1,4 @@
-import { join, resolve, delimiter, dirname } from 'node:path'
+import { join, resolve, delimiter, dirname, basename } from 'node:path'
 import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, writeFileSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fail,cli,parse } from '../src/common/cli.mjs'
@@ -111,14 +111,7 @@ function buildExtension(mod,files,classes,cp,temp){
   writeFileSync(meta,toml.join('\n')+'\n')
   const script=extensions[mod].script
   if(script)writeFileSync(join(dirname(meta),'mcbench.'+mod+'.json'),JSON.stringify(script))
-  const config=id+'.mixins.json'
-  let manifest
-  if(existsSync(join(src,config))){
-    cpSync(join(src,config),join(dir,config))
-    manifest=join(temp,id+'.mf')
-    writeFileSync(manifest,'Manifest-Version: 1.0\nMixinConfigs: '+config+'\n\n')
-  }
-  jar(dir,join(build,'mcbench-'+mod+'.jar'),manifest)
+  jar(dir,join(build,'mcbench-'+mod+'.jar'))
   console.log('mcbench-'+mod+'.jar  '+Object.keys(dependencies).join(', '))
 }
 function sources(dir){
@@ -137,6 +130,17 @@ function buildInput(home,tmp){
   jar(agent,join(build,'mcbench-input.jar'),manifest)
   console.log('mcbench-input.jar  + mcbench-device.jar')
 }
+function buildPlugins(home,tmp){
+  // Keep the engine and its ASM version private to the tool, outside mods/ and Forge's module path.
+  const deps=['nashorn','asm','commons','tree','analysis','util'].map(key=>dependency(key,home,true))
+  const dir=join(tmp,'plugins')
+  compileJava(sources(join(host,'plugins')),deps,dir)
+  writeFileSync(join(dir,'mcbench-libs.txt'),deps.map(p=>basename(p)).join('\n')+'\n')
+  const manifest=join(tmp,'plugins.mf')
+  writeFileSync(manifest,'Manifest-Version: 1.0\nPremain-Class: dev.mcbenchjs.Agent\n\n')
+  jar(dir,join(build,'mcbench-plugins.jar'),manifest)
+  console.log('mcbench-plugins.jar  project scripts')
+}
 export function buildHost(opts={}){
   const home=minecraftHome(opts)
   const {compile,forge}=libraries(home,opts.forge)
@@ -149,6 +153,7 @@ export function buildHost(opts={}){
     const manifest=join(host,'MANIFEST.MF')
     jar(dir,join(build,'mcbench.jar'),existsSync(manifest)?manifest:null)
     console.log('mcbench.jar  Forge '+forge)
+    buildPlugins(home,tmp.path)
     if(opts.virtual)buildInput(home,tmp.path)
     const selected=new Set(opts.extension||[])
     if(selected.size){

@@ -8,6 +8,7 @@ const hints={
   stale_query:'配方表或筛选条件已变化，请丢弃旧页并从头查询',
   recipe_cursor_required:'请保留筛选条件并传入上一页的 nextCursor',
   virtual_input_required:'此动作需要用 mcenv client start --bench --virtual 启动独立测试客户端',
+  plugins_disabled:'当前会话未启用项目插件。仅在可信开发副本中用 --bench --plugins 启动',
   shared_binding:'当前有多个有效绑定共用该键，用 mcplay device --id 查看。确认要发送同一个键时传 --confirm',
   modifier_required:'该绑定带修饰键，请用 mcplay device --id 查看后组合原始键序列',
   inactive_binding:'当前界面没有可用的同名绑定，请先用 mcplay device --id 核对',

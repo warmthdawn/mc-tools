@@ -59,9 +59,12 @@ def plan(root, opts):
     if getattr(opts, "details", False):
         result["entryArguments"] = jvm.visible_args(base)
     if getattr(opts, "check", False):
+        check_flags, excluded = jvm.without_agents(opts, flags)
         result["check"] = jvm.dry_run(
-            java, [*flags, *base, *game], root, prefix_length=len(flags) + len(base)
+            java, [*check_flags, *base, *game], root, prefix_length=len(check_flags) + len(base)
         )
+        if excluded:
+            result["check"]["excluded"] = excluded
     # Preserve the vendor argfile on actual launches, especially Windows where argv has a size limit.
     target = ["@" + meta["entry"]] if meta.get("launchTarget") else base
     return result, [java["executable"], *flags, *target, *game]
