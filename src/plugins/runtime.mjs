@@ -76,29 +76,35 @@ function moduleText(path) {
     return new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(fd))
   }finally{closeSync(fd)}
 }
-function digest(directory,files){
-  const hash=createHash('sha256')
-  for(const file of files)hash.update(JSON.stringify([file,moduleText(join(directory,file))]))
-  return hash.digest('hex')
-}
-
-export async function load(directory,env,startup=false){
+export async function load(directory,env,startup=false,trackStartup=false){
   const files=list(directory)
   const early=f=>/\.startup\.(?:mts|mjs)$/.test(f)
   const phase=files.filter(f=>early(f)===startup)
   check(phase.length<=32,'Too many plugin files (32 per phase)')
   const callbacks=new Map(), declarations=[], skipped=[], enabled=[], ids=new Set()
-  const fingerprint=digest(directory,files.filter(early))
+  const hash=createHash('sha256')
+  let startupError
+  if(!startup&&trackStartup){
+    const entries=files.filter(early)
+    // An unreadable startup script calls for a restart after repair. It should
+    // never prevent a separate, valid set of live readers from loading.
+    if(entries.length>32)startupError={file:'startup',message:'Too many startup files'}
+    else for(const file of entries){
+      try{hash.update(JSON.stringify([file,moduleText(join(directory,file))]))}
+      catch(e){startupError={file,message:String(e).slice(0,1024)};break}
+    }
+  }
   for(const file of phase){
     try{
       const path=join(directory,file)
       const source=moduleText(path)
+      if(startup)hash.update(JSON.stringify([file,source]))
       const m=metadata(source)
       const why=mismatch(m,env)
       if(why){skipped.push({file,id:m.id,...why});continue}
       check(!ids.has(m.id),'Duplicate plugin '+m.id)
       ids.add(m.id)
-      const api={client:env.side==='client',minecraft:env.minecraft,loader:env.loader,
+      const api={client:env.side==='client',minecraft:env.minecraft,loader:env.loader,loaderVersion:env.loaderVersion,
         mods:Object.freeze({...env.mods})}
       let registering=true
       for(const kind of startup?['transform']:['screen','block','recipe','hud','query','play']){
@@ -142,7 +148,8 @@ export async function load(directory,env,startup=false){
       throw error
     }
   }
-  return {description:{enabled,skipped,declarations,fingerprint},callbacks}
+  return {description:{enabled,skipped,declarations,fingerprint:hash.digest('hex'),
+    ...(startupError?{startupError}:{})},callbacks}
 }
 
 function fault(e){
@@ -161,7 +168,7 @@ async function main(){
       check(Buffer.byteLength(line)<=4*1024*1024,'Plugin request too large')
       const request=JSON.parse(line)
       if(!state){
-        state=await load(request.directory,request.env,request.startup)
+        state=await load(request.directory,request.env,request.startup,request.trackStartup)
         payload=state.description
       }else{
         const fn=state.callbacks.get(request.key)

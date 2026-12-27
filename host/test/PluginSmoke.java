@@ -100,6 +100,10 @@ final class PluginSmoke {
             "where",obj("scope","plugins"))).getAsJsonArray("rows");
         if(changes.size()!=3||!"reload.complete".equals(str(changes.get(2).getAsJsonObject(),"kind")))
             throw new AssertionError(changes);
+        Files.writeString(b,other+"export default p=>p.query('local:invalid',{select:{bad:{format:'unknown'}},description:'test'})");
+        var invalid=reload(session,false);
+        if(!str(invalid.getAsJsonObject("error"),"message").contains("invalid format")||Controls.changes.get()!=old+1)
+            throw new AssertionError(invalid);
         Files.writeString(b,other.replace("1.20.1","1.21.1")+"throw Error('wrong platform executed')");
         if(reload(session,true).getAsJsonArray("skipped").size()!=1)throw new AssertionError(status(session));
         Files.delete(path.resolve("test.startup.mjs"));
@@ -124,6 +128,24 @@ final class PluginSmoke {
         Files.delete(a);
         Files.createSymbolicLink(a,path.resolve("missing.js"));
         if(!reload(server,false).has("error"))throw new AssertionError("Linked script accepted");
+        Files.delete(a);
+        for(var fixture:List.of(List.of("process.exit(7)","exited 7"),List.of("new Promise(()=>{})","timeout"))){
+            Files.writeString(a,header+"export default p=>p.query('local:bad',{select:{},description:'test'},()=>"+fixture.get(0)+")");
+            reload(server,true);
+            try{
+                ProjectPlugins.call("query","object",obj("id","local:bad"));
+                throw new AssertionError("Expected failed worker");
+            }catch(Wire.Fault expected){
+                if(!"reader_error".equals(expected.getMessage()))throw expected;
+            }
+            var error=status(server).getAsJsonObject("readerErrors").getAsJsonObject("query local:bad");
+            if(!str(error,"message").contains(fixture.get(1)))throw new AssertionError(error);
+        }
+        Files.writeString(a,code);
+        reload(server,true);
+        if(status(server).has("readerErrors")||
+            !ProjectPlugins.call("query","ok",obj("id","local:custom","params",obj("suffix","!"))).has("data"))
+            throw new AssertionError("Failed recovery");
         Files.delete(a);
         reload(server,true);
     }

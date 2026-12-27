@@ -28,7 +28,7 @@ public final class ProjectPlugins {
     private final ReentrantReadWriteLock lock=new ReentrantReadWriteLock(true);
     private final JsonObject env;
     private final Supplier<Object> client;
-    private JsonObject error;
+    private JsonObject error,startupError;
     private String fingerprint;
     private ProjectPlugins(JsonObject env,Supplier<Object> client){this.env=env;this.client=client;}
     static Wire.Session attach(Wire.Session host,JsonObject env,Supplier<Object> client){
@@ -81,6 +81,7 @@ public final class ProjectPlugins {
         if(error!=null)row.add("error",error);
         if(!r.faults.isEmpty())row.add("readerErrors",JSON.toJsonTree(r.faults));
         if(System.getProperty("mcbench.startup")!=null){
+            if(startupError!=null)row.add("startupError",startupError);
             try{
                 var entry=Class.forName("dev.mcbenchjs.Agent",true,ClassLoader.getSystemClassLoader());
                 Object project=entry.getMethod("project").invoke(null);
@@ -89,7 +90,7 @@ public final class ProjectPlugins {
                 row.addProperty("startupEnabled",true);
                 row.add("startup",state.get("startup"));
                 row.add("startupSkipped",state.get("skipped"));
-                row.addProperty("restartRequired",!Objects.equals(fingerprint,str(state,"fingerprint")));
+                row.addProperty("restartRequired",startupError!=null||!Objects.equals(fingerprint,str(state,"fingerprint")));
             }catch(Exception|LinkageError e){row.add("bridgeError",problem("startup",e));}
         }
         return row;
@@ -124,6 +125,7 @@ public final class ProjectPlugins {
             next.worker=new NodeWorker(env,false);
             var data=next.worker.description;
             fingerprint=str(data,"fingerprint");
+            startupError=data.getAsJsonObject("startupError");
             next.skipped.addAll(data.getAsJsonArray("skipped"));
             next.modules.addAll(data.getAsJsonArray("enabled"));
             for(var source:data.getAsJsonArray("declarations")){

@@ -1,5 +1,19 @@
 import {mcbench,mcrg,mcdev,mcjava,mcnbt,mcenv} from 'mc-tools'
-import type {Host} from 'mc-tools'
+import type {Host,PluginAPI,StartupPluginAPI} from 'mc-tools'
+
+function readers(p:PluginAPI,early:StartupPluginAPI){
+  p.block('demo:block',{select:{id:'$class',children:{from:'getEntries()',each:{name:'getName()'}}}},row=>({id:row.id}))
+  p.recipe('demo:reader',{type:'demo.Test',select:{key:'$id'}})
+  p.query('demo:name',{description:'name',select:{id:'$class'}},async row=>({name:row.id}))
+  // @ts-expect-error a named query needs a description
+  p.query('demo:missing',{select:{}})
+  // @ts-expect-error a recipe reader needs a type
+  p.recipe('demo:unbound',{select:{}})
+  // @ts-expect-error no startup callbacks in the normal worker
+  p.transform('demo.Test',{methods:['read()V']},()=>null)
+  early.transform('demo.Test',{methods:['read()V']},({methods})=>methods.length===0?null:{method:'read()V',at:0,constant:'new'})
+}
+void readers
 
 async function declarations(host:Host){
   const references=await mcrg.search({ref:['demo:a','demo:b'],type:'recipe'})

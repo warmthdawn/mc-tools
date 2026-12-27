@@ -53,3 +53,24 @@ test('registered queries and player observations route through fixed operations 
   await assert.rejects(queryClient(call).plugin('control.command'))
   await assert.rejects(playClient(call).plugin({id:'sample:meter',target:'anything'}))
 })
+
+test('startup files have an independent opt-in and fingerprint, including failed reads',async()=>{
+  using dir=mkdtempDisposableSync(join(tmpdir(),'mc phases '))
+  const file=join(dir.path,'phase.startup.mjs')
+  const runtime=join(dir.path,'live.mjs')
+  writeFileSync(runtime,source(manifest,'export default p=>p.hud("demo:live",{select:{}})'))
+  writeFileSync(file,source(manifest,'export default p=>{}'))
+  const a=(await load(dir.path,env,true)).description
+  writeFileSync(runtime,source(manifest,'export default p=>p.hud("demo:other",{select:{}})'))
+  assert.equal((await load(dir.path,env,false,true)).description.fingerprint,a.fingerprint)
+  writeFileSync(file,source(manifest,'export default p=>{ /* edited */ }'))
+  assert.notEqual((await load(dir.path,env,false,true)).description.fingerprint,a.fingerprint)
+  symlinkSync(runtime,join(dir.path,'bad.startup.mjs'))
+  const regular=(await load(dir.path,env)).description
+  assert.equal(regular.startupError,undefined)
+  assert.equal(regular.declarations[0].id,'demo:other')
+  const tracked=(await load(dir.path,env,false,true)).description
+  assert.equal(tracked.startupError.file,'bad.startup.mjs')
+  assert.equal(tracked.declarations[0].id,'demo:other')
+  await assert.rejects(load(dir.path,env,true),/regular file/)
+})

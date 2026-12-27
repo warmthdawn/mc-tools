@@ -45,7 +45,9 @@ mcplay inspect --pos '[10,64,20]' --select '{"machine":{"from":"local:class"}}'
 
 ## 读取和处理数据
 
-每个入口默认导出注册函数，参数含 client、minecraft、loader、mods 和下列方法。使用 `plugin.方法(id, options, callback?)` 注册。ID 使用 `命名空间:名称`，同类不能重名。回调签名为 `(snapshot, params) => object | null`，也可以返回 Promise。省去回调时直接使用选取的结果，仅读取字段的请求无需往返 Node。返回 null 表示不适用。
+每个入口默认导出注册函数，参数含 client、minecraft、loader、loaderVersion、mods 和下列方法。使用 `plugin.方法(id, options, callback?)` 注册。ID 使用 `命名空间:名称`，同类不能重名。回调签名为 `(snapshot, params) => object | null`，也可以返回 Promise。省去回调时直接使用选取的结果，仅读取字段的请求无需往返 Node。返回 null 表示不适用。
+
+使用 TypeScript 时可从 [SDK 声明](../sdk/index.d.mts) 通过 `import type` 引用 `PluginAPI`、`StartupPluginAPI`、`PluginManifest`。入口仍然是普通 .mts 文件。共享的模块放到子目录，通过相对路径导入，避免被当作独立入口。
 
 | 方法 | 快照根对象 | 返回值与入口 |
 | --- | --- | --- |
@@ -91,6 +93,8 @@ export default function register(p) {
 `mcctl reload plugins` 或 `await host.ctl.reload({scope:'plugins'})` 只读启动时选中的目录。Host 创建新的 Node 进程，成功后一次替换整组注册并更新 hostReload。重新获取引用、游标。代码或注册错误时返回 completed 为 false，上一组注册与引用保留。查看 plugins.error、plugins.readerErrors、plugins.active、plugins.skipped 和 plugins.enabled。外部副作用无法撤销。每阶段最多 32 个入口文件，每个 256 KiB，忽略子目录、隐藏入口，不跟随入口文件链接。
 
 ## 启动期变换
+
+没有启用启动变换时，普通重载不会读取启动入口。已启用但检测到启动文件无法读取时，`plugins.startupError` 和 `restartRequired` 会提示修复后重启，普通读取器仍可单独更新。若普通回调已因超时或主动退出停止 Node 进程，检查 `plugins.readerErrors` 后修复并重载。该进程中的其他回调也要等重载成功后才能继续使用。
 
 仅在确实需要变更游戏内部行为时才额外提供 `--startup-plugins`。普通插件开关不执行 `*.startup.mjs` 或 `*.startup.mts`。启动入口使用同样的元数据和独立 Node 进程，导出函数注册 `plugin.transform(className,{methods:['name()V']},callback)`。只保留目标方法的指令摘要。描述符、上下文、唯一性不符必须返回 null。
 

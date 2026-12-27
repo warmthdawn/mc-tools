@@ -157,8 +157,40 @@ type ScriptEntry=Data & Id & {membersOf?:string}
 type Signature=ScriptEntry & {kind:string,parameters?:{name:string|null,type:string,varargs:boolean}[],returns?:string,java?:string,owner?:string}
 type Schema=ScriptEntry & {call:string,mode?:'json'|'schema',overloads?:{arity:number,parameters:string[],kind?:'json'}[],fields?:Array<Data & {name:string,role:string,optional:boolean}>}
 type ScriptSpec={topics:string[],stages?:string[],defaultStage:string,clientStages?:string[],suffix?:string,root?:string}
+export type PluginTarget={
+  minecraft:string, loader:string, loaderVersion?:SetOf<string>, mods:Record<string,SetOf<string>>
+}
+export type PluginManifest={api:1,id:string,side:'client'|'server'|'both',targets:readonly PluginTarget[]}
+export type PluginSelection={ [field:string]:string|{
+  from?:string, type?:string, static?:string, call?:string, constant?:string, optional?:boolean
+} & ({select:PluginSelection,each?:never,format?:never}|{each:PluginSelection,select?:never,format?:never}|
+  {format?:'string'|'class'|'ingredient'|'stack',select?:never,each?:never}) }
+type PluginEnvironment={
+  readonly minecraft:string, readonly loader:string, readonly loaderVersion?:string|null,
+  readonly client:boolean, readonly mods:Readonly<Record<string,string|null>>
+}
+type Registration<T> = <S extends PluginSelection>(
+  id:string, options:{select:S,type?:string,whenMissing?:string} & T,
+  transform?:(snapshot:Record<keyof S,unknown>,params:Data)=>Data|null|Promise<Data|null>
+)=>void
+export interface PluginAPI extends PluginEnvironment {
+  block:Registration<{sided?:boolean}>
+  hud:Registration<{}>
+  screen:Registration<{}>
+  recipe:Registration<{type:string,recipeId?:string}>
+  query:Registration<{description:string}>
+  play:Registration<{description:string}>
+}
+type Instruction={op:string,owner?:string,name?:string,desc?:string,index?:number,type?:string,value?:string}
+type StartupChange={method:string,at:number} & (
+  {constant:string|number,after?:never}|{after:readonly Instruction[],constant?:never})
+export interface StartupPluginAPI extends PluginEnvironment {
+  transform(className:string,options:{methods:readonly string[]},callback:(
+    snapshot:{name:string,methods:{name:string,desc:string,instructions?:Instruction[]}[]}
+  )=>StartupChange|null|Promise<StartupChange|null>):void
+}
 type PluginError={file:string,message:string,line?:number}
-export type ProjectPlugins={directory?:string,runtime:'node',api:1,enabled:Data[],skipped:Data[],
+export type ProjectPlugins={directory?:string,runtime:'node',api:1,enabled:Data[],skipped:Data[],startupError?:PluginError,
   operations:{id:string,kind:'play'|'query',description:string}[],startupEnabled:boolean,startupSkipped?:Data[],active:Record<string,string[]>,error?:PluginError,
   readerErrors?:Record<string,PluginError>,restartRequired?:boolean,
   startup?:{file:string,target?:string,status:'pending'|'applied'|'skipped'|'error',error?:string}[]}

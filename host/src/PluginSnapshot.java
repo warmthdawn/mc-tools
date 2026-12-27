@@ -23,15 +23,43 @@ final class PluginSnapshot {
     private static void keys(JsonObject o,String... names){
         if(!Set.of(names).containsAll(o.keySet()))throw bad("unexpected keys "+o.keySet());
     }
+    private static boolean identifier(String name){
+        return !name.isEmpty()&&Character.isJavaIdentifierStart(name.codePointAt(0))
+            &&name.codePoints().allMatch(Character::isJavaIdentifierPart);
+    }
+    private static void validatePath(String path){
+        if(path.length()>1024)throw bad("path too long");
+        if(path.isEmpty())return;
+        for(String part:path.split("\\.",-1)){
+            String name=part.endsWith("()")?part.substring(0,part.length()-2):part;
+            if(!identifier(name))throw bad("invalid member "+part);
+        }
+    }
     static void validate(JsonObject fields,int depth){
         if(depth>8||fields.size()>128)throw bad("too many fields or nesting levels");
         for(var entry:fields.entrySet()){
             if(!entry.getKey().matches("[A-Za-z][A-Za-z0-9_]{0,63}"))throw bad("invalid key "+entry.getKey());
             var spec=entry.getValue();
-            if(spec.isJsonPrimitive()&&spec.getAsJsonPrimitive().isString())continue;
+            if(spec.isJsonPrimitive()&&spec.getAsJsonPrimitive().isString()){
+                validatePath(spec.getAsString());
+                continue;
+            }
+            if(!spec.isJsonObject())throw bad("expected a selector for "+entry.getKey());
             var rule=spec.getAsJsonObject();
             keys(rule,"from","type","each","select","format","call","constant","static","optional");
             if(rule.has("each")&&rule.has("select"))throw bad("choose each or select");
+            GameQueries.flag(rule,"optional");
+            if(rule.has("from"))validatePath(str(rule,"from"));
+            if(rule.has("format")&&(rule.has("each")||rule.has("select")||
+                !Set.of("string","class","stack","ingredient").contains(str(rule,"format"))))
+                throw bad("invalid format for "+entry.getKey());
+            if(rule.has("call")&&!identifier(str(rule,"call")))
+                throw bad("call requires a method name");
+            if(rule.has("constant")){
+                String[] parts=str(rule,"constant").split("#",-1);
+                if(parts.length!=2||!identifier(parts[1]))throw bad("expected Class#FIELD");
+                type(parts[0]);
+            }
             if(rule.has("each"))validate(rule.getAsJsonObject("each"),depth+1);
             if(rule.has("select"))validate(rule.getAsJsonObject("select"),depth+1);
             if(rule.has("type"))type(str(rule,"type"));

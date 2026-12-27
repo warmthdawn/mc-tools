@@ -116,7 +116,9 @@ public final class Project implements ClassFileTransformer {
         if(methods.size()!=1)throw new IllegalArgumentException("Expected one method "+key);
         var method=methods.get(0);
         var target=code(method).get(number(change,"at"));
-        if(change.has("constant")&&target instanceof LdcInsnNode ldc&&!change.has("after")){
+        if(change.has("constant")==change.has("after"))throw new IllegalArgumentException("Expected constant or after");
+        if(change.has("constant")){
+            if(!(target instanceof LdcInsnNode ldc))throw new IllegalArgumentException("Expected an LDC instruction");
             String value=text(change,"constant");
             if(ldc.cst instanceof String)ldc.cst=value;
             else if(ldc.cst instanceof Integer)ldc.cst=Integer.valueOf(value);

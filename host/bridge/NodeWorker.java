@@ -32,12 +32,20 @@ public final class NodeWorker implements AutoCloseable {
         var args=new JsonObject();
         args.addProperty("directory",path("mcbench.plugins"));
         args.addProperty("startup",startup);
+        args.addProperty("trackStartup",!startup&&System.getProperty("mcbench.startup")!=null);
         args.add("env",env);
         var builder=new ProcessBuilder(path("mcbench.node"),path("mcbench.runtime"));
-        builder.redirectError(ProcessBuilder.Redirect.INHERIT);
         // Never forward launch credentials or Node preload flags by default.
         builder.environment().keySet().retainAll(Set.of("PATH","HOME","LANG","LC_ALL","TMPDIR","SystemRoot","TEMP","TMP"));
         process=builder.start();
+        // A game launcher may own the log file outside the child's filesystem
+        // permissions. Relay diagnostics without handing the file to Node.
+        Thread errors=new Thread(()->{
+            try(var stream=process.getErrorStream()){stream.transferTo(System.err);}
+            catch(IOException ignored){}
+        },"mcbench-node-stderr");
+        errors.setDaemon(true);
+        errors.start();
         in=new BufferedInputStream(process.getInputStream());
         out=process.getOutputStream();
         try{description=exchange(args,5000).getAsJsonObject();}
@@ -51,7 +59,7 @@ public final class NodeWorker implements AutoCloseable {
         return exchange(req,startup?1000:250);
     }
     private synchronized JsonElement exchange(JsonObject request,int timeout){
-        if(!process.isAlive())throw new IllegalStateException("Plugin worker stopped, reload plugins");
+        if(!process.isAlive())throw new IllegalStateException("Plugin worker exited "+process.exitValue()+", reload plugins");
         var bytes=(request.toString()+"\n").getBytes(StandardCharsets.UTF_8);
         if(bytes.length>4*1024*1024)throw new IllegalArgumentException("Plugin request too large");
         var live=new AtomicBoolean(true);
@@ -68,14 +76,22 @@ public final class NodeWorker implements AutoCloseable {
                 line.write(b);
             }
             var reply=JsonParser.parseString(line.toString(StandardCharsets.UTF_8)).getAsJsonObject();
+            if(reply.has("error")==reply.has("value"))throw new IOException("Malformed plugin response");
             if(!live.getAndSet(false))throw new IOException("Timed out");
             if(reply.has("error"))throw new Failure(reply.getAsJsonObject("error"));
-            if(!reply.has("value"))throw new IOException("Malformed plugin response");
             return reply.get("value");
         }catch(Failure e){throw e;}
         catch(IOException|RuntimeException e){
+            boolean timedOut=!live.getAndSet(false);
+            String reason="Plugin worker protocol error: "+e;
+            if(timedOut)reason="Plugin timeout, reload plugins";
+            else if(e instanceof EOFException){
+                try{
+                    if(process.waitFor(50,TimeUnit.MILLISECONDS))reason="Plugin worker exited "+process.exitValue()+", reload plugins";
+                }catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+            }
             close();
-            throw new IllegalStateException(live.get()?"Plugin worker protocol error: "+e:"Plugin timeout, reload plugins",e);
+            throw new IllegalStateException(reason,e);
         }finally{live.set(false);stop.cancel(false);}
     }
     @Override public void close(){
