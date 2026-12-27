@@ -99,6 +99,17 @@ def run():
             (game/"candidate.json").write_text(json.dumps(candidate))
             extensions.append("create")
         setup_client.host(game, argparse.Namespace(install=True, extension=extensions))
+        if args.scripts:
+            # Compile against the installed Forge bindings only in the disposable game.
+            lib = home/"libraries"
+            version_id="1.20.1-"+result["loaderVersion"]
+            cp_test=[game/"mods/mcbench.jar",*sorted((lib/"net/minecraftforge/forge"/version_id).glob("*.jar")),
+                     lib/"net/minecraft/client/1.20.1-20230612.114412/client-1.20.1-20230612.114412-srg.jar",argv[cp]]
+            command([java.with_name("javac"),"-proc:none","--release","17","-cp",os.pathsep.join(map(str,cp_test)),
+                     "-d",str(classes),str(ROOT/"host/test/ScriptReload.java")])
+            entry="dev/mcbench/ScriptReload.class"
+            with zipfile.ZipFile(game/"mods/mcbench.jar","a") as test_jar:
+                test_jar.write(classes/entry, entry)
         idx = argv.index("--launchTarget")
         if argv[idx+1]!="forgeclient":
             raise RuntimeError("Expected a standard Forge client profile")

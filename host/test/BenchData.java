@@ -99,6 +99,7 @@ public final class BenchData extends ForgeClientLaunchHandler {
                 if(!result.contains(task[1]))throw new AssertionError(task[0]+" "+result);
                 System.out.println("MCBENCH "+task[0]+" "+result.substring(0,Math.min(320,result.length())));
             }
+            loader.loadClass("dev.mcbench.ScriptReload").getMethod("run",Object.class).invoke(null,instance);
         }
         if(Boolean.getBoolean("mcbench.test.viewers")){
             var names=loader.loadClass("dev.mcbench.RecipeViewers").getDeclaredMethod("names");

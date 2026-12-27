@@ -50,7 +50,7 @@ python3 -EBs scripts/test-forge.py --virtual --scripts --create --viewers
 
 - test-host 使用原版注册表、配方管理器、临时数据包与私有套接字，验证客户端和 SDK。无套接字环境可以加 --data-only。
 - test-input 在测试 JVM 内以合成窗口句柄调用真实 LWJGL 绑定。test-engines 使用实际 Rhino 和 ZenScript 解析器，两种脚本扩展都需要提前构建。
-- test-forge 只运行受信任的版本及所选模组代码。默认启动 Forge 数据生成入口，在新临时目录检查 Host 和 ServerLevel 注入。--scripts 复制 KubeJS、Rhino、Architectury 和 CraftTweaker，使用空的服务端脚本集验证查询和候选检查。--viewers 验证 JEI、EMI 读取器的注册。--virtual 附加虚拟输入组件。
+- test-forge 只运行受信任的版本及所选模组代码。默认启动 Forge 数据生成入口，在新临时目录检查 Host 和 ServerLevel 注入。--scripts 复制 KubeJS、Rhino、Architectury 和 CraftTweaker，先使用空的服务端脚本集验证查询和候选检查，再运行仓库自带的 [动态配方测试](../host/test/ScriptReload.java)。它在临时实例里生成一份脚本，重载三次，按原料和产物反查，再按 ID 核对竖排、横排和移除。不会复制目标实例的脚本和存档。--viewers 验证 JEI、EMI 读取器的注册。--virtual 附加虚拟输入组件。
 - --create 将加载阶段限定在 Forge 初始化模组、建立注册表之后，避免触发开发映射专用的 Registrate 数据生成器。使用 Create 6.0.8 的砂砾粉碎和巧克力压块配方，核对副产物、概率、加工时间及流体原料用量。
 
 这些检查不复制用户脚本、账号、存档或配置，也不启动游戏世界。界面操作、实际机器产出、完整重载和查看器索引需要在真实测试实例中另行确认。
