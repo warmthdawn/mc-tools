@@ -314,7 +314,7 @@ def project_plugins(root, opts, installed, target, files):
         with zipfile.ZipFile(agent) as jar:
             deps = jar.read("mcbench-libs.txt").decode("utf-8").splitlines()
     except (OSError, zipfile.BadZipFile, KeyError, UnicodeError) as exc:
-        raise Problem("plugin_runtime_missing", path=str(agent), hint="node scripts/host.mjs") from exc
+        raise Problem("plugin_runtime_missing", path=str(agent), hint=host_repair_hint()) from exc
     for dep in deps:
         lib = BUILD/"deps"/dep
         require(lib.is_file(), "plugin_runtime_missing", path=str(lib), hint="node scripts/deps.mjs --fetch")
@@ -332,6 +332,12 @@ def project_plugins(root, opts, installed, target, files):
     opts.jvm.extend(["-Dmcbench.startup="+encoded, opts.plugin_agent])
 
 
+def host_repair_hint():
+    if (PROJECT/"release.json").is_file():
+        return "node scripts/release.mjs --verify"
+    return "node scripts/host.mjs --virtual"
+
+
 def configure(root, opts):
     plugins = getattr(opts, "plugins", None)
     require(plugins is None or opts.bench, "plugins_require_bench")
@@ -341,7 +347,7 @@ def configure(root, opts):
         agent = BUILD/"mcbench-input.jar"
         for asset in (agent, BUILD/"mcbench-device.jar", BUILD/"deps"/"asm-9.7.1.jar"):
             require(asset.is_file(), "virtual_agent_build_required", path=str(asset),
-                    hint="node scripts/deps.mjs --fetch" if asset.parent.name=="deps" else "node scripts/host.mjs --virtual")
+                    hint="node scripts/deps.mjs --fetch" if asset.parent.name=="deps" else host_repair_hint())
         opts.jvm.append("-Dmcbench.virtual=true")
         opts.virtual_agent="-javaagent:"+str(agent)
         opts.jvm.append(opts.virtual_agent)

@@ -49,12 +49,15 @@ function git(...args){return execute('git',args,{cwd:root})}
 function tracked(){
   if(git('status','--porcelain','--untracked-files=no').trim())fail('dirty_sources','请先提交待发布改动')
   const files={}
-  for(const row of git('ls-files','--stage','-z').split('\0').filter(Boolean)){
+  // Keep build tools, Host sources and test fixtures in the source distribution.
+  const paths=['package.json','README.md','CHANGELOG.md','NOTICE.md',
+    'bin','src','sdk','examples','docs','.agents/skills/minecraft-modpack',
+    'scripts/deps.mjs','scripts/release.mjs','host/extensions/catalog.json',
+    'host/extensions/*/check.mjs','host/resources/META-INF/mods.toml',
+    'host/neoforge/resources/META-INF/neoforge.mods.toml']
+  for(const row of git('ls-files','--stage','-z','--',...paths).split('\0').filter(Boolean)){
     const [header,name]=row.split('\t'),mode=header.split(' ')[0]
-    if(name.startsWith('.github/'))continue
-    const allowed=/^(?:\.agents\/skills\/minecraft-modpack\/|bin\/|docs\/|examples\/|host\/|scripts\/|sdk\/|src\/|tests\/)/.test(name)||
-      ['.gitignore','package.json','README.md','CHANGELOG.md','NOTICE.md'].includes(name)
-    if(!allowed||!['100644','100755'].includes(mode)||/(^|\/)(?:\.mcbench|\.env|\.cache|node_modules|\.gradle)(?:\/|$)|\.(?:jar|log|class|zip|dat|key|pem|pyc)$/i.test(name))
+    if(!['100644','100755'].includes(mode)||/(^|\/)(?:\.mcbench|\.env|\.cache|node_modules|\.gradle)(?:\/|$)|\.(?:jar|log|class|zip|dat|key|pem|pyc)$/i.test(name))
       fail('unexpected_release_file',name)
     files[name]=file(name,mode==='100755'?0o755:0o644)
   }
@@ -82,7 +85,7 @@ import sys, json, zipfile, stat, hashlib, io, tomllib
 from pathlib import Path
 spec=sys.stdin.buffer.read()
 manifest=json.loads(spec)
-folder, out=sys.argv[1:]
+folder, out, package_json=sys.argv[1:]
 def add(path, data, mode):
     info=zipfile.ZipInfo(folder+'/'+path,(2026,1,1,0,0,0))
     info.create_system=3
@@ -90,7 +93,7 @@ def add(path, data, mode):
     z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
 with zipfile.ZipFile(out,'w') as z:
     for path, item in sorted(manifest['files'].items()):
-        data=Path(path).read_bytes()
+        data=package_json.encode('utf-8') if path=='package.json' else Path(path).read_bytes()
         if hashlib.sha256(data).hexdigest()!=item['sha256']:
             raise RuntimeError('changed during release '+path)
         if path.endswith('.jar'):
@@ -122,7 +125,7 @@ with zipfile.ZipFile(out,'w') as z:
 
 if(import.meta.main)await cli('release',args=>{
   const {values:o,positionals}=parse(args,['out'],['verify'])
-  if(o.help){console.log('node scripts/release.mjs [--out DIR | --verify]');return}
+  if(o.help){console.log('node scripts/release.mjs '+(existsSync(join(root,'release.json'))?'--verify':'--out DIR'));return}
   if(positionals.length||o.out&&o.verify)fail('usage','请使用 --out DIR 或 --verify')
   if(o.verify){console.log(JSON.stringify(verify(JSON.parse(read('release.json')))));return}
   const out=resolve(o.out||join(build,'dist')),base=pkg.name+'-'+pkg.version
@@ -131,9 +134,12 @@ if(import.meta.main)await cli('release',args=>{
     optionalDependencies:Object.values(artifacts).map(([group,name,version,sha256])=>({group,name,version,sha256})),
     files:tracked()}
   const result=verify(manifest)
+  // npm test belongs to the checkout. Its runner is not part of the installed CLI.
+  const meta=json({...pkg,scripts:undefined})
+  manifest.files['package.json']={mode:0o644,bytes:Buffer.byteLength(meta),sha256:sha(meta)}
   const path=join(out,base+'.zip'),part=path+'.part-'+process.pid
   mkdirSync(out,{recursive:true})
-  execute(pythonExecutable(),['-EBs','-c',zip,base,part],{input:json(manifest),cwd:root})
+  execute(pythonExecutable(),['-EBs','-c',zip,base,part,meta],{input:json(manifest),cwd:root})
   const sha256=sha(readFileSync(part))
   renameSync(part,path)
   writeFileSync(path+'.sha256',sha256+'  '+base+'.zip\n')
