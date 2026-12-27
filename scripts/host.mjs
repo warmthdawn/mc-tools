@@ -6,6 +6,8 @@ import { root,build,dependency,gameJar,execute,jdk,minecraftHome } from '../src/
 import { archive,MiB } from '../src/rg/archive.mjs'
 import extensions from '../host/extensions/catalog.json' with {type:'json'}
 
+import pkg from '../package.json' with {type:'json'}
+
 const host=join(root,'host')
 const resources=join(host,'resources')
 
@@ -95,8 +97,8 @@ function buildExtension(mod,files,classes,cp,temp){
   mkdirSync(dirname(meta))
   const id='mcbench_'+mod
   const toml=['modLoader="javafml"','loaderVersion="[47,48)"','license="All Rights Reserved"',
-    '[[mods]]','modId="'+id+'"','version="0.1.0"','displayName="MC Bench '+mod+'"','displayTest="IGNORE_ALL_VERSION"']
-  const requires=[['minecraft','[1.20.1]'],['mcbench','[0.1.0]'],...Object.entries(dependencies)]
+    '[[mods]]','modId="'+id+'"','version="'+pkg.version+'"','displayName="MC Bench '+mod+'"','displayTest="IGNORE_ALL_VERSION"']
+  const requires=[['minecraft','[1.20.1]'],['mcbench','['+pkg.version+']'],...Object.entries(dependencies)]
   for(const [key,range] of requires){
     let v=range
     if(range==='installed'){
@@ -150,6 +152,8 @@ export function buildHost(opts={}){
     const dir=join(tmp.path,'classes')
     compileJava([...sources(join(host,'src')),...sources(join(host,'bridge'))],compile,dir)
     cpSync(resources,dir,{recursive:true})
+    const toml=join(dir,'META-INF/mods.toml')
+    writeFileSync(toml,readFileSync(toml,'utf8').replace('${benchVersion}',pkg.version))
     const manifest=join(host,'MANIFEST.MF')
     jar(dir,join(build,'mcbench.jar'),existsSync(manifest)?manifest:null)
     console.log('mcbench.jar  Forge '+forge)

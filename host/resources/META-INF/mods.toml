@@ -3,7 +3,7 @@ loaderVersion="[47,48)"
 license="All Rights Reserved"
 [[mods]]
 modId="mcbench"
-version="0.1.0"
+version="${benchVersion}"
 displayName="MC Bench Host"
 description='''Local development Host for Forge. Disabled unless mcbench.dir is set.'''
 displayTest="IGNORE_ALL_VERSION"

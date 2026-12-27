@@ -29,6 +29,9 @@ sourceSets.main {
 }
 tasks.named('processResources', ProcessResources) {
     from('../resources') { include 'mcbench.mixins.json' }
+    def benchVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+    inputs.property 'benchVersion', benchVersion
+    filesMatching('META-INF/neoforge.mods.toml') { expand(benchVersion: benchVersion) }
 }
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

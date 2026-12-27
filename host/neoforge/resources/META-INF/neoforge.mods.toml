@@ -3,7 +3,7 @@ loaderVersion="[4,5)"
 license="All Rights Reserved"
 [[mods]]
 modId="mcbench"
-version="0.1.0"
+version="${benchVersion}"
 displayName="MC Bench Host"
 description='''Local development Host for NeoForge. Disabled unless mcbench.dir is set.'''
 [[mixins]]
