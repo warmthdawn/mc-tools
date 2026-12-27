@@ -11,7 +11,7 @@ mcdecomp JAR --class a.b.Class [--bytecode | --sources SOURCES.jar]
 mcdecomp JAR --package a.b [--limit 20]
 
 参数可直接接 mcjava 的 path，--method 也接受整个 caller 符号。
---mapped  用本机 Forge 1.20.1 映射转为 named 名称。可指定 --namespace srg|obf|named
+--mapped  用本机 Forge 1.20.1 或 NeoForge 1.21.1 对应映射转为 named 名称。可指定 --namespace srg|obf|named
 --sources 指定源码归档。按确切路径读取，不自动判定来源或版本一致性
 --bytecode  使用 javap 读取字节码。默认通过 Vineflower 反编译所选类及内部类
 --package   只取该包第一层的类，默认至多 20 个外部类，硬上限 64
@@ -58,11 +58,12 @@ export function decompile(input, opts={}) {
     const code=method?run('Extract',['name',method],{input:text}):text
     return {kind:'source',input,source,verified:false,files:[{name:source,code}]}
   }
-  const namespace=opts.namespace??'srg'
-  if(!['srg','named','obf'].includes(namespace))fail('usage','无效的 --namespace')
   const auto=opts.mapped&&!opts.mappings&&!process.env.MC_MAPPINGS?gameTarget(pack):undefined
-  const mapping=opts.mapped||opts.mappings||process.env.MC_MAPPINGS?mappings(opts,home):null
-  const client=auto&&existsSync(gameJar(home))?gameJar(home):null
+  const neo=auto?.loader==='neoforge'
+  const namespace=opts.namespace??(neo?'named':'srg')
+  if(!['srg','named','obf'].includes(namespace)||neo&&namespace==='srg')fail('usage','无效的 --namespace')
+  const mapping=opts.mapped||opts.mappings||process.env.MC_MAPPINGS?mappings(opts,home,auto):null
+  const client=auto&&!neo&&existsSync(gameJar(home))?gameJar(home):null
   const limit=integer(opts.limit??20,'--limit',1,64)
   const tmp=mkdtempDisposableSync(join(tmpdir(),'mcdecomp-'))
   try{

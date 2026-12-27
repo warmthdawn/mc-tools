@@ -1,5 +1,7 @@
 # mcdecomp
 
+从 `mcjava --game` 结果复制 `path`。NeoForge 1.21.1 的命名类通常直接反编译即可。若输入为原版混淆类，可指定 `--mapped --namespace obf` 并让 `--pack` 指向 1.21.1 的 NeoForge 实例，使用本地官方映射。建议使用 JDK 21。
+
 ```sh
 mcdecomp 'mods/example.jar!/demo/Example.class'
 mcdecomp 'mods/example.jar!/demo/Example.class' --method 'demo.Example#tick(I)V' --mapped

@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fail } from '../common/cli.mjs'
 import { pythonExecutable } from '../common/python.mjs'
+import { archive } from '../rg/archive.mjs'
 
 export const root = resolve(import.meta.dirname,'../..')
 export const build = join(root,'build')
@@ -87,8 +88,7 @@ export function compiler(home, sources, libs) {
   return (name,args,opts)=>execute(jdk(),['-Xmx768m','-cp',[dir,...deps].join(delimiter),name,...args],opts)
 }
 
-// The automatic mappings and SRG client are one fixed toolchain. Use the
-// same instance evidence as mcenv before mixing them with a selected pack.
+// Use the same instance evidence as mcenv before loading versioned classes.
 export function gameTarget(pack){
   const proc=spawnSync(pythonExecutable(),['-EBs',join(root,'src/mcenv.py'),'inspect','-C',pack],
     {encoding:'utf8',timeout:30000})
@@ -96,32 +96,61 @@ export function gameTarget(pack){
   let result
   try{result=JSON.parse(proc.stdout)}catch{fail('target_unavailable','无法读取 mcenv inspect 结果',{pack})}
   if(!result.ok)fail(result.error?.code??'target_unavailable','无法确认整合包目标版本',result.error)
-  const {mc,loader}=result.target
+  const {mc,loader,loaderVersion}=result.target
+  if(mc==='1.21.1' && loader==='neoforge')
+    return {mc,loader,loaderVersion,verified:true}
   const expected={mc:version.split('-')[0],loader:'forge'}
   if((mc&&mc!==expected.mc)||(loader&&loader!==expected.loader))
-    fail('game_target_mismatch','自动选择的 Forge '+expected.mc+' 游戏类与目标实例不一致，请指定匹配的 JAR 或映射',
+    fail('game_target_mismatch','自动游戏类支持 Forge 1.20.1 和 NeoForge 1.21.1，请指定匹配的 JAR 或映射',
       {pack:result.directory,expected,actual:{mc,loader}})
   return {...expected,verified:!!(mc&&loader)}
 }
 
-export function gameJar(home) {
+export function gameJar(home,target) {
+  if(target?.loader==='neoforge'){
+    const v=target.loaderVersion
+    if(!/^21\.1\.\d+(?:-[\w.-]+)?$/.test(v))fail('game_jar_missing','需要明确的 NeoForge 21.1.x 版本，请指定匹配的 JAR')
+    const name='neoforge-'+v
+    const candidates=[
+      join(home,'libraries/net/neoforged/neoforge',v,name+'-client.jar'),
+      join(home,'libraries/net/neoforged/neoforge',v,name+'-server.jar'),
+      join(build,'neo-dev/moddev/artifacts',name+'.jar')
+    ]
+    for(const path of candidates){
+      if(!existsSync(path))continue
+      let item=false,manifest=''
+      for(const entry of archive(path,()=>{})){
+        if(entry.name==='net/minecraft/world/item/ItemStack.class')item=true
+        if(entry.name==='META-INF/MANIFEST.MF' && entry.size<=1024*1024)manifest=entry.read().toString().replaceAll('\r','')
+      }
+      const info=manifest.split('\n\n').find(b=>b.includes('Specification-Title: NeoForge\n'))
+      if(item && (!info||info.split('\n').includes('Implementation-Version: '+v)))return path
+    }
+    fail('game_jar_missing','找不到版本一致且含游戏类的 NeoForge JAR，可显式传入 JAR 路径',{target,candidates})
+  }
   return join(home,'libraries/net/minecraft/client',version,'client-'+version+'-srg.jar')
 }
-export function mappings(opts,home) {
+export function mappings(opts,home,target) {
   let manual=opts.mappings || process.env.MC_MAPPINGS
   if(manual){
     manual=resolve(manual)
     return statSync(manual).isDirectory()?join(manual,'members.tsv'):manual
   }
-  const named=join(dirname(gameJar(home)),'client-'+version+'-mappings.txt')
-  const srg=join(home,'libraries/de/oceanlabs/mcp/mcp_config',version,'mcp_config-'+version+'-mappings-merged.txt')
-  if(!existsSync(named)||!existsSync(srg))fail('mappings_missing','请提供 Forge 1.20.1 的 MC_HOME 或 --mappings members.tsv')
-  const dir=join(cache,'mappings'), dest=join(dir,version+'-'+hash([named,srg,join(root,'src/java/BuildNames.java')]).slice(0,16)+'.tsv')
+  const neo=target?.loader==='neoforge'
+  const named=neo?[
+    join(home,'libraries/net/minecraft/client/1.21.1/client-1.21.1-mappings.txt'),
+    join(process.env.GRADLE_USER_HOME||join(homedir(),'.gradle'),'caches/neoformruntime/artifacts/minecraft_1.21.1_client_mappings.txt')
+  ].find(f=>existsSync(f)&&hash([f])==='140c47931cccc8fc9e4c22d7603e2d714d1a953a146f51ea7397d95c955536ec'):
+    join(dirname(gameJar(home)),'client-'+version+'-mappings.txt')
+  const srg=neo?null:join(home,'libraries/de/oceanlabs/mcp/mcp_config',version,'mcp_config-'+version+'-mappings-merged.txt')
+  if(!named || !existsSync(named) || srg&&!existsSync(srg))
+    fail('mappings_missing','请提供 '+(neo?'NeoForge 1.21.1 的本地官方映射':'Forge 1.20.1 的 MC_HOME')+' 或 --mappings members.tsv')
+  const dir=join(cache,'mappings'), dest=join(dir,(neo?'1.21.1':version)+'-'+hash([named,srg,join(root,'src/java/BuildNames.java')].filter(Boolean)).slice(0,16)+'.tsv')
   if(!existsSync(dest)){
     mkdirSync(dir,{recursive:true,mode:0o700})
     const tmp=mkdtempSync(join(dir,'.mapping-')), part=join(tmp,'members.tsv')
     try {
-      compiler(home,['BuildNames'],['srg'])('BuildNames',[named,srg,part])
+      compiler(home,['BuildNames'],['srg'])('BuildNames',[named,srg??'-',part])
       renameSync(part,dest)
     }finally{rmSync(tmp,{recursive:true,force:true})}
   }

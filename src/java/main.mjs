@@ -16,8 +16,8 @@ const help = `mcjava OP SYMBOL [JAR|DIR ...] [--game] [--mapped] [--json]
   map          查本机的 named / SRG / obf 别名
 
   --pack DIR       相对路径基准，默认 MC_PACK 或当前目录。未传 JAR 时扫描 mods/
-  --nested         扫描内嵌 JAR，返回可交给 mcdecomp 的路径\n  --game           追加本机 Forge 1.20.1 的 client-srg.jar
-  --mapped         使用 MC_HOME 中 Forge 1.20.1 的映射解析目标符号
+  --nested         扫描内嵌 JAR，返回可交给 mcdecomp 的路径\n  --game           追加当前实例对应的 Forge 1.20.1 或 NeoForge 1.21.1 游戏类
+  --mapped         使用本地对应游戏版本的映射解析目标符号
   --mc-home DIR    指定含 libraries 的游戏共享目录
   --mappings FILE  使用指定映射表，也可设置 MC_MAPPINGS
   --namespace NS   目标字节码使用 srg（默认）、named 或 obf
@@ -48,22 +48,24 @@ export function navigate(op,query,paths=[],opts={}){
   if(opts.mixins && op!=='class')fail('usage','--mixins 只用于 class')
   if(opts.inherited && !['callers','refs'].includes(op))fail('usage','--inherited 只用于 callers 和 refs')
   const home=minecraftHome(opts), pack=resolve(opts.pack||process.env.MC_PACK||'.')
-  const namespace=opts.namespace||'srg'
-  if(!['named','srg','obf'].includes(namespace))fail('usage','无效的 --namespace')
   if(op==='map' && (paths.length||opts.game))fail('usage','map 不接受 JAR 或 --game')
   const autoMap=(op==='map'||opts.mapped)&&!opts.mappings&&!process.env.MC_MAPPINGS
   const target=opts.game||autoMap?gameTarget(pack):undefined
+  const neo=target?.loader==='neoforge'
+  const namespace=opts.namespace||(neo?'named':'srg')
+  if(!['named','srg','obf'].includes(namespace)||neo&&autoMap&&namespace==='srg')fail('usage','无效的 --namespace')
   const jars=op==='map'?[]:jarsIn(paths.length||opts.game?paths:['mods'],pack)
   if(opts.game) {
-    const game=gameJar(home)
+    const game=gameJar(home,target)
     if(!existsSync(game))fail('game_jar_missing','找不到 '+game)
     if(!jars.includes(game))jars.push(game)
   }
-  const mapping=op==='map'||opts.mapped||opts.mappings||process.env.MC_MAPPINGS?mappings(opts,home):null
+  const mapping=op==='map'||opts.mapped||opts.mappings||process.env.MC_MAPPINGS?mappings(opts,home,target):null
   const limit=integer(opts.limit??50,'--limit',1,10000), offset=integer(opts.offset??0,'--offset')
   const run=compiler(home,['Names','Navigator'],['asm','commons','tree','gson'])
   const result=JSON.parse(run('Navigator',[],{input:JSON.stringify({op,query,jars,namespace,
     mapping,limit,offset,nested:Boolean(opts.nested),inherited:Boolean(opts.inherited)})}))
+  if(neo && autoMap && op==='map')for(const row of result.rows)delete row.srg
   if(opts.mixins && result.rows.length){
     const mix=JSON.parse(run('Navigator',[],{input:JSON.stringify({
       op:'mixins',query,jars,namespace,mapping,nested:Boolean(opts.nested),limit:10000,offset:0
@@ -92,7 +94,7 @@ export function navigate(op,query,paths=[],opts={}){
 }
 
 function asText(row) {
-  if(row.named)return ['named','srg','obf'].map(ns=>{
+  if(row.named)return ['named','srg','obf'].filter(ns=>row[ns]).map(ns=>{
     const k=row[ns]
     return ns+'='+k.owner.replaceAll('/','.')+(k.name?'#'+k.name+(row.kind==='F'?':':'')+k.descriptor:'')
   }).join('  ')

@@ -11,7 +11,9 @@ public final class BuildNames {
 
     public static void main(String[] args) throws IOException {
         var dev=IMappingFile.load(new File(args[0]));  // Mojang names -> obfuscated names
-        var run=IMappingFile.load(new File(args[1]));  // obfuscated names -> Forge SRG
+        // NeoForge uses official names. Keep the table shape for the internal
+        // reader and omit the SRG alias from the public result on that target.
+        var run=args[1].equals("-")?dev.reverse():IMappingFile.load(new File(args[1]));
         var dst=Path.of(args[2]);
         int methods=0, fields=0;
         verify(dev.getClasses().size()==run.getClasses().size(),"class count");
@@ -40,6 +42,6 @@ public final class BuildNames {
                 }
             }
         }
-        System.err.printf("MC 1.20.1: %d classes, %d methods, %d fields%n",dev.getClasses().size(),methods,fields);
+        System.err.printf("%d classes, %d methods, %d fields%n",dev.getClasses().size(),methods,fields);
     }
 }
