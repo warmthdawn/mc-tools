@@ -131,6 +131,7 @@ type Item=Data & {id?:string,label?:string,count?:number,descriptionKey?:string,
 type StackData={hasNbt?:boolean,snbt?:string,nbtOmitted?:boolean}
 type Ingredient=StackData & {id:string|null,count:number,conditional?:boolean}
 type Recipe=CatalogEntry & {type?:string,serializer?:string,duration?:number,width?:number,height?:number,result?:Ingredient,preview?:Ingredient,
+  typeError?:string,serializerError?:string,
   conditional?:boolean,relation?:'single'|'base'|'independent',
   inputSource?:'Recipe.getIngredients'|'SmithingRecipe'|'unavailable',inputError?:string,
   matchedInput?:((Ingredient|(StackData & Id & {amount:number})) & {slot:number,source:string,role?:'base'|'template'|'addition'}),

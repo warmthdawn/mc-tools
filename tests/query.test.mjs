@@ -23,6 +23,10 @@ test('server, JEI and EMI are explicit sources, no automatic retry on empty resp
     ['runtime.find',{kind:'recipe',input:'fluid:m:steel',output:'m:ingot'}])
   assert.deepEqual(queryRequest('server','recipe',{input:'m:item',unresolved:'opaque_ingredients'}),
     ['runtime.find',{kind:'recipe',input:'m:item',unresolved:'opaque_ingredients'}])
+  for(const key of ['type','serializer']){
+    const filter={[key]:'m:machine',unresolved:key+'_unavailable'}
+    assert.deepEqual(queryRequest('server','recipe',filter),['runtime.find',{kind:'recipe',...filter}])
+  }
   for(const request of [{unresolved:'x'},{input:'m:a',unresolved:'x',details:true},{output:'m:gear',details:true,limit:17}])
     assert.throws(()=>queryRequest('server','recipe',request),{code:'bad_filter'})
   for(const side of ['server','client']){

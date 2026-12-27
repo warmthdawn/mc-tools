@@ -69,6 +69,7 @@ mcquery session 列出 operations 和已注册的 scripts、recipeReaders、reci
 
 | 原因 | 含义 |
 | --- | --- |
+| type_unavailable / serializer_unavailable | 指定的类型或序列化器无法读取或未注册，可保留对应筛选条件用 --unresolved 列出配方。未按该项筛选时仍可返回原料或产物命中，行内 typeError 或 serializerError 记录原因 |
 | opaque_ingredients | 原料列表不可枚举，不能排除动态用途 |
 | primary_only | 只读到主展示物品，无法排除未公开的副产物 |
 | opaque_output | 缺少可用的公开物品产物 |

@@ -42,7 +42,8 @@ final class RecipeSearch {
         review=a.has("unresolved")?str(a,"unresolved"):null;
         details=GameQueries.flag(a,"details");
         mixins=GameQueries.flag(a,"mixins");
-        if(review!=null&&(details||!review.matches("[A-Za-z0-9_$]{1,128}")||input==null&&output==null))throw fail("bad_filter");
+        if(review!=null&&(details||!review.matches("[A-Za-z0-9_$]{1,128}")||
+            input==null&&output==null&&type==null&&serializer==null))throw fail("bad_filter");
     }
 
     private void unknown(JsonObject row,String reason){
@@ -87,12 +88,12 @@ final class RecipeSearch {
     }
 
     private void inspect(Recipe<?> recipe,RegistryAccess access,JsonObject row){
-        var kind=GameQueries.typeOf(recipe);
-        if(type!=null&&!type.equals(kind))return;
-        row.addProperty("type",kind);
-        var codec=GameQueries.serializerOf(recipe);
-        if(serializer!=null&&!serializer.equals(codec))return;
-        row.addProperty("serializer",codec);
+        var kind=GameQueries.recipeKey(recipe,row,"type");
+        if(type!=null&&kind!=null&&!type.equals(kind))return;
+        var codec=GameQueries.recipeKey(recipe,row,"serializer");
+        if(serializer!=null&&codec!=null&&!serializer.equals(codec))return;
+        if(type!=null&&kind==null){unknown(row,"type_unavailable");return;}
+        if(serializer!=null&&codec==null){unknown(row,"serializer_unavailable");return;}
         var flags=new JsonObject();
         var stacks=new GameQueries.RecipeStacks(details?flags:null);
         if(inputs!=null){
@@ -153,6 +154,7 @@ final class RecipeSearch {
             }
             if(GameQueries.flag(flags,"partial")){partial=true;row.addProperty("partial",true);}
         }
+        if(GameQueries.flag(row,"partial"))partial=true;
         rows.add(row);
     }
 

@@ -53,8 +53,8 @@ export function queryRequest(source,topic,values={}){
   if(source==='server'){
     if(topic==='recipe'){
       if(a.offset&&!a.cursor)fail('recipe_cursor_required','续查服务端配方请传 --cursor 和上一页的 nextCursor')
-      if(a.unresolved!==undefined&&(a.details||!a.input&&!a.output||!a.unresolved))
-        fail('bad_filter','--unresolved 需要原来的 --input 或 --output 条件，不能和 --details 合用')
+      if(a.unresolved!==undefined&&(a.details||!a.input&&!a.output&&!a.type&&!a.serializer||!a.unresolved))
+        fail('bad_filter','--unresolved 需要保留原料、产物、类型或序列化器条件，不能和 --details 合用')
       if(a.details&&a.id&&Object.keys(a).every(k=>['id','details','mixins'].includes(k))){
         delete a.details
         return [key,a]

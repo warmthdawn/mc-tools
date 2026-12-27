@@ -207,6 +207,35 @@ public final class RuntimeSmoke {
         var hit=RuntimeSearch.find(access,other,obj("kind","recipe","input","minecraft:stone","output","minecraft:stone"));
         if(!str(hit.getAsJsonArray("rows").get(0).getAsJsonObject(),"relation").equals("independent"))
             throw new AssertionError(hit);
+        var missing=ResourceLocation.m_135820_("runtime:missing_serializer");
+        var local=ResourceLocation.m_135820_("runtime:local_type");
+        other.m_44024_(List.of(
+            new ShapelessRecipe(missing,"",CraftingBookCategory.MISC,sample.apply("stone"),ing){
+                @Override public RecipeSerializer<?> m_7707_(){throw new IllegalStateException();}
+            },
+            new ShapelessRecipe(local,"",CraftingBookCategory.MISC,sample.apply("stone"),ing){
+                private final RecipeType<?> localType=new RecipeType<ShapelessRecipe>(){};
+                @Override public RecipeType<?> m_6671_(){return localType;}
+            }));
+        var usable=RuntimeSearch.find(access,other,obj("kind","recipe","input","minecraft:stone",
+            "output","minecraft:stone","details",true));
+        if(usable.getAsJsonArray("rows").size()!=2||!GameQueries.flag(usable,"partial")||num(usable.get("skipped"))!=0)
+            throw new AssertionError(usable);
+        for(var field:List.of("type","serializer")){
+            boolean isType=field.equals("type");
+            var q=obj("kind","recipe",field,isType?"minecraft:crafting":"minecraft:crafting_shapeless");
+            var filtered=RuntimeSearch.find(access,other,q);
+            if(filtered.getAsJsonArray("rows").size()!=1||num(filtered.get("skipped"))!=1)throw new AssertionError(filtered);
+            q.addProperty("unresolved",field+"_unavailable");
+            var pending=RuntimeSearch.find(access,other,q).getAsJsonArray("rows");
+            var key=isType?local:missing;
+            if(pending.size()!=1||!str(pending.get(0).getAsJsonObject(),"id").equals(key.toString()))
+                throw new AssertionError(pending);
+            var info=GameQueries.recipe(other,access,obj("id",key.toString())).getAsJsonArray("rows").get(0).getAsJsonObject();
+            if(!GameQueries.flag(info,"partial")||!info.has(isType?"serializer":"type")||
+                !str(info,field+"Error").equals(isType?"unregistered":"IllegalStateException"))
+                throw new AssertionError(info);
+        }
         // A subclass can change assembly without overriding the vanilla preview.
         var customId=ResourceLocation.m_135820_("runtime:custom_trim");
         other.m_44024_(List.of(new SmithingTrimRecipe(customId,ing.get(0),ing.get(0),ing.get(0)){}));

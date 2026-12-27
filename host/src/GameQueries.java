@@ -70,11 +70,23 @@ public final class GameQueries {
     }
     static List<String> recipeSources(){return List.copyOf(recipeReaders.keySet());}
 
-    static String typeOf(Recipe<?> recipe){
-        return BuiltInRegistries.f_256990_.m_7981_(recipe.m_6671_()).toString();
-    }
-    static String serializerOf(Recipe<?> recipe){
-        return BuiltInRegistries.f_256769_.m_7981_(recipe.m_7707_()).toString();
+    // A dynamically registered recipe can have a usable result without a
+    // registered serializer. Keep these two lookups independent of each other.
+    static String recipeKey(Recipe<?> recipe,JsonObject row,String field){
+        try{
+            var key=field.equals("type")?BuiltInRegistries.f_256990_.m_7981_(recipe.m_6671_()):
+                BuiltInRegistries.f_256769_.m_7981_(recipe.m_7707_());
+            if(key!=null){
+                String value=key.toString();
+                row.addProperty(field,value);
+                return value;
+            }
+            row.addProperty(field+"Error","unregistered");
+        }catch(RuntimeException|LinkageError error){
+            row.addProperty(field+"Error",error.getClass().getSimpleName());
+        }
+        row.addProperty("partial",true);
+        return null;
     }
 
     // Positive proof only for the exact built-in implementations. A modded
@@ -338,13 +350,9 @@ public final class GameQueries {
         if(recipe!=null){
             var row=obj("id",key.toString(),"implementation",recipe.getClass().getName());
             if(flag(a,"mixins"))mixins(recipe.getClass(),row);
-            try{
-                row.addProperty("type",typeOf(recipe));
-                row.addProperty("serializer",serializerOf(recipe));
-            }catch(RuntimeException|LinkageError error){
-                result.addProperty("partial",true);
-                row.addProperty("detailError",error.getClass().getSimpleName());
-            }
+            recipeKey(recipe,row,"type");
+            recipeKey(recipe,row,"serializer");
+            if(flag(row,"partial"))result.addProperty("partial",true);
             var stacks=new RecipeStacks(result);
             advertised(recipe,access,row,result,stacks);
             recipeDetails(recipe,access,row,result,stacks);
