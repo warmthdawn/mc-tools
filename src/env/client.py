@@ -327,7 +327,13 @@ def build(opts, chain):
         log_file = assets / "log_configs" / segment(log["file"]["id"])
         required.append(log_file)
         jvm_entries.append(substitute(log["argument"], {"path": log_file}))
-    flags = [substitute(a, mapping) for a in jvm_entries]
+    # BootstrapLauncher filters by filename. An inherited profile can put the parent's
+    # JAR on the classpath while retaining the child's name for --version.
+    flags = []
+    for entry in jvm_entries:
+        if entry.startswith("-DignoreList="):
+            entry = entry.replace("${version_name}.jar", "${primary_jar_name}")
+        flags.append(substitute(entry, mapping))
     require(any(v in flags for v in ("-cp", "--class-path", "-classpath")), "missing_classpath_option")
     flags, heap = jvm.combine(flags, opts.jvm, opts.min_memory, opts.memory)
     game_args = [substitute(a, mapping) for a in game_entries]

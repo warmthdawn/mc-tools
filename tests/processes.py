@@ -41,6 +41,40 @@ class Processes(unittest.TestCase):
         with self.assertRaisesRegex(Problem, "empty_directory_required"):
             self.cli("client","init","-C",self.game,"--from",origin)
 
+    def test_inherited_profile_filters_the_actual_client_jar(self):
+        # NeoForge's normal launcher profile inherits the vanilla JAR. The game
+        # version label and BootstrapLauncher's ignore list need different names.
+        shared = self.game.parent / "shared"
+        name = "neoforge-21.1.251"
+        for version, spec in [
+            ("1.21.1", {"assetIndex": {"id": "17"}, "javaVersion": {"majorVersion": 21},
+                        "arguments": {"game": ["--version", "${version_name}"],
+                                      "jvm": ["-cp", "${classpath}"]}}),
+            (name, {"inheritsFrom": "1.21.1", "mainClass": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+                    "arguments": {"game": ["--fml.neoForgeVersion", "21.1.251", "--fml.mcVersion",
+                                           "1.21.1", "--launchTarget", "forgeclient"],
+                                  "jvm": ["-DignoreList=client-extra,${version_name}.jar"]}}),
+        ]:
+            folder = shared / "versions" / version
+            folder.mkdir(parents=True)
+            (folder / (version + ".json")).write_text(json.dumps({"id": version, **spec}))
+        (shared / "versions/1.21.1/1.21.1.jar").touch()
+        (shared / "assets/indexes").mkdir(parents=True)
+        (shared / "assets/indexes/17.json").write_text("{}")
+        init = self.cli("client", "init", "-C", self.game, "--from", folder)
+        self.assertEqual(init["dependencies"], {"neoforge": "21.1.251"})
+        with patch("env.jvm.select", return_value={"major": 21}) as select:
+            for filename in ["1.21.1.jar", name + ".jar"]:
+                if filename.startswith(name):
+                    (folder / filename).touch()
+                plan = self.cli("client", "plan", "-C", self.game, "--details")
+                select.assert_called_with(21, None)
+                self.assertEqual(plan["missingCount"], 0)
+                self.assertEqual(plan["launchTarget"], "forgeclient")
+                self.assertIn("-DignoreList=client-extra," + filename, plan["jvm"])
+                self.assertEqual(plan["game"][:2], ["--version", name])
+                self.assertNotIn("--disableMultiplayer", plan["game"])
+
     def test_neoforge_host_uses_only_the_declared_platform(self):
         build = self.game.parent/"build"
         build.mkdir()

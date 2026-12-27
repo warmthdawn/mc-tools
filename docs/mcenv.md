@@ -31,6 +31,8 @@ mcenv host -C "$LAB" --install
 mcenv client plan -C "$LAB" --world Test --bench --details
 ```
 
+使用官方 NeoForge 1.21.1 配置时，`$CLIENT` 可以指向共享目录下的 `versions/neoforge-21.1.251`。继承版本的启动参数保留子配置名称，BootstrapLauncher 排除列表取实际客户端 JAR 的文件名。`--check` 只让 JVM 检查参数，不启动加载器或插件。
+
 `--from` 复用已安装客户端的版本、库和资源索引。只复制指定的内容目录，不复制账号和存档。也可使用 `--root "$SHARED" --version ID`。从零准备现代原版可用 `mcenv client init --mc 1.20.1 -C "$LAB"`，会下载库、客户端与资产。老式 natives 提取和只有 Prism 组件表的启动方式未支持。配置保存在实例外，新实例的共享路径和版本存在 `.mcenv.json`。
 
 `client plan` 适用于可信客户端，`--check` 用 JVM dry run 检查参数，游戏主方法不会执行。可用 `--java PATH`、`--jvm=-Dkey=value`、`--game-arg=--fullscreen`。加入本地专服用 `--join-local DIR`，可再限定 `--server-run-id`。使用 `--join HOST:PORT` 或 `--world 存档目录名` 也可以。`plan --save` 只保存 Java、堆、JVM 选项和分辨率，`--ignore-saved` 忽略已保存值。
