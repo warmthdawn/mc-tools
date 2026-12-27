@@ -62,6 +62,8 @@ def prefix_digest(stream, size):
 def snapshot(root):
     before = {}
     for name, path in candidates(root):
+        # Preserve the fact that the file existed even if it was unreadable.
+        before[name] = None
         try:
             with path.open("rb") as f:
                 stat = os.fstat(f.fileno())
@@ -79,22 +81,27 @@ def changed(root, before):
         offset = 0
         if old:
             dev, ino, modified, size, digest = old
-            with path.open("rb") as f:
-                st = os.fstat(f.fileno())
-                if (dev, ino) == (st.st_dev, st.st_ino) and size <= st.st_size:
-                    if prefix_digest(f, size) == digest:
-                        if (modified, size) == (st.st_mtime_ns, st.st_size):
-                            continue
-                        if size < st.st_size:
-                            offset = size
-        yield name, path, offset
+            try:
+                with path.open("rb") as f:
+                    st = os.fstat(f.fileno())
+                    if (dev, ino) == (st.st_dev, st.st_ino) and size <= st.st_size:
+                        if prefix_digest(f, size) == digest:
+                            if (modified, size) == (st.st_mtime_ns, st.st_size):
+                                continue
+                            if size < st.st_size:
+                                offset = size
+            except OSError:
+                # Attempt a full read in the per-source error handler below.
+                pass
+        uncertain = name in before and offset == 0 and (not old or old[3] > 0)
+        yield name, path, offset, uncertain
 
 
 def live(root, box):
     for key in ("stdout", "stderr"):
         file = box / (key + ".log")
         if file.is_file() and not file.is_symlink():
-            yield key, file, 0
+            yield key, file, 0, False
     before = box / "before.json"
     if before.is_file():
         yield from changed(root, read_json(before))
@@ -105,7 +112,7 @@ def finish(root, box, state, secrets):
     sources, issues = {}, []
     heartbeat = time.monotonic()
     try:
-        for name, path, offset in live(root, box):
+        for name, path, offset, uncertain in live(root, box):
             dest = box / (fingerprint(name) + ".txt")
             try:
                 with path.open("rb") as source, dest.open("xb") as out:
@@ -116,6 +123,8 @@ def finish(root, box, state, secrets):
                             heartbeat = time.monotonic()
                         out.write(clean(line.decode("utf-8", "replace"), secrets).encode())
                 sources[name] = {"path": dest.name, "offset": offset}
+                if uncertain:
+                    sources[name]["mayIncludeEarlier"] = True
             except OSError as exc:
                 issues.append({"source": name, "code": "read_failed", "errno": exc.errno})
     except (OSError, Problem) as exc:
@@ -207,16 +216,17 @@ def report(root, box=None, *, full=False, select=None, failed=False):
     frozen = bool(saved and saved.is_file())
     if frozen:
         data = read_json(saved)
-        sources = [(k, box / v["path"], 0, v["offset"]) for k, v in data["sources"].items()]
+        sources = [(k, box / v["path"], 0, v["offset"], v.get("mayIncludeEarlier", False))
+                   for k, v in data["sources"].items()]
         issues.extend(data["issues"])
     elif box:
-        sources = [(k, p, off, off) for k, p, off in live(root, box)]
+        sources = [(k, p, off, off, uncertain) for k, p, off, uncertain in live(root, box)]
     else:
-        sources = [(k, p, 0, 0) for k, p in candidates(root)]
+        sources = [(k, p, 0, 0, False) for k, p in candidates(root)]
         # Unmanaged reports do not imply that different logs came from the same run.
         if not select:
             latest = {}
-            for k, p, _, _ in sources:
+            for k, p, _, _, _ in sources:
                 if k.startswith(("crash-reports/", "hs_err_pid")):
                     group = k.startswith("hs_err_pid")
                     if group not in latest or p.stat().st_mtime_ns > latest[group][1]:
@@ -227,11 +237,13 @@ def report(root, box=None, *, full=False, select=None, failed=False):
         require(any(k == select for k, *_ in sources), "unknown_diagnostic_source",
                 available=[k for k, *_ in sources])
     budget = INLINE
-    for name, path, skip, offset in sources:
+    for name, path, skip, offset, uncertain in sources:
         if select and name != select:
             continue
         try:
             row, budget = evidence(name, path, skip, offset, budget, full=full, failed=failed, frozen=frozen)
+            if uncertain:
+                row["mayIncludeEarlier"] = True
             rows.append(row)
         except OSError as exc:
             issues.append({"source": name, "code": "read_failed", "errno": exc.errno})

@@ -1,4 +1,5 @@
 import os
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -154,6 +155,7 @@ sys.exit(4)"""
         self.assertTrue(details["complete"])
         self.assertEqual(details, self.cli("server","status",*args)["diagnostic"])
         messages = {s["source"]:"".join(b["text"] for b in s["blocks"]) for s in details["sources"]}
+        self.assertFalse(any(row.get("mayIncludeEarlier") for row in details["sources"]))
         self.assertNotIn("old crash",str(details))
         self.assertNotIn("obsolete",str(details))
         self.assertNotIn("two words",str(details))
@@ -190,10 +192,27 @@ sys.exit(4)"""
             self.assertTrue(result["complete"])
             row, = result["sources"]
             self.assertEqual(row["startByte"],0)
+            self.assertTrue(row["mayIncludeEarlier"])
             self.assertTrue(row["blocks"][0]["text"].startswith("[main/ERROR] new xyz"))
             self.assertNotIn("old abc",str(result))
             if detail:
                 self.assertEqual(row["blocks"][0]["text"],new)
+
+    def test_missing_baseline_keeps_the_whole_log_and_marks_its_scope(self):
+        log = self.game/"logs/latest.log"
+        log.parent.mkdir()
+        log.write_text("[main/ERROR] earlier or current\n")
+        with patch.object(diagnostics,"prefix_digest",return_value=None):
+            baseline = diagnostics.snapshot(self.game)
+        box = self.game/"run"
+        box.mkdir()
+        (box/"before.json").write_text(json.dumps(baseline))
+        for frozen in (False,True):
+            if frozen:
+                diagnostics.finish(self.game,box,{},[])
+            row, = diagnostics.report(self.game,box)["sources"]
+            self.assertTrue(row["mayIncludeEarlier"])
+            self.assertEqual(row["blocks"][0]["text"],log.read_text())
 
     def test_diagnostic_evidence(self):
         (self.game/"logs").mkdir()

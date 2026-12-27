@@ -73,7 +73,7 @@ mcenv diagnose -C "$LAB" --run-id "$RUN" --source logs/latest.log --full
 mcenv diagnose -C "$OTHER" --local --source logs/latest.log
 ~~~
 
-启动、等待、重启和停止遇到进程失败时，读 error.current.diagnostic。查询失败状态时直接读 diagnostic。每个 source 的 blocks 保留起始行和连续正文，标准错误、崩溃报告和 JVM 致命错误文件保留全文。其他流默认按错误标记和后续堆栈分段。同一文件内仅首行时间戳有差异的重复正文只展开一次，repeats 的每项保留后续出现的行号与原始时间前缀。不同的堆栈分别保留。--full 保留原有时间顺序和全部重复内容。需要排查没有常见错误标记的内容时用 --full 读取所有行。大型正文超出内联预算会给出 inline=false 及脱敏全文的 file，可从 firstLine 指向的首个相关行开始读取。大日志逐行处理。托管进程启动前对已有日志分块计算摘要，只有旧内容完整保留在开头且文件身份一致时才跳过追加前的内容。截断重写且旧内容有变化时从文件开头保留，退出后直接复用本轮脱敏副本。出错的 JVM 参数预检、服务端初始化和安装器返回 error.diagnostic。
+启动、等待、重启和停止遇到进程失败时，读 error.current.diagnostic。查询失败状态时直接读 diagnostic。每个 source 的 blocks 保留起始行和连续正文，标准错误、崩溃报告和 JVM 致命错误文件保留全文。其他流默认按错误标记和后续堆栈分段。同一文件内仅首行时间戳有差异的重复正文只展开一次，repeats 的每项保留后续出现的行号与原始时间前缀。不同的堆栈分别保留。--full 保留原有时间顺序和全部重复内容。需要排查没有常见错误标记的内容时用 --full 读取所有行。大型正文超出内联预算会给出 inline=false 及脱敏全文的 file，可从 firstLine 指向的首个相关行开始读取。大日志逐行处理。托管进程启动前对已有日志分块计算摘要，只有旧内容完整保留在开头且文件身份一致时才跳过追加前的内容。截断重写且旧内容有变化时从文件开头保留，退出后直接复用本轮脱敏副本。若原文件存在且无法确认追加边界，来源会标记 mayIncludeEarlier，提示其中可能包含此前的行。complete 说明取证是否完整，行的归属还需看这个标记。出错的 JVM 参数预检、服务端初始化和安装器返回 error.diagnostic。
 
 托管进程只纳入本轮 stdout、stderr 和实例 logs 下第一、二层 .log、crash-reports 下 .txt 与 hs_err_pid 日志的新增内容。startByte 表示从原文件哪个字节开始，行号相对本轮起点。退出时在缓存里保留脱敏副本，下一次启动后仍可按 runId 读取。自动脱敏按已知凭据模式处理，自定义模组可能会输出其他敏感信息，分享前请检查。原始 stdout、stderr 文件请保留在本机。
 
