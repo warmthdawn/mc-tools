@@ -54,6 +54,25 @@ test('direct calls are matched against the same runtime schema as query, with ad
   assert.deepEqual(d.lookup,lookup)
   assert.deepEqual(d.arities,[2])
 })
+test('command and vanilla tag paths must match the running game without guessing mod registry folders',async()=>{
+  for(const [minecraft,suffix] of [['1.20.1','s'],['1.21.1','']]){
+    let sessions=0
+    const wrong=suffix?'':'s'
+    const result=await checkCandidates({files:{
+      ['data/demo/function'+suffix+'/ok.mcfunction']:'say ok',
+      ['packs/demo/data/demo/function'+wrong+'/bad.mcfunction']:'say bad',
+      ['data/demo/tags/item'+suffix+'/valid.json']:'{"values":[]}',
+      ['data/demo/tags/entity_type'+wrong+'/bad.json']:'{"values":[]}',
+      'data/demo/tags/custom_mod/things/check.json':'{"values":[]}',
+      'standalone.mcfunction':'say standalone'
+    }}, async op=>{
+      if(op==='session.describe'){sessions++;return {minecraft}}
+      return {stage:'parse',source:'test',diagnostics:[]}
+    })
+    assert.equal(sessions,1)
+    assert.deepEqual(result.files.flatMap(f=>f.diagnostics.map(d=>d.code)).sort(),['function_layout','tag_layout'])
+  }
+})
 test('local syntax checks cannot silently substitute for Host-only data checks',async()=>{
   const result=await checkCandidates({files:{'data/demo/tags/items/example.json':'{"values":[]}'}})
   assert.equal(result.status,'partial')

@@ -54,6 +54,6 @@ await host.ctl.withSpeed({rate: 4, center: [3,64,5], radius: 0, seconds: 30}, as
 
 `plugins` 重读本次启动选定的项目目录。成功后重新取引用。注册失败时保留原读取器，返回 `completed: false` 和 `plugins.error`，CLI 退出 1。启动文件发生变化时 `plugins.restartRequired` 为 true，需要重启。详见[项目插件](plugins.md)。
 
-data 重载服务端已选数据包，resources 重载客户端资源。等待游戏返回的异步任务完成。hostReload 是经本 Host 完成的重载次数，verified 初始为 false。由调用方用 mcquery 和 mcplay 确认目标内容。旧引用会失效。只在明确知道脚本框架提供何种命令时调用该命令。注册阶段的变更按需经 mcenv 重启实例。
+`data` 重载服务端已选数据包，`resources` 重载客户端资源。新建整个数据包后，先用 `mcquery server packs` 核对是否已启用。按需用 `mcctl command "reload"` 重新发现数据包，再回读目标配方。该命令仅报告提交结果。等待游戏返回的异步任务完成。hostReload 是经本 Host 完成的重载次数，verified 初始为 false。由调用方用 mcquery 和 mcplay 确认目标内容。旧引用会失效。只在明确知道脚本框架提供何种命令时调用该命令。注册阶段的变更按需经 mcenv 重启实例。
 
 暂停控制 `ServerLevel.tick` 的执行，所有维度每次共同推进一刻。客户端、连接、控制台和部分模组任务继续运行。游戏自身的暂停保持独立。首次 tick 前 status 里的 available 为 false。pause 返回 lease，其他脚本不能接管。续期时传原 lease。有效时间 1 到 600 秒，默认 60 秒。每次 step 允许 1 到 200 刻。返回 advanced 后仍保持暂停，直至手动 resume 或超时。SDK 提供 `ctl.withPaused(async ({step}) => { await step(10) })`，退出回调时尝试释放自己申请的暂停。

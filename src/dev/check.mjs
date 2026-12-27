@@ -15,9 +15,10 @@ function overall(statuses){
 export async function checkCandidates(options,call){
   const query=call&&queryClient(call)
   let engines=scripts
+  let session
   const type=options.type
   if(type&&!builtinTypes.includes(type)&&!Object.hasOwn(scripts,type)&&query){
-    const info=await query.session()
+    const info=session=await query.session()
     if(/^[a-z][a-z0-9_]{0,47}$/.test(type)&&Object.hasOwn(info.scripts??{},type)&&info.operations?.includes('dev.'+type))
       engines={...scripts,[type]:info.scripts[type]}
   }
@@ -73,6 +74,21 @@ export async function checkCandidates(options,call){
       }
     }
     if(asset&&!validId(asset.id))report('invalid_resource_path','命名空间或资源路径不合法 '+asset.id)
+    // A command or tag can parse successfully under a directory the pack loader ignores.
+    // Leave mod-defined registries and loose snippets to their own loaders.
+    if(query&&asset?.side==='server'){
+      const folder=type==='mcfunction'?asset.file.match(/^(function)s?\//):
+        type==='data'?asset.file.match(/^tags\/(item|block|entity_type|fluid|game_event|function)s?\//):null
+      if(folder){
+        session??=await query.session()
+        const mc=session.minecraft
+        if(mc==='1.20.1'||mc==='1.21.1'){
+          const expected=(type==='data'?'tags/':'')+folder[1]+(mc==='1.20.1'?'s/':'/')
+          if(folder[0]!==expected)report(type==='data'?'tag_layout':'function_layout',
+            'Minecraft '+mc+' 读取 data/'+asset.ns+'/'+expected+' 下的文件')
+        }
+      }
+    }
     if(type==='png'){
       try{result.dimensions=checkPng(content)}catch(e){report('png_format',e.message)}
       checks.push({source:'local.png',stage:'chunks',limits:['no_pixel_decode']})

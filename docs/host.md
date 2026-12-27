@@ -7,7 +7,7 @@
 | 游戏与加载器 | Host 文件 | 本地验证范围 |
 | --- | --- | --- |
 | 1.20.1 · Forge 47.x | build/mcbench.jar | 47.4.16 的单人世界与 47.4.20 的数据加载。可选扩展见下表 |
-| 1.21.1 · NeoForge 21.1.x | build/mcbench-neoforge-1.21.1.jar | JDK 21、21.1.251 的数据加载，真实配方管理器增删替换、物品组件、配方解析、Level Mixin 和 Node 读取器。尚未完整实玩 |
+| 1.21.1 · NeoForge 21.1.x | build/mcbench-neoforge-1.21.1.jar | JDK 21、21.1.251 的数据加载和开发客户端单人世界。已验证菜单、背包、事件、全局加速、数据包配方增删替换、物品组件、Node 查询和玩家读取 |
 
 NeoForge 的服务端配方位于 `data/<namespace>/recipe/`。物品的 snbt 记录数据组件变更，插件使用当前版本的真实成员名。可选 Java 扩展只在声明过的平台上提供。安装器拒绝在 NeoForge 上加载 Forge 扩展。`mcquery session` 区分当前 loader、minecraft、已注册读取器和可调用的 operations。
 

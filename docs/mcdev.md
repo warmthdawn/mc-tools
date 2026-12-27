@@ -13,7 +13,7 @@ mcdev check --offline pack.mcmeta
 mcdev check --pack "$MC_PACK" --details scripts/example.zs
 ```
 
-默认 CLI 汇总每个文件的已通过检查和引用数量，保留错误、提示、跳过项和检查限制。--details 展开引用与内联配方的坐标。SDK 默认保留详细记录，传 details:false 可获得紧凑结果。磁盘候选的读取根目录依次选 --pack、MC_PACK、当前工作目录。diskPath 是实际读取的路径，path 是逻辑路径，resourceId 标识资源。支持嵌套数据包，并检查 recipe 和 recipes 下的配方。1.20.1 Host 会对单数目录报告 recipe_layout。对 Host 已注册的其他脚本引擎，可用 --type 引擎名 显式选择。扩展声明只能用于选择已注册检查，不会让工具从整合包加载本地检查代码。
+默认 CLI 汇总每个文件的已通过检查和引用数量，保留错误、提示、跳过项和检查限制。--details 展开引用与内联配方的坐标。SDK 默认保留详细记录，传 details:false 可获得紧凑结果。磁盘候选的读取根目录依次选 --pack、MC_PACK、当前工作目录。diskPath 是实际读取的路径，path 是逻辑路径，resourceId 标识资源。支持嵌套数据包，并检查 recipe 和 recipes 下的配方。1.20.1 使用 `recipes/`、`functions/` 和 `tags/items/`，1.21.1 使用 `recipe/`、`function/` 和 `tags/item/`。连接对应 Host 时会提示不匹配的配方、函数和已知原版标签目录。独立代码片段仍可单独解析。对 Host 已注册的其他脚本引擎，可用 --type 引擎名 显式选择。扩展声明只能用于选择已注册检查，不会让工具从整合包加载本地检查代码。
 
 提供 MCBENCH_DIR 或 `--session DIR` 连接运行时。无需先落盘即可传入多文件候选。
 

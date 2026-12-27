@@ -95,7 +95,7 @@ export const mcrg:{
   search(options:Search):Async<Results<Match>>
   cat(path:string,options?:{pack?:string}):Async<string>
 }
-type GameTarget={mc:string,loader:string,verified:boolean}
+type GameTarget={mc:string,loader:string,loaderVersion?:string,verified:boolean}
 type JavaBase = {pack?:string,mcHome?:string,mapped?:boolean,mappings?:string,namespace?:'srg'|'named'|'obf',limit?:number}
 type JavaOptions = JavaBase & {game?:boolean,mixins?:boolean,nested?:boolean,offset?:number,inherited?:boolean,paths?:SetOf<string>}
 type JavaOp = 'class'|'members'|'refs'|'callers'|'parents'|'children'|'overrides'|'annotations'|'mixins'|'map'
